@@ -4,7 +4,7 @@
 
 Proyecto final · Bases de Datos No Relacionales · COM-22102-001 · ITAM · Otoño 2026
 
-| Integrante | Matrícula |
+| Integrante | Clave Única |
 |---|---|
 | José Roberto Uribe Clemente | 214129 |
 | Emiliano Sebastián Millán Giffard | 214360 |
@@ -221,7 +221,7 @@ Las decisiones de arquitectura se tomarán y se justificarán en cada fase, incl
 
 ## 8. Limitaciones conocidas
 
-Las tasas de ambos streams no están medidas y de ellas depende que el caudal sea suficiente. Jetstream es un servicio reciente y su documentación advierte que un mismo mensaje puede llegar más de una vez, por lo que el sistema debe guardarlo sin duplicarlo, usando la dirección única de cada publicación. GDELT llega en bloques y no evento por evento. Por último, las cifras de cobertura de la tabla de eventos, es decir `NumMentions`, `NumSources`, `NumArticles` y `AvgTone`, corresponden solo al primer bloque en que apareció el evento, y para la cobertura acumulada hay que usar la tabla de menciones.
+Las tasas de ambos streams no están medidas y de ellas depende que el stream sea suficiente. Jetstream es un servicio reciente y su documentación advierte que un mismo mensaje puede llegar más de una vez, por lo que el sistema debe guardarlo sin duplicarlo, usando la dirección única de cada publicación. GDELT llega en bloques y no evento por evento. Por último, las cifras de cobertura de la tabla de eventos, es decir `NumMentions`, `NumSources`, `NumArticles` y `AvgTone`, corresponden solo al primer bloque en que apareció el evento, y para la cobertura acumulada hay que usar la tabla de menciones.
 
 ## Referencias
 
