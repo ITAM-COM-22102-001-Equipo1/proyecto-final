@@ -18,6 +18,18 @@ Datos México (datosmexico.org) es un observatorio de datos abiertos del país q
 
 La pregunta que guía el trabajo es qué está pasando en México en este momento y cómo se relaciona con la situación económica de cada estado. Una consulta sería, por ejemplo, si en los estados donde hay conversación sobre empleo o pensiones se observan niveles distintos de informalidad o de ingreso. Responderla exige datos que lleguen todo el tiempo, y eso cambia por completo la forma de guardarlos y de analizarlos.
 
+### 1.1 Temas que cubre el proyecto
+
+Datos México ya trabaja pensiones con las series de CONSAR, que se mantiene como tema nacional porque esas series no se desagregan por estado. Este proyecto agrega tres temas nuevos. Se eligieron porque el stream los cubre con suficiente volumen, se pueden ubicar por estado y tienen un dato oficial contra el cual compararlos.
+
+| Tema | Qué se captura en GDELT | Qué se captura en Bluesky | Dato oficial para el cruce | Pregunta |
+|---|---|---|---|---|
+| **1. Empleo y conflicto laboral** | Protestas (CAMEO 14), como huelgas, paros y bloqueos (143 y 144), con actores laborales (`LAB`) o empresariales (`BUS`) | Publicaciones sobre huelgas, despidos, salario mínimo e informalidad | ENOE: informalidad, desocupación y ocupados por sector, por estado y trimestre | ¿Los estados con más conflicto laboral en las noticias y en redes tienen más informalidad o desocupación? |
+| **2. Seguridad y violencia** | Conflicto material (`QuadClass` 4): agresiones, enfrentamientos y violencia masiva (CAMEO 18, 19 y 20), con actores criminales (`CRM`), policiales (`COP`) o militares (`MIL`) | Publicaciones sobre inseguridad, balaceras y desapariciones | Incidencia delictiva estatal del SESNSP, que se incorporará como conjunto nuevo de Datos México, y población del Censo 2020 para calcular tasas | ¿La cobertura de violencia de cada estado es proporcional a los delitos registrados, o hay estados sobrecubiertos y otros invisibles? |
+| **3. Educación y conflicto magisterial** | Protestas (CAMEO 14) con actores del sector educativo (`EDU`), como paros y marchas de maestros | Publicaciones sobre la CNTE, paros, la SEP y reformas educativas | Censo 2020 (escolaridad promedio) y ANUIES (matrícula de educación superior por estado) | ¿Dónde se concentra el conflicto educativo y cómo se relaciona con el rezago escolar de cada estado? |
+
+Cada tema se define con tres filtros: códigos CAMEO en GDELT, palabras clave y hashtags en Bluesky, y el indicador oficial contra el que se compara. La lista final de códigos y palabras se cerrará en la etapa de procesamiento, después de revisar una muestra real. Como Bluesky solo se puede ubicar por estado cuando el texto menciona un lugar, estos temas también se reportarán a nivel nacional. En seguridad se analizarán únicamente agregados por estado y periodo: no se identificará a víctimas ni se reproducirán publicaciones sobre hechos violentos.
+
 ## 2. Selección de los streams
 
 Para elegir la fuente se consideraron cuatro criterios. Los datos tenían que ser reales, tenían que decir algo sobre la sociedad mexicana y no solo sobre un sistema técnico, tenían que traer muchos atributos por evento y tenían que llegar a un ritmo suficiente para trabajarlos como flujo.
@@ -47,6 +59,11 @@ Como respaldo, queda Wikimedia en caso de que la medición de la sección 5 mues
 - Servidores de respaldo: `wss://jetstream1.us-west.bsky.network` y `wss://jetstream2.us-east.bsky.network`
 - Esquema de una publicación: https://github.com/bluesky-social/atproto/blob/main/lexicons/app/bsky/feed/post.json
 - Playground: https://playground.bsky.guide/
+- Suscripción que usa el proyecto: `wss://jetstream.us-east.bsky.network/xrpc/network.bsky.jetstream.subscribeEvents?collections=app.bsky.feed.post&kinds=commit&kinds=account`
+
+**Wikimedia (respaldo)**
+- Stream de cambios recientes: https://stream.wikimedia.org/v2/stream/recentchange
+- Documentación: https://wikitech.wikimedia.org/wiki/Event_Platform/EventStreams
 
 **Datos México**
 - Sitio: https://datosmexico.org/
@@ -62,11 +79,13 @@ Como respaldo, queda Wikimedia en caso de que la medición de la sección 5 mues
 
 GDELT revisa noticias impresas, de radio, de televisión y de la web en más de cien idiomas, y convierte cada hecho que identifica en un evento codificado. Cada evento dice quién hizo qué a quién, dónde, cuándo y con qué tono, siguiendo la taxonomía CAMEO. La tabla de eventos guarda un registro por hecho y la de menciones guarda uno por cada vez que un documento lo cita, así que un mismo evento puede aparecer muchas veces.
 
-Bluesky es una red social abierta de mensajes cortos. Su servicio Jetstream retransmite en tiempo real lo que ocurre en la red, incluyendo publicaciones, likes y seguimientos. Este proyecto toma solamente las publicaciones y marca cuáles están declaradas en español.
+Bluesky es una red social abierta de mensajes cortos. Su servicio Jetstream retransmite en tiempo real lo que ocurre en la red, incluyendo publicaciones, likes y seguimientos. Este proyecto toma las publicaciones, más los eventos de cuenta que avisan cuándo una cuenta se elimina o se suspende, y marca qué publicaciones están declaradas en español.
 
 ### 4.2 Origen y autoría
 
 GDELT es un proyecto abierto de monitoreo de medios, a cargo de The GDELT Project, que se encarga de recolectar las notas, codificar los eventos y publicar los archivos (The GDELT Project, 2015). Bluesky Social PBC opera los servidores públicos de Jetstream y las publicaciones pertenecen a sus autores, por lo que se rigen por los términos de uso de la plataforma (Bluesky Protocol Services, s. f.). Los indicadores con los que se enriquecen los eventos provienen de Datos México, que a su vez los toma de fuentes oficiales como INEGI, CONSAR y el Gobierno de la Ciudad de México.
+
+GDELT es de uso libre con la condición de citar a The GDELT Project y enlazar https://www.gdeltproject.org/. Los datos del INEGI se citarán como "Fuente: INEGI, <producto>", indicando las transformaciones aplicadas. Como Datos México fue creado por integrantes de este equipo, se declara ese vínculo, y cada indicador se verifica contra la publicación oficial de su fuente.
 
 ### 4.3 Diccionario de datos
 
@@ -93,7 +112,7 @@ Los archivos llevan extensión `.CSV` pero separan las columnas con tabuladores.
 | `AvgTone` | Tono promedio de los documentos que hablan del evento, de −100 muy negativo a +100 muy positivo | Cuantitativa |
 | `Actor1Geo_Type`, `Actor2Geo_Type`, `ActionGeo_Type` | Precisión con la que se ubicó el lugar. 1 país, 2 estado de EUA, 3 ciudad de EUA, 4 ciudad o lugar fuera de EUA, 5 estado o provincia fuera de EUA | Cualitativa, ordinal |
 | `*Geo_Fullname` | Nombre del lugar tal como aparece en el texto | Cualitativa, texto corto |
-| `*Geo_CountryCode`, `*Geo_ADM1Code`, `*Geo_ADM2Code` | País, estado o provincia y municipio o equivalente, en los códigos propios de GDELT, por ejemplo `MX09` | Cualitativa |
+| `*Geo_CountryCode`, `*Geo_ADM1Code`, `*Geo_ADM2Code` | País, estado o provincia y municipio o equivalente, en códigos FIPS 10-4, por ejemplo `MX09` para la Ciudad de México. Coinciden con las claves de entidad del INEGI salvo en cuatro estados (`MX05` Chiapas = INEGI 07, `MX06` Chihuahua = 08, `MX07` Coahuila = 05, `MX08` Colima = 06), que se resuelven con una tabla de equivalencias | Cualitativa |
 | `*Geo_Lat`, `*Geo_Long` | Latitud y longitud del lugar. Con los tipos 1, 2 y 5 es el punto central del país o del estado y no un sitio exacto | Cuantitativa |
 | `*Geo_FeatureID` | Identificador del lugar en el catálogo geográfico. Queda vacío con los tipos 1, 2 y 5 | Identificador |
 | `DATEADDED` | Momento en que el evento entró a la base, en año, mes, día, hora, minuto y segundo, en horario UTC. Sirve para trabajar a intervalos de 15 minutos | Temporal |
@@ -177,11 +196,13 @@ Con ellos se construirán conteos por estado y por intervalo, el tono promedio c
 
 ### 4.8 Consideraciones éticas
 
-**Datos personales.** El identificador del autor en Bluesky no es un nombre, pero permite seguir a una persona a lo largo del tiempo y, con otros datos, reconocerla. Por eso se conservará completo solo en la capa de datos sin procesar, con acceso restringido, se transformará con una función que no se puede revertir en las capas posteriores y los resultados que se publiquen serán agregados, con un mínimo de autores distintos por celda. Cuando Jetstream avise que una publicación fue borrada, se eliminará también de lo guardado.
+**Datos personales.** El identificador del autor en Bluesky no es un nombre, pero permite seguir a una persona a lo largo del tiempo y, con otros datos, reconocerla. Por eso se conservará completo solo en la capa de datos sin procesar, con acceso restringido, En las capas posteriores se reemplazará por un seudónimo calculado con HMAC y una llave secreta. Un hash simple no basta: como los identificadores son públicos, se podría revertir comparándolo contra ellos. Los resultados que se publiquen serán agregados, con al menos 10 autores distintos por celda. Cuando Jetstream avise que una publicación fue borrada, o que una cuenta se eliminó o se suspendió, ese contenido se borrará de todas las capas. Estos identificadores se tratan como datos personales en términos de la Ley Federal de Protección de Datos Personales en Posesión de los Particulares (DOF, 20 de marzo de 2025), que no prevé una excepción general para proyectos académicos.
 
 **Sesgos de representación.** Los medios que GDELT monitorea cubren más la capital y los hechos violentos que la vida cotidiana de otros estados, y Bluesky tampoco representa a la población mexicana, pues sus usuarios son un grupo particular con acceso a internet y a esa plataforma. Además, que una publicación esté en español no significa que trate de México. Por todo esto los indicadores se normalizarán por población y siempre se presentarán junto con su cobertura.
 
 **Errores de ubicación.** GDELT codifica los eventos de forma automática, de modo que hay falsos positivos y nombres de lugar ambiguos. Cuando el lugar se identifica solo a nivel de país o de estado, las coordenadas son el punto central y no un sitio real, así que esos eventos no se usarán en análisis por municipio. En Bluesky el problema es mayor, ya que nombres como México, Guerrero, Juárez o Mérida pueden referirse a más de un lugar. A cada ubicación detectada se le asignará un nivel de confianza y se reportará qué proporción de las publicaciones logra ubicarse.
+
+**Contenido sensible.** Bluesky admite usuarios desde los 13 años y permite que los autores etiqueten su propio contenido. Las publicaciones con etiquetas de contenido adulto o gráfico (`porn`, `sexual`, `nudity`, `graphic-media`) se excluirán de cualquier muestra que se presente, y ningún texto de una publicación real se reproducirá en el README ni en la presentación.
 
 **Alcance del análisis.** No se estudiará a personas concretas. Las redes de actores de GDELT se limitarán a figuras públicas e instituciones.
 
@@ -205,7 +226,9 @@ La medición durará una hora con los dos streams corriendo a la vez, y se repet
 
 Los eventos se enriquecerán por estado y por periodo con indicadores del observatorio, entre ellos empleo e informalidad de la ENOE, ingreso y gasto de los hogares de la ENIGH 2024, población del Censo 2020, unidades económicas del DENUE y el marco geoestadístico del INEGI. La documentación vigente de cada indicador está en la API de Datos México, enlazada en la sección 3.
 
-Hay dos límites que se asumen desde ahora. Las series de CONSAR no se desagregan por estado, así que solo se cruzarán por fecha y por tema, y el padrón de servidores públicos cubre únicamente la Ciudad de México.
+La clave de estado no tiene el mismo nombre en todos los conjuntos. Geografía, DENUE y el marco geoestadístico usan `cve_ent`; ENOE, `entidad_clave`; ENIGH y Censo, `entidad`. En todos los casos son los dos dígitos del INEGI (01 a 32), lo que permite unificarlos en una sola llave.
+
+Hay tres límites que se asumen desde ahora. Las series de CONSAR no se desagregan por estado y la información disponible llega hasta 2025, así que solo servirán como contexto nacional y por tema, no para cruces mes a mes con el stream. El padrón de servidores públicos cubre únicamente la Ciudad de México. Y el Censo 2020 registra 2,469 municipios frente a los 2,478 del catálogo actual, de modo que nueve municipios creados después no tendrán datos censales.
 
 ## 7. Plan de trabajo
 
@@ -230,5 +253,7 @@ AT Protocol. (s. f.). *Lexicon app.bsky.feed.post*. https://github.com/bluesky-s
 Bluesky. (2026, 29 de enero). *2025 Transparency Report Overview*. https://bsky.social/about/blog/01-29-2026-transparency-report-overview
 
 Bluesky Protocol Services. (s. f.). *Jetstream*. https://bsky.network/docs/jetstream/
+
+Ley Federal de Protección de Datos Personales en Posesión de los Particulares. (2025, 20 de marzo). *Diario Oficial de la Federación*.
 
 The GDELT Project. (2015, 19 de febrero). *The GDELT Event Database Data Format Codebook V2.0*. http://data.gdeltproject.org/documentation/GDELT-Event_Codebook-V2.0.pdf
