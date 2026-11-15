@@ -29,7 +29,7 @@
 - **Red:** los puertos 9042, 7474 y 7687 se publican solo en `127.0.0.1`.
 - **Secretos:** las contraseñas viven en `.env`, que no se versiona. En el repo va `.env.example`.
 - **Ética:** nunca se resuelven ni se visitan los dominios del stream. Ningún archivo versionado contiene dominios con señal.
-- **Commits:** en la branch `ct-infra-ingesta`, creada desde `diseno-ct`. El push y el PR los decide André.
+- **Commits:** en la branch `ct-infra-ingesta`, creada desde `diseno-ct`. El push y el PR los decide André. Todos los commits, pushes y PR van **solo con la firma de André** (`butronand-png`): sin `Co-Authored-By`, sin "Generated with Claude Code" y sin ninguna otra atribución a Claude.
 
 ## Review Focus
 
