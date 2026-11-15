@@ -1,0 +1,415 @@
+# Diseño: La huella digital del dinero público
+
+Proyecto final de Bases de Datos No Relacionales (ITAM, COM-22102-001, otoño 2026). Equipo de 3 personas. Repo: `ITAM-COM-22102-001-Equipo1/proyecto-final`.
+
+Estado: **aprobado por André el 15 de noviembre de 2026**, con la opción A de memoria (sección 5.8) y los ajustes de la revisión externa de arquitectura y de la lectura de trabajos previos (`docs/investigacion/`). Todo lo que dice **(propuesta)** es una decisión de Claude que el equipo puede corregir. Lo demás viene del brief del equipo o de la conversación.
+
+---
+
+## 1. Intención
+
+El equipo cambia el proyecto porque el planteamiento original (GDELT + Bluesky, un observatorio del país) se parecía al de muchos compañeros. El nuevo ángulo es **corrupción y fraude alrededor del dinero público**, visto desde un stream poco usado: los logs públicos de **Certificate Transparency (CT)**, donde queda registrado cada certificado TLS que se emite en el mundo.
+
+El trabajo sirve para dos cosas:
+1. **Aprobar el curso**, cumpliendo la rúbrica de las etapas 1 a 5. Se evalúa así: repositorio funcional 40 %, README 30 % y presentación 30 %.
+2. **Publicarse después en Datos México** (datosmexico.org), el observatorio de datos abiertos de André. Este repo es independiente del de Datos México, pero el resultado se desplegará bajo su dominio como un tablero de **solo agregados**.
+
+**Paraguas:** "La huella digital del dinero público", es decir, riesgos de **fraude y de opacidad** alrededor del dinero público. No se promete "detectar corrupción con certificados". El stream mide el fraude directamente; la señal de corrupción sale de los datos estáticos.
+
+**Tres entregables, un solo pipeline:**
+
+| # | Entregable | Prioridad | Pregunta | De dónde sale |
+|---|---|---|---|---|
+| 1 | **Suplantación** (fraude al ciudadano) | P0, se termina completo primero | ¿Qué dominios recién certificados imitan al SAT, a los bancos, a los programas sociales, a gob.mx o a ComprasMX? ¿Se agrupan en campañas y cómo evolucionan? | Stream de CT |
+| 2 | **La huella digital del Estado** (transparencia) | P1 | ¿Qué dependencias estrenan subdominios `*.gob.mx` y cómo se compara con lo que contratan en TI? Se presenta como rendición de cuentas, no como prueba de nada | CT + contratos |
+| 3 | **Proveedores de riesgo** (corrupción) | P2 | ¿Qué parte del gasto en TI de cada dependencia fue a proveedores que están en la lista 69-B del SAT? | Contratos ∩ 69-B, solo datos estáticos |
+
+**Por qué el entregable 3 no usa el stream.** Se verificó el 15 de noviembre de 2026 si los certificados con organización mexicana (`C=MX` + `O=`) permitían conectarlo con CT. En 30,720 certificados de ParcelYard y Elephant, solo el 0.8 % traía organización y **ninguno** era mexicano. Inferir el dominio de cada proveedor también se descartó: es adivinar. El entregable 3 se presenta como el cruce de la etapa 4 (enriquecimiento con datasets estáticos), y en el README se dice tal cual.
+
+## 2. Metas, no-metas y anti-metas
+
+**Metas**
+- Cumplir cada requisito de la rúbrica de las etapas 1 a 5 (sección 3) con evidencia reproducible en el repo.
+- Tener la Lente 1 funcionando de punta a punta: desde el log de CT hasta el JSON de agregados.
+- Un clúster que corra en la VM gratis de Oracle y una versión reducida que corra en la Mac de André.
+
+**No-metas**
+- Alertas públicas en tiempo real o listas de dominios activos.
+- Alta disponibilidad real. Los 3 nodos corren en una sola VM: demuestran replicación y sharding, no tolerancia a fallas del servidor físico.
+- Kafka, Kubernetes, Spark o cualquier pieza "por si acaso".
+- Construir el tablero de Next.js dentro de este repo. Aquí solo se produce el JSON y su contrato.
+
+**Anti-metas** (cosas que harían fracasar el proyecto aunque el código funcione)
+- Perder mensajes sin enterarnos. Cada hueco en los índices de un log tiene que poder detectarse.
+- Publicar o insinuar acusaciones: nombrar proveedores, llamar "fraude" a una señal o mostrar dominios activos.
+- Visitar los sitios detectados. Solo se trabaja con los metadatos de los certificados.
+- Que la infraestructura se coma el plazo y no quede tiempo para el análisis.
+
+## 3. Restricciones
+
+**Rúbrica**
+- **Stream:** datos reales, al menos 10 atributos por evento y un promedio de al menos 1 evento por segundo.
+- **Etapa 1:** reescribir el README para CT, con el resumen, el origen y la autoría, el diccionario de datos, las variables cuantitativas, las cualitativas, el texto no estructurado, las series temporales, las consideraciones éticas, los enlaces y la medición de eventos por segundo.
+- **Etapa 2:** base NoSQL de ingesta con replicación y sharding, optimizada para escritura; motor OLAP; control de accesos; justificación con el teorema CAP; diagramas y scripts en el repo.
+- **Etapa 3:** consumidor que inserta directo en la base de ingesta, con consultas puntuales de baja latencia y pruebas de carga y de recuperación.
+- **Etapa 4:** limpieza, cruce con datasets estáticos y transformación con lógica de negocio.
+- **Etapa 5:** al menos 5 consultas complejas, la trazabilidad de un dato y hallazgos documentados en el README.
+
+**Recursos**
+- **Servidor:** VM Always Free de Oracle Cloud con Ampere A1 (arm64), con **2 OCPU, 12 GB de RAM y 200 GB de disco** en total, contando el disco de arranque. El nivel gratis se redujo a la mitad el 15 de junio de 2026. Si las pruebas de carga muestran que no alcanza, se activa el pago por uso y se sube a 4 OCPU y 24 GB por unos US$27 al mes, sin cambiar el diseño.
+- **Máquinas locales:** la Mac de André es Apple Silicon con 8 GB de RAM y Docker limitado a unos 4.5 GB. No se usa `sudo` en las máquinas locales. En la VM sí se puede usar.
+
+**Plazo y forma de trabajo**
+- Unas 3 semanas para las etapas 2 a 5. **Hito fijo: entrega de avance el 23 de noviembre de 2026.** Las demás fechas siguen pendientes; el plan usa semanas relativas a partir de ese hito.
+- **La VM de Oracle todavía no existe.** Crearla es la primera tarea. Mientras tanto se trabaja con el perfil de la Mac.
+- Prioridad: simplicidad > robustez > mantenibilidad > features.
+- **Quién hace qué:** el brief repartía roles A, B y C, pero en la práctica André hace todo el trabajo del equipo.
+  - **Claude:** la plomería, explicando cada pieza. Eso incluye Docker y Compose, la VM, el esquema y los roles de Cassandra, los adaptadores de lectura de CT, los checkpoints, los arneses de prueba, los loaders de datasets y el export del JSON.
+  - **André:** decide y escribe lo que tiene criterio: las reglas y pesos del score, las 5 consultas y su pregunta de negocio, los hallazgos, el README analítico y la presentación. Claude propone opciones y revisa, pero no entrega esas partes terminadas.
+  - El plan separa explícitamente ambos tipos de tarea y tiene paradas para que André revise.
+- **Pendiente externo:** el profesor no ha aprobado el cambio de stream. El equipo lo considera de bajo riesgo y le mandará un correo. **Plan de contingencia (propuesta):**
+- El correo se manda en la semana 1, y la semana 1 se dedica a lo que sirve con cualquier stream: la VM, el clúster de Cassandra, Neo4j, el control de accesos y el arnés de pruebas de recuperación.
+- Si el profesor rechaza CT, se vuelve a GDELT y Bluesky (la etapa 1 ya entregada). Se conservan la infraestructura y las pruebas, y se pierden el lector, el score, el grafo de campañas, las consultas y el JSON.
+- No se espera su respuesta para empezar el lector de CT, porque el equipo considera muy poco probable el rechazo.
+
+## 4. Hallazgos de la investigación que fijan el diseño
+
+Se midió y verificó el 15 de noviembre de 2026.
+
+1. **Google y Let's Encrypt ya solo publican logs tiled (static-ct-api).** Let's Encrypt apagó sus logs RFC 6962 el 28 de febrero de 2026. Siguen activos con RFC 6962 los logs de Sectigo, DigiCert, Cloudflare y TrustAsia. Esto cambia la decisión 1 del brief: el lector necesita dos adaptadores. El argumento original se mantiene, porque un log tiled también se lee por índice y cualquier entrada se puede volver a pedir.
+2. **Tasa de eventos:** cada shard 2027h1 crece entre 170 y 250 entradas por segundo. Con dos logs entran unos 420 eventos por segundo, más de 400 veces el mínimo. El riesgo es el volumen, no la falta de datos.
+3. **Shards:** un certificado se registra en el shard que corresponde a su fecha de **vencimiento**. Hasta mediados de diciembre de 2026, casi todo cae en los shards 2027h1. No hace falta cambiar de shard durante el proyecto.
+4. **Neo4j Community no tiene roles** (`CREATE ROLE` falla). La licencia de evaluación de Enterprise dura 30 días y es solo para evaluación, así que se descarta.
+5. **Parseo:** cuesta entre 30 y 50 µs por certificado con `cryptography`. Con 250 por segundo se usa menos del 5 % de un núcleo, así que la CPU no es el cuello de botella.
+6. **Disco:** guardar el certificado completo durante 48 h con 3 copias ocuparía unos 390 GB y no cabe. Guardando solo los campos parseados (~400 B) durante 24 h se usan unos 45 GB antes de comprimir.
+
+## 5. Diseño
+
+### 5.1 Stream: lector de CT
+
+**Logs:**
+- **Sectigo Elephant2027h1**, con RFC 6962: `https://elephant2027h1.ct.sectigo.com/`.
+- **Google ParcelYard2027h1**, tiled: `https://storage.googleapis.com/parcelyard2027h1.prod.certificate.transparency.goog/`.
+
+La lista de logs vive en un archivo de configuración. Wyvern queda descartado porque es más lento que lo que crece.
+
+**Adaptadores.** Cada uno entrega bloques de entradas con su índice.
+- **RFC 6962:** `GET ct/v1/get-sth` para conocer el tamaño del árbol y `GET ct/v1/get-entries?start=&end=` en bloques alineados a 256 (el servidor nunca devuelve más de 256). El índice de cada entrada es `start + posición`.
+- **Tiled:** leer `checkpoint` (la línea 2 es el tamaño) y luego `tile/data/<N>` con N en grupos de 3 dígitos con prefijo `x`, por ejemplo `x003/x214/213`. Solo se leen tiles completos de 256 entradas, nunca parciales. El índice de cada entrada es `N*256 + posición`. La caché local de certificados emisores (`issuer/<sha256>`) es opcional. El formato binario de cada entrada sigue https://c2sp.org/static-ct-api.
+
+**Garantía de no pérdida (at-least-once + idempotencia).**
+- Un worker por log, con confirmación **secuencial**: los bloques se confirman en orden y el checkpoint nunca salta un bloque pendiente. Cada worker guarda en la tabla `checkpoints` de Cassandra `next_index`, el último `tree_size` observado y la hora, **solo después** de que **todas** las escrituras del bloque fueron confirmadas por Cassandra. No basta con enviarlas.
+- Las respuestas parciales son normales: `get-entries` puede devolver menos de lo pedido. El worker avanza solo por lo recibido.
+- Las inserciones son individuales y asíncronas, con un límite de concurrencia. No se usan *logged batches*, porque generan un *hotspot* en el coordinador y dan una atomicidad falsa entre particiones.
+- Al reiniciar, el worker continúa desde `next_index`. Si un bloque se escribe dos veces, no pasa nada, porque toda escritura es un upsert con clave determinista.
+- Si un certificado no se puede parsear, no se descarta: se guarda con `parse_error = true` y el DER en base64.
+- Los errores de red o de Cassandra se reintentan con espera exponencial. El contenedor tiene `restart: unless-stopped`.
+- `User-Agent` descriptivo, con un contacto genérico del proyecto.
+
+**Atributos de cada evento.** Son 17, más que los 10 que pide la rúbrica: `log_id`, `idx`, `log_timestamp`, `entry_type` (cert o precert), `tbs_sha256`, `spki_sha256` (hash de la llave pública), `serial`, `issuer_dn`, `issuer_cn`, `not_before`, `not_after`, `subject_cn`, `sans` (lista), `key_type`, `validation_type` (DV, OV o EV), `parse_error` e `ingest_ts`.
+
+**Identidad del evento.** El evento se identifica por `(log_id, idx)` y el certificado por `tbs_sha256`. Se guardan los dos: así se quitan duplicados de certificado sin perder de qué log y qué índice salió cada uno.
+
+`tbs_sha256` es el SHA-256 del TBS sin las extensiones poison ni SCT, el mismo criterio que usa Cert Spotter. Es igual para un precertificado y su certificado final:
+- Precertificado: hashear el TBS que ya viene en la entrada.
+- Certificado final: `tbs_precertificate_bytes`, y si falla, `tbs_certificate_bytes`.
+
+### 5.2 Ingesta: Cassandra 5.0.9 (AP)
+
+**Clúster (opción A, decidida por André).** 3 nodos en contenedores (`cassandra:5.0.9`, arm64) dentro de la VM, corriendo todo el tiempo.
+- Cada nodo con `MAX_HEAP_SIZE=1200M`, `mem_limit` de 2 GB y `concurrent_compactors: 1`. Arrancan uno tras otro con healthchecks.
+- **Neo4j no corre todo el tiempo:** se prende para la carga diaria y el análisis, y se apaga (sección 5.4). Así, en el peor caso (3 nodos de Cassandra + Neo4j + consumidor + SO) se usan unos 11.5 GB.
+- **Compuerta de la semana 1:** correr 60 minutos de ingesta real con Neo4j prendido y medir la memoria por contenedor. Si hay OOM o *swap*, se sube a 24 GB con pago por uso (opción C) sin cambiar nada más.
+- En las tablas con TTL, `gc_grace_seconds` baja a 3 horas, porque solo expiran y no tienen borrados explícitos. `nodetool repair` corre una vez al día.
+- **Honestidad técnica:** los 3 nodos comparten un solo servidor. Demuestran replicación, sharding y recuperación ante la caída de un proceso o un nodo, pero no ante la caída del servidor. El README lo dice así.
+- Keyspace `ct` con `NetworkTopologyStrategy` y `dc1: 3`.
+- Las escrituras usan `LOCAL_QUORUM` **(propuesta)**: toleran un nodo caído y permiten leer lo último escrito con lecturas también en `LOCAL_QUORUM`.
+
+**Tablas (propuesta)**
+
+| Tabla | Clave | TTL | Compactación | Para qué |
+|---|---|---|---|---|
+| `entries` | `((log_id, bucket), idx)` con `bucket = idx / 65536` | 24 h | TWCS, ventana de 1 h | La verdad operativa por log. Permite detectar huecos de índice y consultar una entrada puntual por (log, idx) |
+| `certificates` | `tbs_sha256` | 24 h | TWCS, 1 h | Quita duplicados entre precertificado y certificado final y entre logs, por upsert |
+| `por_dominio` | `((dominio_registrado), visto_en, tbs_sha256)` | 24 h | TWCS, 1 h | Consulta puntual de baja latencia: certificados recientes de un dominio |
+| `senales` | `((marca), detectado_en, dominio)` | sin TTL | UCS | Dominios que superan el umbral del score (Lente 1). Además de la clave guarda `tbs_sha256`, `spki_sha256`, `score`, `evidencia` (reglas que dispararon), `detector_version`, **todos los SANs del certificado**, `issuer_cn`, `validation_type`, `not_before`, `not_after`, `log_id`, `idx` y `estado` con su `nivel_atribucion` (sección 5.6b) |
+| `gob_mx` | `((dependencia), visto_en, dominio)` | sin TTL | UCS | Certificados nuevos bajo `*.gob.mx` (Lente 2; son decenas al día). Guarda los mismos campos que `senales`, salvo el score |
+| `agregados_hora` | `((metrica, dia), hora, clave)` | sin TTL | UCS | Conteos permanentes por hora, con `metrica` ∈ {`total_por_ca`, `senales_por_marca`, `senales_por_ca`, `entradas_por_log`, `parse_error_por_log`} |
+| `checkpoints` | `log_id` | sin TTL | por defecto | El `next_index` de cada worker |
+
+**Retención (propuesta).** Lo crudo vive 24 h. Lo que el análisis necesita por más tiempo se conserva así:
+- **`senales` y `gob_mx`:** se guardan sin TTL y con todos los SANs del certificado, para que el WCC pueda agrupar dominios que comparten certificado aunque `entries` ya haya caducado.
+- **`agregados_hora`:** cada hora corre un job que agrega la hora cerrada anterior desde `entries`. La escritura es idempotente: sobrescribe la misma clave y no usa contadores de Cassandra, porque esos se duplicarían al reprocesar. Así las consultas 2 y 3 tienen tendencias y volúmenes por CA de semanas, aunque el crudo dure un día.
+- **Plazo crítico:** como el TTL es de 24 h, el job horario es **obligatorio**. Si deja de correr más de un día, esas horas se pierden para los agregados.
+- **Qué carga Neo4j:** solo `senales`, `gob_mx`, los SANs de esos certificados, los contratos y la 69-B. Son miles de nodos, no millones. Nunca el stream completo.
+
+**Detalles de diseño de las tablas**
+- **Dominio registrado:** se calcula con `tldextract` usando una copia local de la Public Suffix List, versionada y sin consultas a internet.
+- **Dónde se calcula el score:** dentro del consumidor, porque es barato. Solo los dominios con señal llegan a `senales`, y los de `*.gob.mx` llegan a `gob_mx`.
+- **Volumen:** unos 36 millones de filas al día en `entries`. Con 3 copias son ~45 GB antes de comprimir, y caben en el disco.
+
+**Control de accesos**
+- Cassandra se construye con un Dockerfile `FROM cassandra:5.0.9` que activa `PasswordAuthenticator` y `CassandraAuthorizer`. El `cassandra.yaml` no se monta compartido entre nodos, porque el entrypoint lo reescribe.
+- `system_auth` se replica con factor 3 y después se corre `nodetool repair system_auth`.
+- Se crea un superusuario nuevo y se desactiva `cassandra/cassandra`.
+- Roles:
+  - `ingestor`: `MODIFY` y `SELECT` sobre `ct`.
+  - `analista`: solo `SELECT`.
+  - `ct_admin`: todos los permisos.
+
+**CAP.** Texto base para el README:
+
+> Cassandra replica cada partición en RF nodos según el anillo de tokens y prioriza disponibilidad y tolerancia a particiones (AP). El nivel de consistencia se elige por operación. Con ONE, una escritura procede mientras quede una réplica viva. Con R + W > RF (QUORUM/QUORUM y RF = 3), una lectura ve lo último escrito. La convergencia se apoya en hinted handoff, read repair y anti-entropy repair.
+
+Fuentes: https://cassandra.apache.org/doc/5.0/cassandra/architecture/dynamo.html y https://cassandra.apache.org/doc/5.0/cassandra/architecture/guarantees.html.
+
+### 5.3 Detección: score de suplantación (Lente 1)
+
+El nombre de dominio se trata como **texto no estructurado**. Se separa en etiquetas y tokens (por puntos, guiones y dígitos) y se decodifica el punycode (`xn--`).
+
+**Ajustes de la revisión y de la literatura** (Drichel 2021, Tian 2018, Nowak 2026; detalle en `docs/investigacion/2026-11-15-lectura-papers.md`):
+- **Se queda con reglas, sin ML.** En CT real, las reglas superaron al ML con la misma tasa de falsos positivos (Drichel).
+- **Marcas cortas:** "sat" y "nu" solo cuentan como token completo (separado por punto, guion o dígito) y con una palabra de contexto (`gob`, `cfdi`, `factura`, `rfc`, `devolucion`, `banco`…). Nunca cuentan como subcadena.
+- **Plataformas de *hosting* gratuito** (`vercel.app`, `github.io`, `blogspot.com`, `wixsite.com`, `pages.dev`, etc., con la lista del Apéndice B de Nowak 2026): la marca se busca en el **subdominio**, después de quitar el sufijo de la plataforma.
+- **No suma puntos** usar Let's Encrypt, una CA gratuita, subdominios profundos ni alta entropía. En plataformas de *hosting* eso es normal (Nowak).
+- **Cada señal guarda** la lista de reglas que dispararon (`evidencia`), `detector_version` y el `score`. Así se explica cualquier alerta y se puede auditar un cambio de pesos.
+
+**Señales y pesos iniciales (propuesta).** André los calibra en la etapa 4.
+
+| Señal | Peso |
+|---|---|
+| Un token coincide con una palabra clave de marca (`sat`, `bbva`, `banorte`, `bienestar`…) y el dominio registrado **no** es oficial de esa marca | +3 |
+| Distancia de edición ≤ 2 contra la etiqueta de un dominio oficial (`banorte` → `bannorte`) | +3 |
+| El esqueleto de homoglifos (confusables de Unicode) coincide con una marca | +3 |
+| Imita la estructura de gob.mx (`gob-mx`, `gobmx`, `.gob.mx.` incrustado) sin ser `*.gob.mx` | +3 |
+| Coincide con un dominio oficial que **no existe** (`becasbenitojuarez.gob.mx`, `pensionbienestar.gob.mx`) | +4 |
+| Hay palabras de engaño (`login`, `verifica`, `devolucion`, `pago`, `actualiza`, `seguridad`, `cita`…) | +1 cada una, hasta +2 |
+| TLD barato o abusado (lista configurable) | +1 |
+| Certificado DV con vigencia ≤ 90 días | +1 (peso bajo: describe un sitio desechable, no prueba nada) |
+| Llave pública (`spki_sha256`) ya vista en otra señal | +2 |
+| Primera vez que aparece el dominio registrado (no está en `por_dominio`) | +1 |
+
+**Umbral inicial:** score ≥ 4 **(propuesta)**. Los dominios oficiales de la lista de marcas y sus subdominios nunca generan señal.
+
+**Validación** (André la ejecuta y decide el umbral final).
+- **Positivos:** dominios de OpenPhish, PhishTank (`online-valid.csv`) y Phishing.Database filtrados a marcas mexicanas, más **mutaciones sintéticas** (typos, homoglifos, cambio de TLD, marca incrustada) de los dominios oficiales.
+- **Negativos:** los dominios oficiales y una muestra aleatoria de CT.
+- **Métricas:** precisión en los primeros K, falsas alertas por día y métricas por clase. No se usa la exactitud global, porque engaña con clases desbalanceadas (Nowak).
+- **Validación diferida:** a los 7 y 30 días se revisa si las señales aparecieron en listas negras, y cuántos días antes las vimos (Tian, Drichel).
+- Los feeds se usan solo para validar, nunca se publican.
+
+**Archivo de marcas.** Vive en `datos/estaticos/marcas.yaml`, versionado. Lleva cada marca con sus dominios oficiales y palabras clave, y la lista de dominios oficiales inexistentes. Unas 20 marcas ya vienen verificadas por la investigación: SAT, CURP/RENAPO, los bancos principales, Banco del Bienestar, programas sociales, IMSS, ISSSTE, Infonavit, CFE, Telmex/Telcel, ComprasMX, Mercado Pago, Banxico/SPEI.
+
+### 5.4 Procesamiento y grafo: Neo4j Community + GDS (etapa 4)
+
+**Contenedor.** `neo4j:5.26` LTS Community (arm64) con el plugin `graph-data-science`, cuyo jar va fijado en `/plugins`. Usa heap de 1.5 GB, pagecache de 512 MB y `mem_limit` de 2.5 GB. **Se prende solo para la carga y el análisis**, y luego se apaga (opción A).
+
+**Verificación de la semana 1:** que GDS corra en Community sobre arm64 (`gds.wcc.stream`). Si no corre, el plan B es calcular WCC con NetworkX sobre el mismo grafo exportado; son miles de nodos y tarda segundos.
+
+**Jobs por lote (Python).** El job de `agregados_hora` corre cada hora (sección 5.2). Los de limpieza, cruce y carga a Neo4j corren una vez al día o a demanda **(propuesta)**. Son:
+1. **Limpieza:** quitar duplicados por `tbs_sha256`, normalizar a minúsculas y a punycode, validar tipos y fechas, descartar `parse_error` del análisis (contándolos aparte) y verificar que no haya huecos de índice.
+2. **Cruce con datasets estáticos:**
+   - Lista 69-B: CSV en Windows-1252 con 2 líneas de preámbulo.
+   - Contratos de CompraNet 2023–2025: descarga directa, CSV de 73 columnas en cp1252, con columnas duplicadas que hay que renombrar.
+   - ComprasMX 2026: descarga manual desde el portal.
+   - Mapa de dependencias a dominios `gob.mx`: CSV curado a mano.
+   - Los CSV grandes no se versionan; un script los descarga y verifica su hash.
+3. **Carga a Neo4j y análisis.** Ciclo: Neo4j en modo escritura → cargar el grafo → reiniciar con `server.databases.read_only=neo4j` → el analista consulta. GDS usa los modos `stream` y `mutate`, que trabajan sobre el grafo en memoria.
+
+**Modelo del grafo (propuesta)**
+- `(:Dominio)-[:EN_CERT]->(:Certificado)-[:EMITIDO_POR]->(:CA)`
+- `(:Dominio)-[:IMITA {score}]->(:Marca)`
+- `(:Dependencia)-[:OPERA]->(:Dominio)` para `*.gob.mx`
+- `(:Proveedor {rfc})-[:GANO]->(:Contrato {importe, partida, fecha})-[:DE]->(:Dependencia)`
+- `(:Proveedor)-[:EN_69B {situacion}]->(:Lista69B)`
+
+**Campañas:** WCC sobre la proyección de dominios que comparten certificado (aparecen juntos como SANs) o llave pública (`spki_sha256`). Louvain queda fuera.
+- **Exclusión obligatoria:** las aristas no pueden venir de certificados de plataformas de *hosting* gratuito o CDN (misma lista de la sección 5.3). Nowak et al. (2026) mostraron que sin esto se forma un grupo gigante de miles de dominios sin relación.
+- **Control:** se reporta el tamaño del componente más grande. Si supera un umbral (propuesta: 200 dominios), se revisa a mano antes de llamarlo campaña.
+- Un componente es un **candidato** a campaña, no una campaña confirmada.
+
+**Lista 69-B (entregable 3):** se cruza **solo por RFC** y solo con la situación **definitivo** (presunto, desvirtuado y sentencia favorable van aparte o se excluyen). Se separan dos métricas, siguiendo a Quinto Elemento (2025):
+- Contratos firmados **después** de que el proveedor entró a la lista: falla de debida diligencia.
+- Contratos firmados **antes**: exposición *ex post*, porque las EFOS operan en promedio 8.1 años antes de ser listadas.
+
+Los resultados de 2023 en adelante se comparan con la base pública de Quinto Elemento (2002–2022) donde se traslapen.
+
+**CompraNet:** se cargan solo unas 10 columnas (institución, unidad compradora, partida, tipo de procedimiento, código y título del contrato, fecha de firma, importe, RFC, proveedor). Las 73 completas se quedan en el CSV.
+
+**Contratos de TI:** se filtran por partida (31904, 32301, 32701, 33301, 33304, 35301, 51501, 59101) **y** por palabras clave en el título, con `Orden de gobierno = APF`. La partida sola es ruidosa. Las partidas 3360x no son de TI.
+
+**Control de accesos en Neo4j.** Community no tiene roles. El control es a nivel servidor: la base queda en modo solo lectura para el análisis y solo el job de carga la abre en escritura. Se documenta que Enterprise daría roles. Si el profesor se inscribe al Neo4j Educator Program, se cambia a Enterprise con un usuario de solo lectura.
+
+**CAP.** Neo4j en una sola instancia es CP en la práctica: sus transacciones son ACID y, si el servidor cae, no está disponible. En clúster (Enterprise), los primarios replican por Raft y aceptan escrituras solo con mayoría. Fuente: https://neo4j.com/docs/operations-manual/current/clustering/introduction/.
+
+**Neo4j como motor OLAP.** La rúbrica lista explícitamente "Spark, OpenSearch o Neo4j", así que Neo4j cuenta como el motor de análisis.
+
+### 5.5 Análisis (etapa 5): las 5 consultas (propuesta; André las decide y escribe)
+
+Reparto entre entregables: las consultas 1 a 3 son del 1, la 4 es del 2 y la 5 es del 3.
+
+| # | Pregunta de negocio | Motor |
+|---|---|---|
+| 1 | ¿Cuántas campañas de suplantación hubo por marca (componentes WCC con 3 o más dominios), de qué tamaño y cuánto duraron? | Neo4j + GDS |
+| 2 | ¿Qué marcas se imitan más cada semana y cómo cambia la tendencia? | Cassandra (`senales`) agregada por un job, o Neo4j |
+| 3 | ¿Qué CA emite más certificados con señal, en proporción a su volumen total? | Cassandra + Neo4j |
+| 4 | ¿Qué dependencias estrenan más subdominios `gob.mx` frente a lo que gastan en contratos de TI? | Neo4j (Lente 2) |
+| 5 | ¿Cuánto del gasto en TI de cada dependencia fue a proveedores que aparecen en la 69-B, desglosado por situación? Solo agregados, nunca nombres | Neo4j (Lente 3 reducida) |
+
+**Consultas puntuales de baja latencia (etapa 3),** medidas con percentiles:
+- Certificados recientes de un dominio, en `por_dominio`.
+- Una entrada por (log, idx), en `entries`.
+- El estado del checkpoint de cada log.
+
+**Trazabilidad.** Se sigue un certificado desde su tile o bloque crudo hasta el JSON publicado: `entries` → `certificates` → `por_dominio` → `senales` → nodo en Neo4j → agregado en el JSON. Como ejemplo se usa un dominio ya caducado o un caso benigno.
+
+### 5.6 Pruebas de carga y recuperación (etapa 3)
+
+Cada prueba tiene un script en `pruebas/` y guarda su resultado en `pruebas/resultados/`, en CSV o Markdown con fecha.
+
+1. **Carga máxima:** arrancar el worker con un `next_index` atrasado unos millones de entradas y medir cuántas inserta por segundo hasta alcanzar al log.
+2. **Kill del consumidor:** hacer `docker kill` en medio de un bloque y reiniciar. El verificador de huecos (`idx` contiguos por log entre dos índices) debe dar 0 faltantes.
+3. **Caída de un nodo de Cassandra:** detener un nodo durante la ingesta. Con `LOCAL_QUORUM` y RF 3 las escrituras siguen. Al volver se reproducen los hints y se corre `nodetool repair`. Se reportan los conteos antes y después.
+4. **Corte de red al log:** no se automatiza. Se documenta con los reintentos reales que ocurran durante la ingesta.
+
+**Herramientas que acompañan las pruebas:**
+- **Verificador de huecos:** para cada log, cuenta los `idx` presentes en `entries` entre dos índices y reporta los que faltan.
+- **Script de reproceso:** vuelve a leer y escribir un rango de índices dado. Es idempotente.
+- **Métricas mínimas** en logs estructurados (JSON), consultables desde un script: atraso de cada worker (`tree_size − next_index`), eventos por segundo, errores de parseo, edad del dato más viejo en `entries` y espacio libre en disco. La alerta de disco es al 70 %.
+- **Una prueba de caos automatizada:** el script mata al consumidor a mitad de un bloque, lo reinicia y corre el verificador de huecos.
+
+### 5.6b Mapa por estado (función secundaria)
+
+Muestra a qué estado **apuntan** las señales, no desde dónde operan. Nunca se resuelven ni se visitan los dominios.
+- **Nivel 1, confirmada:** la señal imita un dominio oficial estatal del catálogo curado (por ejemplo `*.edomex.gob.mx`, `*.jalisco.gob.mx`), o es un subdominio nuevo de un gobierno estatal en `gob_mx`.
+- **Nivel 2, textual:** el nombre trae un token de estado (`cdmx`, `edomex`, `jalisco`…) junto con un servicio estatal (`predial`, `tenencia`, `placas`, `licencia`, `agua`).
+- **Nivel 3, nacional:** todo lo demás. No se atribuye a ningún estado.
+
+El mapa usa solo los niveles 1 y 2, dice qué nivel es cada cifra, se normaliza por población (Censo 2020) y siempre muestra cuántas señales quedaron sin estado. Si el nivel 1 resulta casi vacío, se presenta por servicio y no por estado. Se dibuja con MapLibre en el tablero de Datos México. Aquí solo se produce el JSON.
+
+### 5.7 Publicación
+
+**Formato.** Un job exporta `publico/agregados.json` **(propuesta: JSON estático regenerado, no una API)**. Contiene:
+- Conteos por marca y por día.
+- Número y tamaño de campañas.
+- Subdominios `gob.mx` nuevos por dependencia.
+- Los agregados de las consultas 4 y 5.
+
+**Reglas de lo que se publica**
+- Nunca dominios, nunca RFC, nunca nombres.
+- Las celdas con menos de 5 casos se suprimen **(propuesta)**.
+- Cada cifra va con su nota de método.
+
+**Lo que queda fuera de este repo.** El esquema del JSON sí se documenta aquí. El hosting de Datos México todavía no se conoce, y cómo el sitio de Next.js consume el JSON queda fuera de este repo.
+
+### 5.8 Infraestructura y despliegue
+
+**VM de Oracle**
+- Ubuntu 24.04 aarch64 con Docker CE desde el repo oficial y Docker Compose.
+- Los puertos de las bases (9042, 7687, 7474) se publican solo en `127.0.0.1`, y el equipo entra por túnel SSH. A internet no se abre nada más que SSH.
+
+**Archivos de Compose**
+- `infra/compose.yml`: 3 nodos de Cassandra, el consumidor y un contenedor de jobs, que corren todo el tiempo. Neo4j va en un *profile* de Compose (`analisis`), así que solo se levanta con `docker compose --profile analisis up neo4j`.
+- `infra/compose.dev.yml`: la versión para la Mac, con 1 nodo de Cassandra (heap de 512 MB a 1 GB), keyspace con RF 1 y Neo4j con 1 GB. Corre sin `sudo`.
+
+**Python**
+- Python 3.12 con `uv` y `pyproject.toml` **(propuesta)**.
+- Dependencias: `cryptography`, `cassandra-driver` (o `scylla-driver` si el primero falla en arm64), `neo4j`, `httpx`, `tldextract`, `pyyaml`, `pytest` y una librería de confusables Unicode.
+
+### 5.9 Estructura del repo (propuesta)
+
+```
+infra/            compose.yml, compose.dev.yml, cassandra/Dockerfile, cql/esquema.cql, cql/roles.cql, neo4j/neo4j.conf, oracle.md
+ingesta/          logs_rfc6962.py, logs_tiled.py, parser.py, consumidor.py, config.yaml
+deteccion/        tokens.py, score.py
+procesamiento/    descargas.py, limpieza.py, cargar_neo4j.py
+analisis/         consultas.cypher, consultas.cql, exportar_agregados.py
+pruebas/          unit/, carga/, recuperacion/, resultados/
+datos/estaticos/  marcas.yaml, dependencias_gobmx.csv, psl.dat
+docs/             diagramas, CAP, ética, specs/
+README.md         etapas 1–5
+```
+
+## 6. Enfoques considerados
+
+| Decisión | Opciones | Elegida | Por qué |
+|---|---|---|---|
+| Leer CT | CertStream (WebSocket) / solo RFC 6962 / RFC 6962 + tiled | **RFC 6962 + tiled** | CertStream no permite volver a pedir eventos. Solo RFC 6962 deja fuera a Google y Let's Encrypt. |
+| Dónde corre | Oracle 12 GB gratis / Oracle 24 GB de pago / Azure for Students / todo local con ScyllaDB | **Oracle 12 GB gratis** | Decisión del equipo: descartó Azure. La opción de 24 GB queda como salida si no alcanza. |
+| Memoria en 12 GB | A: 3 nodos de Cassandra + Neo4j bajo demanda / B: 1 nodo + 3 nodos solo para la demo / C: pagar 24 GB / reemplazar Cassandra por Postgres | **A** (decisión de André) | Cumple replicación y sharding con datos reales. C es la salida si falla la compuerta de la semana 1. Postgres se descarta porque la materia exige NoSQL. |
+| Ingesta | Cassandra / ScyllaDB | **Cassandra 5.0.9** | Ya estaba decidido en el brief; cabe en 12 GB con heaps de 1 GB. |
+| Control de accesos en Neo4j | Enterprise en evaluación / Community en solo lectura / Educator Program | **Community en solo lectura**, y Educator si el profesor acepta | La evaluación dura 30 días y no permite este uso. |
+| Score | Reglas con pesos / modelo de ML | **Reglas con pesos** | Son explicables en el README, no requieren datos etiquetados para entrenar y caben en el plazo. |
+| Publicación | JSON estático / API ligera | **JSON estático** | Es lo más simple y no deja nada expuesto. |
+| Entregable 3 | Inferir el dominio de cada proveedor / emparejar certificados OV con `C=MX` / solo el cruce RFC ∩ 69-B | **Solo el cruce RFC ∩ 69-B** | Inferir dominios es adivinar. En la muestra no apareció ningún certificado OV mexicano. El cruce responde la pregunta útil sin adivinar. |
+| Paraguas | "Fraude + corrupción" / "Huella digital del dinero público" | **Huella digital del dinero público** | CT mide fraude directamente, pero no corrupción. Prometer corrupción sería un flanco débil en la presentación. |
+
+## 7. Ética
+
+Reglas, incluidas las del brief del equipo:
+- Solo se trabaja con metadatos de certificados.
+- El tablero público muestra solo agregados (conteos, tendencias y campañas por marca), nunca listas de dominios activos ni acusaciones contra proveedores concretos.
+- Nunca se visitan los sitios detectados.
+- Se habla de "señales de suplantación", no de fraude confirmado.
+- Para la 69-B se respeta la situación de cada contribuyente ("presunto" ≠ "definitivo"), y se aclara que "sin presencia web" no indica ilegalidad.
+- Los RFC de personas físicas son datos personales (LFPDPPP, DOF del 20 de marzo de 2025) y no se publican.
+- **Divulgación responsable:** las campañas activas se reportan a Google Safe Browsing y al abuse del registrar o del banco. Let's Encrypt no revoca certificados por el contenido del sitio.
+- No se versionan dominios activos con señal ni los feeds de phishing. `senales` vive solo en Cassandra.
+
+## 8. Lo que queda en manos de quien construye
+
+- Los pesos y el umbral finales del score, calibrados con los feeds.
+- Los nombres exactos de columnas y tipos CQL, siempre que respeten las claves de la tabla 5.2.
+- La frecuencia del job de Neo4j y del export.
+- El tamaño de bucket en `entries`, si 65536 resulta mal.
+- La librería de confusables y el formato exacto de `marcas.yaml`.
+- Los diagramas de la etapa 2.
+
+## 9. Después del curso (fuera del plan de 3 semanas)
+
+- **OECD Anti-Corruption Research Challenge:** cierra el **8 de enero de 2027**. Artículo de 2,000 palabras en inglés con el entregable 3 y los *Public Integrity Indicators*.
+- **APWG eCrime 2027:** artículo con el entregable 1, con cierre probable entre mayo y junio de 2027.
+- **LACNIC/LACNOG 2027 y MICAI 2027:** presentaciones.
+- Integración del tablero en Datos México.
+- Detalle y fuentes en `docs/investigacion/2026-11-15-convocatorias-y-trabajos-previos.md`.
+
+## Anexo A. Marcas objetivo
+
+Investigación del 15 de noviembre de 2026. ✓ = el dominio resolvía por DNS.
+
+| Marca | Dominios oficiales | Palabras clave |
+|---|---|---|
+| SAT | sat.gob.mx ✓ | sat, efirma, rfc, devolucion, buzon-tributario, cfdi, constancia |
+| gob.mx / CURP | gob.mx ✓, curp.gob.mx ✓, consultas.curp.gob.mx ✓, renapo.gob.mx ✓ | curp, renapo, tramite, cita |
+| BBVA | bbva.mx ✓, bbva.com.mx ✓, bbvanet.com.mx ✓ | bbva, bancomer, netcash, token |
+| Banorte | banorte.com ✓ | banorte, bxi |
+| Santander | santander.com.mx ✓ | santander, supernet |
+| Banamex | banamex.com ✓, citibanamex.com ✓ | banamex, bancanet |
+| HSBC | hsbc.com.mx ✓ | hsbc |
+| Scotiabank | scotiabank.com.mx ✓ | scotia |
+| Banco Azteca | bancoazteca.com.mx ✓ | azteca, guardadito |
+| Coppel / BanCoppel | coppel.com ✓, bancoppel.com ✓ | coppel |
+| Banco del Bienestar | bancodelbienestar.fin.mx ✓ | bienestar, tarjeta |
+| Programas sociales | bienestar.gob.mx ✓, programasparaelbienestar.gob.mx ✓ | pension, beca, benito-juarez, adultos-mayores, apoyo |
+| Inbursa | inbursa.com ✓ | inbursa |
+| Nu | nu.com.mx ✓ | nu, nubank |
+| Mercado Pago / Libre | mercadopago.com.mx ✓, mercadolibre.com.mx ✓ | mercadopago, meli, envio |
+| IMSS / ISSSTE / Infonavit | imss.gob.mx ✓, issste.gob.mx ✓, infonavit.org.mx ✓ | semanas, nss, credito, mi-cuenta |
+| CFE | cfe.mx ✓, cfe.gob.mx ✓ | recibo, adeudo, corte |
+| Telmex / Telcel | telmex.com ✓, telcel.com ✓ | recibo, puntos, saldo |
+| ComprasMX | comprasmx.buengobierno.gob.mx ✓ | compranet, licitacion, proveedor |
+| Banxico / SPEI | banxico.org.mx ✓, spei.org.mx ✓ | spei, cep, transferencia |
+
+Dominios oficiales **inexistentes** (verlos en CT es una señal fuerte): `becasbenitojuarez.gob.mx`, `pensionbienestar.gob.mx`, `mibienestar.gob.mx`.
+
+## Anexo B. Fuentes de datos
+
+- **Lista de logs CT:** https://www.gstatic.com/ct/log_list/v3/log_list.json
+- **static-ct-api:** https://c2sp.org/static-ct-api
+- **SAT 69-B:** https://wu1agsprosta001.blob.core.windows.net/agsc-publicaciones/Datos_abiertos/Documents_AGAFF/Listado_completo_69-B.csv. Es CSV en Windows-1252 con 2 líneas de preámbulo; son 15,013 filas con corte al 30 de septiembre de 2026.
+- **CompraNet:** `https://upcp-compranet.buengobierno.gob.mx/cnetassets/datos_abiertos_contratos_expedientes/Contratos_CompraNet{2023,2024,2025}.csv`
+- **ComprasMX 2026:** descarga manual desde https://comprasmx.buengobierno.gob.mx/datos-abiertos
+- **Feeds de validación:**
+  - OpenPhish: https://openphish.com/feed.txt (uso no comercial).
+  - PhishTank: `data.phishtank.com/data/online-valid.csv`.
+  - Phishing.Database: https://github.com/Phishing-Database/Phishing.Database (MIT).
