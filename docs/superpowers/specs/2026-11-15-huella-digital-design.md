@@ -96,6 +96,16 @@ Se midió y verificó el 15 de noviembre de 2026.
 
 La lista de logs vive en un archivo de configuración. Wyvern queda descartado porque es más lento que lo que crece.
 
+**Cambio de log (decisión D14 de André, 16-nov).** Elephant se conserva mientras funcione, pero RFC 6962 va de salida: Sectigo pedirá pasarlo a solo lectura (lo previsible es 2027) y en 2026 tuvo varias caídas. Si se congela (aviso `log_congelado`), se cae por días o Sectigo anuncia la fecha, se cambia a **Monument2027h1** (Sectigo, tiled, `https://monument2027h1.mon.ct.sectigo.com/`, ~161 entradas/s). El 16-nov se leyeron su cabeza y un tile completo con `TiledLog`: 256 entradas, 0 errores de parseo. El cambio no toca código:
+
+1. Descomentar Monument en `ingesta/config.yaml`.
+2. Agregar `consumidor-monument2027h1` a los compose de dev y prod (copia del de Elephant con su `--log`) y su `--log` al verificador.
+3. Crear su checkpoint con `--crear-checkpoint punta` y levantar el servicio.
+4. Si Elephant quedó en solo lectura, apagar su consumidor cuando deje de avanzar y quitarlo del verificador; su último bucket queda incompleto y se revisa con `--desde`/`--hasta`.
+5. Repetir la medición de la tasa (Tarea 8) y anotar el cambio en el README.
+
+Con el cambio se pierde la demostración de RFC 6962 y la tasa baja de ~210 a ~161 entradas/s. Cambiar de log además es seguro a mediano plazo: los shards 2027h1 solo reciben certificados que vencen en el primer semestre de 2027. Desde el 13-dic, del 6 al 13 % de lo nuevo se va a 2027h2, y hacia la primavera de 2027 casi todo. Si el proyecto sigue después del curso, los shards nuevos se agregan con este mismo procedimiento.
+
 **Adaptadores.** Cada uno entrega bloques de entradas con su índice.
 - **RFC 6962:** `GET ct/v1/get-sth` para conocer el tamaño del árbol y `GET ct/v1/get-entries?start=&end=` en bloques alineados a 256 (el servidor nunca devuelve más de 256). El índice de cada entrada es `start + posición`.
 - **Tiled:** leer `checkpoint` (la línea 2 es el tamaño) y luego `tile/data/<N>` con N en grupos de 3 dígitos con prefijo `x`, por ejemplo `x003/x214/213`. Solo se leen tiles completos de 256 entradas, nunca parciales. El índice de cada entrada es `N*256 + posición`. La caché local de certificados emisores (`issuer/<sha256>`) es opcional. El formato binario de cada entrada sigue https://c2sp.org/static-ct-api.

@@ -37,7 +37,8 @@
     - D10: lote UNLOGGED de una sola partición para `entradas`.
     - D11: `conteos_bucket` y `gob_mx` desde el Plan 1, con valores absolutos y sin `counter`.
   - D8b (aceptada el 16-nov, opción a): el umbral de ~100 MB se compara con el fragmento de la partición en cada SSTable (~1 h con TWCS), que es lo que Cassandra procesa de una vez. El tamaño de un día se documenta en el README. La alarma `partition_size_warn_threshold: 100MiB` queda encendida en el Dockerfile; si en la VM un fragmento pasa de ~100 MB o las lecturas del dominio caliente se vuelven lentas, se parte por hora (migración `002`).
-  - D12-D14 (Neo4j en la Mac, demostración del sharding y Elephant): antes de la Tarea 7.
+  - D14 (aceptada el 16-nov, opción A): se conserva Elephant, con Monument comentado como respaldo y ya leído con nuestro código. André pidió dejar claro qué implica cambiar: el procedimiento está en el spec §5.1 y sirve también para agregar los shards 2027h2.
+  - D12-D13 (Neo4j en la Mac y demostración del sharding): antes de la Tarea 7.
   - D15-D17 (supresión, divulgación y alcance de "cero contacto"): antes de la Tarea 9, Step 2. D18 (procesamiento distribuido): antes de la Tarea 9, Step 3. D19 (recortes de los Planes 2-4): al cerrar el Plan 1.
   - Los cambios pendientes de la revisión se aplican antes de la tarea que los usa (lista en cada tarea).
 - **Python 3.12**, administrado con `uv` y `pyproject.toml`. Sin `sudo` en la Mac.

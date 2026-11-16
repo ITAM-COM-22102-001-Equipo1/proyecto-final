@@ -6,7 +6,8 @@ logs:
   - id: parcelyard2027h1
     tipo: tiled
     url: https://storage.googleapis.com/parcelyard2027h1.prod.certificate.transparency.goog/
-  # Respaldo si Elephant deja de responder (Sectigo, tiled, ~161 ev/s; cambio [23] de la revisión):
+  # Respaldo si Elephant deja de responder o pasa a solo lectura (D14; Sectigo, tiled, ~161 ev/s).
+  # El 16-nov se leyó un tile con TiledLog sin errores. Pasos del cambio: spec §5.1.
   # - id: monument2027h1
   #   tipo: tiled
   #   url: https://monument2027h1.mon.ct.sectigo.com/
