@@ -36,6 +36,9 @@
     - D9: sin tabla `certificates`.
     - D10: lote UNLOGGED de una sola partición para `entradas`.
     - D11: `conteos_bucket` y `gob_mx` desde el Plan 1, con valores absolutos y sin `counter`.
+  - D8b (umbral de la partición caliente) y D12-D14 (Neo4j en la Mac, demostración del sharding y Elephant): antes de la Tarea 7.
+  - D15-D17 (supresión, divulgación y alcance de "cero contacto"): antes de la Tarea 9, Step 2. D18 (procesamiento distribuido): antes de la Tarea 9, Step 3. D19 (recortes de los Planes 2-4): al cerrar el Plan 1.
+  - Los cambios pendientes de la revisión se aplican antes de la tarea que los usa (lista en cada tarea).
 - **Python 3.12**, administrado con `uv` y `pyproject.toml`. Sin `sudo` en la Mac.
 - **Logs:**
   - `elephant2027h1` (RFC 6962): `https://elephant2027h1.ct.sectigo.com/`
@@ -51,7 +54,7 @@
   - Compose corre siempre desde la raíz y sin `-f`. Python corre con `uv run --env-file .env` y lee con `os.environ[...]`.
   - Cada servicio recibe solo su secreto con `${VAR:?}`, nunca con `env_file`.
   - Ningún healthcheck, comando ni archivo versionado lleva usuario o contraseña. Nunca se versiona un `docker inspect` completo ni `docker compose config` sin `--no-interpolate`.
-- **Tiempo:** UTC con zona en todo: `datetime.fromtimestamp(ms / 1000, tz=timezone.utc)`, `not_valid_*_utc` y `datetime.now(timezone.utc)`. Ninguna clave de Cassandra sale de `ingest_ts`. Nunca se escribe con `USING TIMESTAMP` tomado del log, porque rompería la limpieza por ventanas de TWCS.
+- **Tiempo:** UTC con zona en todo: `datetime.fromtimestamp(ms / 1000, tz=timezone.utc)`, `not_valid_*_utc` y `datetime.now(timezone.utc)`. Ninguna clave de Cassandra sale de `ingest_ts`. Nunca se escribe con `USING TIMESTAMP` tomado del log, porque rompería la limpieza por ventanas de TWCS. El driver devuelve los `timestamp` sin zona y en UTC: antes de restarlos o compararlos con un valor con zona, se usa `.replace(tzinfo=timezone.utc)`, nunca `astimezone()` sobre un valor sin zona (lo tomaría como hora local). Los atrasos se miden con `time.monotonic()`.
 - **Escrituras:** las filas de `entradas` de un bloque van en un lote UNLOGGED de una sola partición; lo demás, con inserciones individuales asíncronas. Valores vacíos como UNSET, colecciones `frozen` y hashes y serial en `blob`.
 - **Ética:** nunca se resuelven ni se visitan los dominios del stream. Ningún archivo versionado contiene dominios con señal.
 - **Commits:** en la branch `ct-infra-ingesta`, creada desde `diseno-ct`. El push y el PR los decide André (D6); la recomendación es push al cerrar cada tarea, PR en borrador desde la Tarea 1 y merge a `main` a más tardar el lunes 23 a las 15:00. Todos los commits, pushes y PR van **solo con la firma de André** (`butronand-png`): sin `Co-Authored-By`, sin "Generated with Claude Code" y sin ninguna otra atribución a Claude.
@@ -472,7 +475,7 @@ def test_checkpoint_roundtrip(store, log_prueba):
 
   Run: `uv run pytest pruebas/unit/test_dominios.py -v` y `uv run --env-file .env pytest -m integration pruebas/integracion/test_store.py -v`
   Expected: todos pasan.
-- [ ] **Step 5: Partición caliente (D8).** Después de 24 h de ingesta, `docker compose exec cassandra nodetool tablehistograms ct por_dominio`. Si la partición más grande pasa de ~100 MB, se agrega una migración que parte `por_dominio` por hora de `not_before`.
+- [ ] **Step 5: Partición caliente (D8), en dev y antes de la Tarea 7.** Con los consumidores en la punta al menos 1 h (para que cierre una ventana de TWCS), correr `docker compose exec -T cassandra nodetool tablehistograms ct por_dominio`. `tablehistograms` mide por SSTable: el Max es el fragmento de 1 h del dominio más caliente, y la partición de un día mide aproximadamente Max × 24. Los dos números van a `pruebas/resultados/AAAA-MM-DD-particion-por-dominio.md`. Si según D8b el umbral de ~100 MB aplica a la partición de un día y se pasa, antes de la Tarea 7 va una migración `002` que parte `por_dominio` por hora de `not_before`, con sus cambios en `store.py` y `test_esquema.py`. En la Tarea 7 se repite la medición en la VM.
 - [ ] **Step 6: Commit.** `feat: normalización de dominios y store de Cassandra`
 
 ---
@@ -546,7 +549,8 @@ def test_cli_sin_checkpoint_sale_con_codigo_2(): ...
 - Consumes: el esquema de `entradas`, `conteos_bucket` y `checkpoints` (Tarea 3) y el servicio de Compose del consumidor (Tarea 5).
 - Produces:
   - `huecos(session, log_id: str, desde: int, hasta: int) -> list[int]`, sobre el rango semiabierto `[desde, hasta)`.
-  - `procesar_bucket(session, log_id: str, bucket: int) -> dict`: lee la partición, cuenta y escribe una fila con valores absolutos en `conteos_bucket` (D11).
+  - `procesar_bucket(session, log_id: str, bucket: int, *, inicio: int | None = None) -> dict`: lee la partición, cuenta sobre `[max(inicio, bucket·65536), (bucket+1)·65536)` y escribe una fila con valores absolutos en `conteos_bucket` (D11). Si el bucket no tiene ninguna fila (caducó o se perdió completo), no escribe nada y solo emite un WARN `bucket_sin_filas`: un TTL vencido no es un dato perdido.
+  - `procesar_pendientes(session, log_id: str) -> list[int]`: procesa una sola vez cada bucket que ya quedó por debajo del checkpoint, desde `inicio`.
   - CLI: `python -m ingesta.verificador --log <id> [--desde N --hasta M] [--continuo]`. Sin `--continuo`, imprime el conteo de huecos y sale con código 1 si hay huecos. Con `--continuo`, procesa una sola vez cada bucket que ya quedó por debajo del checkpoint, y avisa si el pendiente más viejo pasa de 12 h.
 
 - [ ] **Step 1: Tests que fallan:**
@@ -589,6 +593,8 @@ def test_bucket_incompleto_no_se_procesa(sesion_ingestor): ...      # el checkpo
 - Consumes: todas las imágenes y scripts anteriores.
 - Produces: un clúster de 3 nodos corriendo en la VM, y la decisión documentada de si se queda en 12 GB o se pasa a 24 GB (opción C).
 
+Cambios pendientes de la revisión que se aplican al empezar esta tarea: [6] (comandos que no existen en el host, NEO4J_AUTH, orden de arranque y repo privado), [11] (compuerta con CPU, atraso y OOM real), [17] (IPs fijas, semilla por IP y 3 puntos de contacto), [27] (evidencia de escritura, latencia, sharding y caída de un nodo), [28] (Neo4j con GDS fijado, memoria y solo lectura), [29] (disco de 200 GB), [34] (timeouts y reintentos en la caída de un nodo), `vm.max_map_count` y la medición de D8 en la VM.
+
 - [ ] **Step 1: Claude escribe `infra/oracle.md`**, una guía paso a paso:
   - Crear la instancia `VM.Standard.A1.Flex` con la forma de D2 (4 OCPU y 24 GB con el Free Trial, o 2/12), Ubuntu 24.04 aarch64 y volumen de arranque de 200 GB, en la región de origen de la cuenta.
   - Subir la llave SSH.
@@ -600,15 +606,17 @@ def test_bucket_incompleto_no_se_procesa(sesion_ingestor): ...      # el checkpo
 - [ ] **Step 2 [André]:** la cuenta y la VM salen de la Tarea 0; aquí se le pasan a Claude la IP y el usuario SSH. Este paso bloquea los siguientes; mientras tanto, las tareas 8 y 9 avanzan.
 - [ ] **Step 3: `infra/compose.yml`.**
   - `cassandra-1`, `cassandra-2` y `cassandra-3` con `CASSANDRA_SEEDS=cassandra-1`, el perfil de memoria de D7 (`MAX_HEAP_SIZE=1024M`, `MAX_DIRECT_MEMORY_SIZE=512M`, `mem_limit` y `memswap_limit` de `2304m`) y el healthcheck TCP de la Tarea 3. Cada uno depende del anterior con `condition: service_healthy`.
-  - Los dos consumidores con `restart: unless-stopped`.
+  - Los dos consumidores y el verificador, con la misma definición que en `infra/compose.dev.yml`: un solo servicio `verificador` con `--continuo --log elephant2027h1 --log parcelyard2027h1`, `restart: unless-stopped`, `init: true`, solo `${CASS_INGESTOR_PASS:?}` y `CASS_HOSTS` con los 3 nodos.
   - `neo4j:5.26-community` con `profiles: ["analisis"]`, `NEO4J_PLUGINS='["graph-data-science"]'`, heap 1.5G, pagecache 512M y `mem_limit: 2.5g`.
   - Todos los puertos en `127.0.0.1`.
-- [ ] **Step 4: Levantar en la VM.** `docker compose -f infra/compose.yml up -d --build`, luego `nodetool status`, que debe mostrar 3 nodos `UN`. Después:
-  1. `python infra/init_db.py --rf 3`
+- [ ] **Step 4: Levantar en la VM.** `docker compose up -d --build --wait` (el `.env` de la VM fija `COMPOSE_FILE=infra/compose.yml`), luego `nodetool status`, que debe mostrar 3 nodos `UN`. Después:
+  1. `uv run --env-file .env python infra/init_db.py --rf 3`
   2. `nodetool repair system_auth`
-  3. `pytest -m integration pruebas/integracion/test_roles.py` debe dar 3 passed.
+  3. `uv run --env-file .env pytest -m integration pruebas/integracion/test_roles.py -v` debe dar 7 passed (control de accesos y permisos mínimos de cada rol).
+  4. En la VM nunca se corre la carpeta `pruebas/integracion` completa ni el comando de la Mac de `init_db` (`--rf 1 --ttl 7200`): bajaría producción a una réplica y a TTL de 2 h. `init_db` ya se niega a bajar el RF, y `test_init_db.py` se salta fuera del nodo de desarrollo.
+  5. Unos 15 minutos después de arrancar la ingesta (cada bucket tarda 4-6 min y el primero queda parcial), como `analista`: `SELECT bucket, esperados, faltantes FROM ct.conteos_bucket WHERE log_id = '<log>'` da filas para los dos logs con `faltantes = 0`.
 - [ ] **Step 5: Verificar GDS.** `docker compose --profile analisis up -d neo4j`, y después `cypher-shell < infra/neo4j/verificar_gds.cypher`. El script crea 5 nodos en 2 grupos conectados, proyecta el grafo y corre `gds.wcc.stream`: debe devolver 2 `componentId` distintos. Si GDS no carga, se anota y se activa el plan B (NetworkX) para el Plan 3.
-- [ ] **Step 6: Compuerta de memoria.** Con los 3 nodos, los 2 consumidores y Neo4j prendidos, `pruebas/carga/muestrear_memoria.sh 60` corre `docker stats --no-stream` y `free -m` una vez por minuto durante 60 minutos y escribe el resultado en un MD. Se aprueba si no hubo OOM-kill (`docker inspect` no muestra `OOMKilled: true`), no se usó swap y `MemAvailable` nunca bajó de 500 MB. Si no se aprueba, se anota y se pasa a la opción C.
+- [ ] **Step 6: Compuerta de memoria.** Con los 3 nodos, los 2 consumidores, el verificador y Neo4j prendidos, `pruebas/carga/muestrear_memoria.sh 60` corre `docker stats --no-stream` y `free -m` una vez por minuto durante 60 minutos y escribe el resultado en un MD. Se aprueba si no hubo OOM-kill (`docker inspect` no muestra `OOMKilled: true`), no se usó swap y `MemAvailable` nunca bajó de 500 MB. Si no se aprueba, se anota y se pasa a la opción C.
 - [ ] **Step 7: Prueba de caos en producción.** `caos_consumidor.sh` para los dos logs; los resultados se versionan.
 - [ ] **Step 8: Commit.** `feat: clúster de producción en Oracle y compuerta de memoria`
 
@@ -677,6 +685,6 @@ Por qué con la hora firmada (cambio [26] de la revisión): el STH de Elephant c
 
 | Plan | Contenido | Partes de André |
 |---|---|---|
-| 2. Detector y señales | `deteccion/` (tokens, homoglifos, distancia, plataformas de *hosting*, marcas cortas), escritura en `senales` y `gob_mx` desde el consumidor, `marcas.yaml`, validación (feeds + mutaciones sintéticas, precisión en los primeros K) | Pesos, umbral y lectura de la validación |
+| 2. Detector y señales | `deteccion/` (tokens, homoglifos, distancia, plataformas de *hosting*, marcas cortas), escritura en `senales` desde el consumidor (`gob_mx` ya se escribe desde el Plan 1), `marcas.yaml`, validación (feeds + mutaciones sintéticas, precisión en los primeros K) | Pesos, umbral y lectura de la validación |
 | 3. Datos estáticos y grafo | Descarga y limpieza de la 69-B y CompraNet (~10 columnas), mapa de dependencias a `gob.mx`, carga a Neo4j, WCC con exclusión de plataformas, ciclo de solo lectura | Mapa de dependencias y filtro de contratos de TI |
-| 4. Análisis y publicación | `agregados_hora` (job horario), `nodetool repair` diario, métricas de disco y de edad del dato más viejo, las 5 consultas, mapa por estado, export de `agregados.json`, pruebas de carga y de caída de un nodo, trazabilidad, README de las etapas 2 a 5 | Las 5 consultas, los hallazgos y la presentación |
+| 4. Análisis y publicación | Agregados desde `conteos_bucket` y `senales`, `nodetool repair` diario de `system_auth` y de las tablas sin TTL, métricas de disco y de edad del dato más viejo, las 5 consultas, mapa por estado, export de `agregados.json`, pruebas de carga y de caída de un nodo, trazabilidad, README de las etapas 2 a 5 | Las 5 consultas, los hallazgos y la presentación |
