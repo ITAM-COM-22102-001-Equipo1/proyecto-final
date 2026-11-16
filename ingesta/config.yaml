@@ -1,0 +1,8 @@
+# Logs de Certificate Transparency que se leen. Shards 2027h1: reciben certificados que vencen en el primer semestre de 2027.
+logs:
+  - id: elephant2027h1
+    tipo: rfc6962
+    url: https://elephant2027h1.ct.sectigo.com/
+  - id: parcelyard2027h1
+    tipo: tiled
+    url: https://storage.googleapis.com/parcelyard2027h1.prod.certificate.transparency.goog/
