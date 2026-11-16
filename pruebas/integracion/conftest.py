@@ -86,3 +86,14 @@ def log_prueba(sesion_ingestor):
     for bucket in (0, 1, 3214213 * 256 // BUCKET):
         sesion_ingestor.execute("DELETE FROM ct.entradas WHERE log_id = %s AND bucket = %s", (log_id, bucket))
     sesion_ingestor.execute("DELETE FROM ct.checkpoints WHERE log_id = %s", (log_id,))
+    sesion_ingestor.execute("DELETE FROM ct.conteos_bucket WHERE log_id = %s", (log_id,))
+
+
+def insertar_idx(sesion, log_id: str, indices, *, issuer_dn: str = "CN=R11,O=Let's Encrypt,C=US",
+                 entry_type: str = "x509", parse_error: bool = False) -> None:
+    """Filas mínimas en entradas para probar el verificador sin pasar por el parser."""
+    sentencia = sesion.prepare("INSERT INTO ct.entradas (log_id, bucket, idx, log_timestamp, entry_type, issuer_dn, "
+                               "parse_error) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    for idx in indices:
+        sesion.execute(sentencia, (log_id, idx // BUCKET, idx, AHORA + timedelta(seconds=idx % 1000), entry_type,
+                                   issuer_dn, parse_error))
