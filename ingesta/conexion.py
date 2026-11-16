@@ -19,6 +19,7 @@ def _hosts_del_entorno() -> list[str]:
 
 
 def conectar(usuario: str, password: str, hosts: list[str] | None = None, port: int | None = None) -> Session:
+    __tracebackhide__ = True  # pytest no muestra este marco: sus argumentos incluyen la contraseña
     hosts = hosts or _hosts_del_entorno()
     port = port or int(os.environ.get("CASS_PORT", "9042"))
     if hosts == ["127.0.0.1"]:
@@ -33,5 +34,6 @@ def conectar(usuario: str, password: str, hosts: list[str] | None = None, port: 
         port=port,
         auth_provider=PlainTextAuthProvider(username=usuario, password=password),
         execution_profiles={EXEC_PROFILE_DEFAULT: perfil},
+        protocol_version=5,  # Cassandra 5.0: evita la negociación y sus avisos de downgrade
     )
     return cluster.connect()

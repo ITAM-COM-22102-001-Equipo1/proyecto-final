@@ -1,7 +1,9 @@
 """Prepara Cassandra: superusuario propio, keyspace `ct`, migraciones, TTL y roles. Es idempotente.
 
-    uv run --env-file .env python infra/init_db.py --rf 1 --ttl 7200 --gc-grace 3600   # Mac
-    uv run --env-file .env python infra/init_db.py --rf 3                              # VM
+    uv run --env-file .env python infra/init_db.py --rf 1 --ttl 7200 --gc-grace 3600   # solo en la Mac
+    uv run --env-file .env python infra/init_db.py --rf 3                              # solo en la VM
+
+Nunca baja el RF ni pide más réplicas que nodos: el comando de una máquina corrido en la otra se detiene.
 
 Orden (spec, sección 5.2, y revisión del 16-nov, cambio [16]):
  1. Intenta entrar como admin_huella; si entra, salta al paso 7.
@@ -92,6 +94,37 @@ def replicacion(rf: int) -> str:
     return f"{{'class': 'NetworkTopologyStrategy', '{DATACENTER}': {rf}}}"
 
 
+def validar_rf(pedido: int, actual: int, nodos: int) -> None:
+    """init_db nunca baja el RF ni pide más réplicas que nodos (revisión de la Tarea 3).
+
+    Cassandra 5.0.9 deja bajar el RF sin aviso: correr en la VM el comando de la Mac (--rf 1) dejaría
+    producción con una sola réplica. Y con más réplicas que nodos, system_auth se queda sin quórum.
+    """
+    if pedido > nodos:
+        sys.exit(f"--rf {pedido} con {nodos} nodo(s): system_auth quedaría sin quórum (en la Mac es --rf 1).")
+    if pedido < actual:
+        sys.exit(f"init_db no baja el RF (actual {actual}, pedido {pedido}): ¿es el comando de la otra máquina?")
+
+
+def rf_actual(sesion: Session, keyspace: str) -> int:
+    """RF del keyspace en dc1 (o el de SimpleStrategy en un nodo nuevo); 0 si el keyspace no existe."""
+    fila = sesion.execute("SELECT replication FROM system_schema.keyspaces WHERE keyspace_name = %s", (keyspace,)).one()
+    if fila is None:
+        return 0
+    return int(fila.replication.get(DATACENTER) or fila.replication.get("replication_factor") or 0)
+
+
+def nodos_del_cluster(sesion: Session) -> int:
+    return 1 + len(list(sesion.execute("SELECT peer FROM system.peers")))
+
+
+def ajustar_replicacion(sesion: Session, keyspace: str, rf: int) -> None:
+    """ALTER solo si cambia: repetir init_db con un nodo detenido no debe fallar por un ALTER innecesario."""
+    validar_rf(rf, max(rf_actual(sesion, "system_auth"), rf_actual(sesion, "ct")), nodos_del_cluster(sesion))
+    if rf_actual(sesion, keyspace) != rf:
+        sesion.execute(f"ALTER KEYSPACE {keyspace} WITH replication = {replicacion(rf)}")
+
+
 def sentencias(cql: str) -> list[str]:
     sin_comentarios = "\n".join(linea for linea in cql.splitlines() if not linea.strip().startswith("--"))
     return [s.strip() for s in sin_comentarios.split(";") if s.strip()]
@@ -116,7 +149,7 @@ def preparar_superusuario(rf: int) -> Session:
         except ErrorDeAcceso as e:
             sys.exit(f"No se pudo entrar como admin_huella ni como cassandra ({e}). Revisa CASS_ADMIN_PASS.")
         verificar_datacenter(sesion)
-        sesion.execute(f"ALTER KEYSPACE system_auth WITH replication = {replicacion(rf)}")
+        ajustar_replicacion(sesion, "system_auth", rf)
         if rf > 1:
             releer_rol_cassandra(sesion)
         sesion.execute(
@@ -127,7 +160,7 @@ def preparar_superusuario(rf: int) -> Session:
         sesion = entrar("admin_huella", admin_pass, reintentar_credenciales=True)
         print("admin_huella creado.")
     verificar_datacenter(sesion)
-    sesion.execute(f"ALTER KEYSPACE system_auth WITH replication = {replicacion(rf)}")
+    ajustar_replicacion(sesion, "system_auth", rf)
     sesion.execute("ALTER ROLE cassandra WITH SUPERUSER = false AND LOGIN = false")
     print("cassandra/cassandra desactivado.")
     return sesion
@@ -142,19 +175,23 @@ def verificar_datacenter(sesion: Session) -> None:
 def releer_rol_cassandra(sesion: Session) -> None:
     consulta = SimpleStatement("SELECT * FROM system_auth.roles WHERE role = 'cassandra'",
                                consistency_level=ConsistencyLevel.ALL)
+    ultimo: Exception | None = None
     for intento in range(5):
         try:
             sesion.execute(consulta)
             return
-        except Exception:
+        except Exception as e:  # noqa: BLE001 - se reintenta y, al final, se reporta el error real
+            ultimo = e
             time.sleep(2 * (intento + 1))
-    sys.exit("No se pudo leer system_auth en ALL: corre `nodetool repair -full system_auth` y repite init_db.")
+    sys.exit(f"No se pudo leer system_auth en ALL ({ultimo}): si falta un nodo, levántalo; si no, corre "
+             "`nodetool repair -full system_auth` y repite init_db.")
 
 
 def aplicar_migraciones(sesion: Session, rf: int) -> None:
     """Paso 8."""
+    validar_rf(rf, max(rf_actual(sesion, "system_auth"), rf_actual(sesion, "ct")), nodos_del_cluster(sesion))
     sesion.execute(f"CREATE KEYSPACE IF NOT EXISTS ct WITH replication = {replicacion(rf)}")
-    sesion.execute(f"ALTER KEYSPACE ct WITH replication = {replicacion(rf)}")
+    ajustar_replicacion(sesion, "ct", rf)
     sesion.execute("CREATE TABLE IF NOT EXISTS ct.migraciones (nombre text PRIMARY KEY, aplicada timestamp)")
     aplicadas = {f.nombre for f in sesion.execute("SELECT nombre FROM ct.migraciones")}
     for archivo in sorted(MIGRACIONES.glob("[0-9][0-9][0-9]_*.cql")):

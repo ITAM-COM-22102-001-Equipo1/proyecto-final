@@ -93,3 +93,18 @@ def test_crear_checkpoint_no_pisa(store, sesion_ingestor, log_prueba):
     assert store.get_checkpoint(log_prueba) == (256, 1000)
     fila = sesion_ingestor.execute("SELECT inicio FROM ct.checkpoints WHERE log_id = %s", (log_prueba,)).one()
     assert fila.inicio == 256
+
+
+def test_gob_mx_apice_y_comodin(store, sesion_ingestor, log_prueba):
+    """El ápice gob.mx va en la partición 'gob.mx' y el fqdn conserva el '*.' (cambio [21])."""
+    ev = evento(log_prueba, 50, ("gob.mx", "*.gob.mx"))
+    try:
+        assert store.write_block([ev])["gob_mx"] == 2
+        filas = sesion_ingestor.execute("SELECT fqdn FROM ct.gob_mx WHERE dominio_registrado = 'gob.mx' "
+                                        "AND fqdn IN ('gob.mx', '*.gob.mx') AND tbs_sha256 = %s",
+                                        (bytes.fromhex(ev.tbs_sha256),))
+        assert sorted(f.fqdn for f in filas) == ["*.gob.mx", "gob.mx"]
+    finally:
+        for fqdn in ("gob.mx", "*.gob.mx"):
+            sesion_ingestor.execute("DELETE FROM ct.gob_mx WHERE dominio_registrado = 'gob.mx' AND fqdn = %s "
+                                    "AND tbs_sha256 = %s", (fqdn, bytes.fromhex(ev.tbs_sha256)))

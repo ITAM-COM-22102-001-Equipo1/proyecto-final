@@ -43,6 +43,6 @@ def test_por_dominio_ordena_por_not_before_desc(sesion_admin):  # D8
     columnas = {c.column_name: c for c in sesion_admin.execute(
         "SELECT column_name, kind, clustering_order, position FROM system_schema.columns "
         "WHERE keyspace_name = 'ct' AND table_name = 'por_dominio'")}
-    assert columnas["dominio_registrado"].kind == "partition_key"
-    assert (columnas["not_before"].kind, columnas["not_before"].clustering_order) == ("clustering", "desc")
-    assert columnas["tbs_sha256"].kind == "clustering"
+    claves = {n: (c.kind, c.position, c.clustering_order) for n, c in columnas.items() if c.kind != "regular"}
+    assert claves == {"dominio_registrado": ("partition_key", 0, "none"), "not_before": ("clustering", 0, "desc"),
+                      "tbs_sha256": ("clustering", 1, "asc")}
