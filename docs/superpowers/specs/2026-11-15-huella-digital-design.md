@@ -80,7 +80,7 @@ El trabajo sirve para dos cosas:
 Se midió y verificó el 15 de noviembre de 2026.
 
 1. **Google y Let's Encrypt ya solo publican logs tiled (static-ct-api).** Let's Encrypt apagó sus logs RFC 6962 el 28 de febrero de 2026. Siguen activos con RFC 6962 los logs de Sectigo, DigiCert, Cloudflare y TrustAsia. Esto cambia la decisión 1 del brief: el lector necesita dos adaptadores. El argumento original se mantiene, porque un log tiled también se lee por índice y cualquier entrada se puede volver a pedir.
-2. **Tasa de eventos:** cada shard 2027h1 crece entre 170 y 250 entradas por segundo. Con dos logs entran unos 420 eventos por segundo, más de 400 veces el mínimo. El riesgo es el volumen, no la falta de datos.
+2. **Tasa de eventos:** cada shard 2027h1 crece entre 170 y 260 entradas por segundo. Con dos logs entran unos 444-470 eventos por segundo, más de 400 veces el mínimo. El riesgo es el volumen, no la falta de datos. Se mide con la hora firmada de cada cabeza del log (STH o checkpoint) en ventanas de 2 min o más: Elephant publica un STH nuevo cada ~123 s, así que medir por minuto con el reloj daría ceros falsos.
 3. **Shards:** un certificado se registra en el shard que corresponde a su fecha de **vencimiento**. Hasta mediados de diciembre de 2026, casi todo cae en los shards 2027h1. No hace falta cambiar de shard durante el proyecto.
 4. **Neo4j Community no tiene roles** (`CREATE ROLE` falla). La licencia de evaluación de Enterprise dura 30 días y es solo para evaluación, así que se descarta.
 5. **Parseo:** cuesta entre 30 y 50 µs por certificado con `cryptography`. Con 250 por segundo se usa menos del 5 % de un núcleo, así que la CPU no es el cuello de botella.
@@ -107,7 +107,7 @@ La lista de logs vive en un archivo de configuración. Wyvern queda descartado p
 - Las demás tablas usan inserciones individuales asíncronas con un límite de concurrencia. Nunca se usan *logged batches* ni lotes de varias particiones, porque generan un *hotspot* en el coordinador y dan una atomicidad falsa entre particiones.
 - Al reiniciar, el worker continúa desde `next_index`. Si un bloque se escribe dos veces, no pasa nada, porque toda escritura es un upsert con clave determinista.
 - Si un certificado no se puede parsear, no se descarta: se guarda con `parse_error = true` y el DER en base64.
-- Los errores de red o de Cassandra se reintentan con espera exponencial. El contenedor tiene `restart: unless-stopped`.
+- Solo los errores transitorios se reintentan con espera exponencial: red, HTTP 429/5xx, WriteTimeout, ReadTimeout, Unavailable, OperationTimedOut y NoHostAvailable. Los deterministas se registran como ERROR con el rango del bloque y disparan el aviso de worker atascado; nada se pierde, porque el log se puede releer. El contenedor tiene `restart: unless-stopped`.
 - `User-Agent` descriptivo, con un contacto genérico del proyecto.
 
 **Atributos de cada evento.** Son 17, más que los 10 que pide la rúbrica: `log_id`, `idx`, `log_timestamp`, `entry_type` (cert o precert), `tbs_sha256`, `spki_sha256` (hash de la llave pública), `serial`, `issuer_dn`, `issuer_cn`, `not_before`, `not_after`, `subject_cn`, `sans` (lista), `key_type`, `validation_type` (DV, OV o EV), `parse_error` e `ingest_ts`.
@@ -155,7 +155,8 @@ La lista de logs vive en un archivo de configuración. Wyvern queda descartado p
 - **Qué carga Neo4j:** solo `senales`, `gob_mx`, los SANs de esos certificados, los contratos y la 69-B. Son miles de nodos, no millones. Nunca el stream completo.
 
 **Detalles de diseño de las tablas**
-- **Dominio registrado:** se calcula con `tldextract` usando una copia local de la Public Suffix List, versionada y sin consultas a internet.
+- **Dominio registrado:** se calcula con `tldextract` usando una copia local de la Public Suffix List (`datos/estaticos/psl.dat`, versionada sin editar, MPL-2.0), cargada como URI `file://` con `fallback_to_snapshot=False`: si falta el archivo, el consumidor no arranca. Sin consultas a internet.
+- **Claves vacías:** ninguna fila se escribe con clave de partición vacía o nula (Cassandra la rechaza con "Key may not be empty" y el worker se atoraría). Un SAN sin dominio registrado (por ejemplo `vercel.app` o `gob.mx` solos) no genera fila en `por_dominio`, pero el evento sí va a `entradas`.
 - **Dónde se calcula el score:** dentro del consumidor, porque es barato. Solo los dominios con señal llegan a `senales`, y los de `*.gob.mx` llegan a `gob_mx`.
 - **Volumen:** unos 38 millones de filas al día en `entradas`. Con `certificates`, 3 copias y la retención efectiva de 28 h (TTL más la ventana de TWCS) eran ~86 GB comprimidos; sin ella y con hashes en `blob`, la estimación baja a ~40-55 GB. Se mide en la Tarea 7. El volumen de arranque de la VM es de 200 GB.
 - **Tipos y lápidas:** ninguna clave sale de `ingest_ts`. Los tiempos van en UTC con zona. Las colecciones son `frozen` y los valores vacíos se escriben como UNSET, para no generar lápidas. Los hashes y el serial se guardan como `blob`. Las métricas por certificado cuentan `tbs_sha256` distintos.

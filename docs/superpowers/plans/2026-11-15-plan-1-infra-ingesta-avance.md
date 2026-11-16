@@ -389,20 +389,27 @@ def test_por_dominio_ordena_por_not_before_desc(sesion_admin): ...
 
 **Files:**
 - Create: `ingesta/dominios.py`, `datos/estaticos/psl.dat`, `ingesta/store.py`
+- Modify: `pyproject.toml` (`idna` como dependencia explícita), `pruebas/integracion/conftest.py` (fixtures `store`, `log_prueba` y `eventos_del_fixture`)
 - Test: `pruebas/unit/test_dominios.py`, `pruebas/integracion/test_store.py`
 
 **Interfaces:**
-- Consumes: `Event` (Tarea 1) y el esquema (Tarea 3).
+- Consumes: `Event` (Tarea 1), `conectar` y el esquema (Tarea 3).
 - Produces:
-  - `normalizar_san(s: str) -> str | None`: minúsculas, sin `*.` inicial ni punto final, en forma punycode ASCII. Devuelve `None` si es una IP o no es un nombre válido.
-  - `dominio_registrado(fqdn: str) -> str`: usa tldextract con `psl.dat` local y sin red.
+  - `normalizar_san(s: str) -> str | None`. Nunca lanza (cambio [4]):
+    - aplica `strip().lower()` y quita el `*.` inicial y el punto final;
+    - devuelve `None` si queda vacío o si `ipaddress` lo acepta como IP;
+    - si no es ASCII, usa `idna.encode(s, uts46=True)` dentro de `try/except` y devuelve `None` si falla; si ya es ASCII, no lo pasa por idna;
+    - exige 253 caracteres o menos y que cada etiqueta cumpla `^[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?$`.
+  - `dominio_registrado(fqdn: str) -> str | None`: usa tldextract con `psl.dat` local y sin red, y devuelve `None` si tldextract da `''` (por ejemplo `vercel.app`, `github.io`, `gob.mx`, `localhost` o una IP).
   - `Store(session, concurrencia: int = 64)` con:
-    - `write_block(events: list[Event]) -> None`:
+    - `write_block(events: list[Event]) -> dict[str, int]`, que devuelve las filas escritas por tabla y el conteo `sin_dominio_registrado`:
       - escribe en `entradas` con un lote UNLOGGED por partición `(log_id, bucket)` (D10);
-      - en `por_dominio`, una fila por cada dominio registrado distinto del certificado, con clave `((dominio_registrado), not_before, tbs_sha256)` (D8), y ninguna fila para un dominio vacío;
+      - en `por_dominio`, una fila por cada dominio registrado distinto del certificado, con clave `((dominio_registrado), not_before, tbs_sha256)` (D8);
       - en `gob_mx`, una fila por cada SAN que sea `gob.mx` o termine en `.gob.mx` (D11);
-      - los eventos con `parse_error` solo van a `entradas`. Los valores vacíos van como UNSET.
-      - Espera la confirmación de **todas** las escrituras y lanza excepción ante la primera falla.
+      - los eventos con `parse_error` solo van a `entradas`;
+      - nunca escribe una clave vacía o nula: un SAN sin dominio registrado no genera fila en `por_dominio`, pero el evento sí va a `entradas`. Si la derivación de dominios de un evento falla, solo se omiten sus filas de `por_dominio`;
+      - los valores vacíos van como UNSET; los hashes hex y el serial se convierten a bytes;
+      - espera la confirmación de **todas** las escrituras y lanza excepción ante la primera falla.
     - `get_checkpoint(log_id) -> tuple[int, int] | None`, que devuelve `(next_index, tree_size)`.
     - `save_checkpoint(log_id, next_index, tree_size) -> None`.
 
@@ -411,39 +418,61 @@ def test_por_dominio_ordena_por_not_before_desc(sesion_admin): ...
 ```python
 def test_normaliza_sans_raros():
     assert normalizar_san("*.Banorte-Pago.COM.") == "banorte-pago.com"
-    assert normalizar_san("sát-devolucion.mx") == "xn--st-devolucion-6ja.mx"   # verificar el valor exacto con idna al escribir el test
+    assert normalizar_san("sát-devolucion.mx") == "xn--st-devolucion-3db.mx"
+    assert normalizar_san("xn--st-devolucion-3db.mx") == "xn--st-devolucion-3db.mx"   # ASCII: no pasa por idna
     assert normalizar_san("192.168.0.1") is None
     assert normalizar_san("") is None
+    assert normalizar_san("a..b.com") is None
 
 def test_dominio_registrado_respeta_sufijos_mx():
     assert dominio_registrado("a.b.sat.gob.mx") == "sat.gob.mx"
     assert dominio_registrado("pago.banco.com.mx") == "banco.com.mx"
     assert dominio_registrado("sat-devolucion.vercel.app") == "sat-devolucion.vercel.app"   # vercel.app está en la sección privada de la PSL
+
+def test_sufijo_publico_solo_no_tiene_dominio_registrado():
+    for s in ("vercel.app", "github.io", "gob.mx", "localhost"):
+        assert dominio_registrado(s) is None
 ```
 
-- [ ] **Step 2: Implementar `dominios.py`.** Descargar `https://publicsuffix.org/list/public_suffix_list.dat` a `datos/estaticos/psl.dat` (se versiona con la fecha en el mensaje del commit). Usar `tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None, fallback_to_snapshot=False)` apuntando al archivo local, con `include_psl_private_domains=True`. Correr los tests y ver que pasan.
-- [ ] **Step 3: Test de integración del store que falla** (`pruebas/integracion/test_store.py`):
+- [ ] **Step 2: Implementar `dominios.py`.**
+  - Descargar `https://publicsuffix.org/list/public_suffix_list.dat` a `datos/estaticos/psl.dat`. Se versiona sin editar (licencia MPL-2.0), y el mensaje del commit lleva `VERSION`, `COMMIT` y el sha256 del archivo.
+  - A nivel de módulo (cambio [5]):
+    - `PSL = Path(__file__).resolve().parents[1] / "datos" / "estaticos" / "psl.dat"`
+    - `EXT = tldextract.TLDExtract(suffix_list_urls=(PSL.as_uri(),), cache_dir=None, fallback_to_snapshot=False, include_psl_private_domains=True)`
+    - `EXT("ejemplo.com")`, para que una ruta mala falle al importar y no en la primera extracción.
+  - `dominio_registrado` usa `.top_domain_under_public_suffix` (`registered_domain` está deprecado).
+  - No se acepta como arreglo `fallback_to_snapshot=True` ni un `cache_dir`: con ellos, un error de ruta usaría en silencio el snapshot interno de abril de 2025 y ~11 % de los certificados quedarían con otro dominio registrado.
+
+  Run: `uv run pytest pruebas/unit/test_dominios.py -v`
+  Expected: todos pasan.
+- [ ] **Step 3: Tests de integración del store que fallan** (`pruebas/integracion/test_store.py`). Cada test usa un `log_id` propio `test-<uuid8>` y borra sus filas al terminar (cambio [24]).
 
 ```python
-def test_write_block_es_idempotente(store, sesion):
-    evs = eventos_del_fixture()[:10]
+def test_write_block_es_idempotente(store, sesion_ingestor, log_prueba):
+    evs = eventos_del_fixture(log_prueba)[:10]
     store.write_block(evs); store.write_block(evs)
-    n = sesion.execute("SELECT count(*) FROM ct.entradas WHERE log_id='parcelyard2027h1' AND bucket=%s", [evs[0].idx // 65536]).one()[0]
+    n = sesion_ingestor.execute("SELECT count(*) FROM ct.entradas WHERE log_id=%s AND bucket=%s", [log_prueba, evs[0].idx // 65536]).one()[0]
     assert n == 10
     # por_dominio tampoco duplica: mismo conteo tras la segunda escritura
 
-def test_precert_y_x509_mismo_tbs_comparten_fila(store, sesion): ...   # dos Event con el mismo tbs_sha256 y not_before → 1 fila en por_dominio
-def test_bloque_que_cruza_bucket_va_en_dos_lotes(store, sesion): ...   # idx 65535 y 65536 → las 2 filas existen y ningún lote mezcla particiones
-def test_gob_mx_guarda_solo_sans_de_gob_mx(store, sesion): ...
+def test_precert_y_x509_mismo_tbs_comparten_fila(store, sesion_ingestor, log_prueba): ...   # mismo tbs_sha256 y not_before → 1 fila en por_dominio
+def test_bloque_que_cruza_bucket_va_en_dos_lotes(store, sesion_ingestor, log_prueba): ...   # idx 65535 y 65536 → las 2 filas existen y ningún lote mezcla particiones
+def test_gob_mx_guarda_solo_sans_de_gob_mx(store, sesion_ingestor, log_prueba): ...
+def test_parse_error_solo_va_a_entradas(store, sesion_ingestor, log_prueba): ...
+def test_san_de_sufijo_publico_no_genera_fila_ni_error(store, sesion_ingestor, log_prueba): ...   # *.web.app → 0 filas en por_dominio, 1 en entradas
 
-def test_checkpoint_roundtrip(store):
-    store.save_checkpoint("t", 512, 1000)
-    assert store.get_checkpoint("t") == (512, 1000)
+def test_checkpoint_roundtrip(store, log_prueba):
+    store.save_checkpoint(log_prueba, 512, 1000)
+    assert store.get_checkpoint(log_prueba) == (512, 1000)
     assert store.get_checkpoint("no-existe") is None
 ```
 
-- [ ] **Step 4: Implementar `store.py`.** Usar statements preparados y un perfil de ejecución con `ConsistencyLevel.LOCAL_QUORUM`. Para `entradas`, un `BatchStatement(batch_type=BatchType.UNLOGGED)` por partición. Para `por_dominio` y `gob_mx`, `execute_concurrent_with_args(..., concurrency=self.concurrencia, raise_on_first_error=True)`. Nunca lotes de varias particiones. Después de 24 h de ingesta, medir la partición más grande de `por_dominio` con `nodetool tablehistograms ct por_dominio` (D8). Correr `uv run pytest pruebas/unit/test_dominios.py -v` y `uv run pytest -m integration pruebas/integracion/test_store.py -v`: todos deben pasar.
-- [ ] **Step 5: Commit.** `feat: normalización de dominios y store de Cassandra`
+- [ ] **Step 4: Implementar `store.py`.** Usar statements preparados y un perfil de ejecución con `ConsistencyLevel.LOCAL_QUORUM`. Para `entradas`, un `BatchStatement(batch_type=BatchType.UNLOGGED)` por partición. Para `por_dominio` y `gob_mx`, `execute_concurrent_with_args(..., concurrency=self.concurrencia, raise_on_first_error=True)`. Nunca lotes de varias particiones.
+
+  Run: `uv run pytest pruebas/unit/test_dominios.py -v` y `uv run --env-file .env pytest -m integration pruebas/integracion/test_store.py -v`
+  Expected: todos pasan.
+- [ ] **Step 5: Partición caliente (D8).** Después de 24 h de ingesta, `docker compose exec cassandra nodetool tablehistograms ct por_dominio`. Si la partición más grande pasa de ~100 MB, se agrega una migración que parte `por_dominio` por hora de `not_before`.
+- [ ] **Step 6: Commit.** `feat: normalización de dominios y store de Cassandra`
 
 ---
 
@@ -568,15 +597,23 @@ def test_bucket_incompleto_no_se_procesa(sesion_ingestor): ...      # el checkpo
 
 **Files:**
 - Create: `pruebas/carga/medir_tasa.py`
-- Result: `pruebas/resultados/AAAA-MM-DD-tasa.csv` y `...-tasa-resumen.md`
+- Modify: `ingesta/logs.py` (método `cabeza()` en los dos adaptadores)
+- Test: `pruebas/unit/test_medir_tasa.py` y tres tests nuevos en `pruebas/unit/test_logs.py`
+- Result: `pruebas/resultados/AAAA-MM-DD-HHMMZ-tasa-lecturas.csv`, `...-tasa-ventanas.csv` y `...-tasa-resumen.md`
 
 **Interfaces:**
 - Consumes: `cargar_logs` (Tarea 2).
-- Produces: `medir(logs: dict[str, CTLog], minutos: int) -> list[dict]`, con filas `{minuto, log_id, tree_size, delta, eventos_por_segundo}`, y `resumen(filas) -> dict[log_id, {media, mediana, p95, minimo}]`.
+- Produces:
+  - `CTLog.cabeza() -> tuple[int, int]`: `(tree_size, timestamp_ms)` firmado. En RFC 6962 sale del STH; en tiled, de la `RFC6962NoteSignature` del checkpoint (la otra firma del log, Ed25519, no trae hora).
+  - `medir(logs: dict[str, CTLog], lecturas: int, intervalo_s: float = 30, dormir=time.sleep) -> list[dict]`, con lecturas crudas `{log_id, leido_en, tree_size, sth_ms}`.
+  - `ventanas(lecturas, minimo_s: float = 120) -> list[dict]`, con `{log_id, desde_ms, hasta_ms, segundos, entradas, eventos_por_segundo}` entre cabezas distintas.
+  - `resumen(ventanas) -> dict[log_id, {media, mediana, p95, minimo, ventanas}]`.
 
-- [ ] **Step 1: Test de `resumen`** con filas sintéticas: para los deltas por minuto `[60, 120, 180]` debe dar media 2.0, mediana 2.0 y mínimo 1.0 eventos por segundo.
-- [ ] **Step 2: Implementar.** Muestrea `tree_size()` de cada log cada 60 s. Un log que no creció en ese minuto queda con delta 0 (no se descarta). Correr el test.
-- [ ] **Step 3: Medir 60 minutos** en la VM (o en la Mac si la VM no está lista), dos veces: una en horario de mucha actividad (mediodía, día hábil) y otra de poca (madrugada). Se versionan el CSV y el resumen.
+Por qué con la hora firmada (cambio [26] de la revisión): el STH de Elephant cambia cada ~123 s, así que leer `tree_size()` cada minuto con el reloj local da "0, 0, 550…" y el README reportaría un mínimo de 0/s.
+
+- [ ] **Step 1: Tests que fallan:** `test_cabeza_rfc_lee_tree_size_y_timestamp`, `test_cabeza_tiled_lee_timestamp_de_la_firma_rfc6962`, `test_cabeza_tiled_sin_firma_con_timestamp_lanza`, `test_sth_repetido_no_cuenta_como_cero`, `test_ventanas_de_al_menos_120_s`, `test_ventanas_separa_por_log`, `test_resumen_media_mediana_p95_minimo` (tasas 1 a 5 → media 3.0, mediana 3.0, mínimo 1.0, 5 ventanas y p95 entre 4 y 5) y `test_medir_registra_lecturas_crudas_sin_red`.
+- [ ] **Step 2: Implementar** y correr `uv run pytest`. Expected: todos pasan.
+- [ ] **Step 3: Medir 60 minutos dos veces**, con `caffeinate -i uv run python -m pruebas.carga.medir_tasa --minutos 60` (la Mac no se suspende): una en horario de mucha actividad (mediodía de un día hábil) y otra de poca (madrugada). En la VM si ya existe; si no, en la Mac. Expected: un resumen con media, mediana, p95 y mínimo mayores a 0 para los dos logs. Se versionan los CSV y el resumen. Después se completa con 24 h de las líneas JSON del consumidor.
 - [ ] **Step 4: Commit.** `feat: medición de eventos por segundo`
 
 ---
