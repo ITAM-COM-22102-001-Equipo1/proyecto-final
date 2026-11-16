@@ -9,6 +9,7 @@ dependencies = [
     "cassandra-driver>=3.29",
     "tldextract",
     "pyyaml",
+    "idna>=3.20",
 ]
 
 [dependency-groups]

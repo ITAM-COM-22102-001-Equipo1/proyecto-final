@@ -251,6 +251,7 @@ dependencies = [
     { name = "cassandra-driver" },
     { name = "cryptography" },
     { name = "httpx" },
+    { name = "idna" },
     { name = "pyyaml" },
     { name = "tldextract" },
 ]
@@ -265,6 +266,7 @@ requires-dist = [
     { name = "cassandra-driver", specifier = ">=3.29" },
     { name = "cryptography" },
     { name = "httpx" },
+    { name = "idna", specifier = ">=3.20" },
     { name = "pyyaml" },
     { name = "tldextract" },
 ]
