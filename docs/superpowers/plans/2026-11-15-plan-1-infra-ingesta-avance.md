@@ -566,14 +566,14 @@ def test_bucket_incompleto_no_se_procesa(sesion_ingestor): ...      # el checkpo
 ```
 
 - [ ] **Step 2: Implementar** leyendo partición por partición (`bucket` de `desde // 65536` a `(hasta - 1) // 65536`) y solo las columnas necesarias. Los tests deben pasar.
-- [ ] **Step 3: `caos_consumidor.sh <log_id>`.** El script:
-  1. Lee el checkpoint (A).
-  2. Espera 120 s.
-  3. Hace `docker kill` del consumidor de ese log.
-  4. Espera 30 s y lo levanta con `docker compose start`.
-  5. Espera 120 s y lee el checkpoint (B).
+- [ ] **Step 3: `caos_consumidor.sh <log_id>`.** Demuestra recuperación automática (cambio [18] de la revisión): nadie levanta el consumidor a mano. El script:
+  1. Lee el checkpoint (A) y espera 120 s.
+  2. Guarda el `RestartCount` del contenedor.
+  3. Mata el proceso desde dentro con SIGKILL a mitad de un bloque: `docker compose exec -T consumidor-<id> sh -c 'kill -9 -1' || true`, y anota el checkpoint de ese momento (K). (`docker kill` no sirve: Docker lo trata como una parada manual y `unless-stopped` no reinicia.)
+  4. Espera hasta 60 s a que `RestartCount` suba y el contenedor vuelva a `running`; si no, falla.
+  5. Espera 120 s y lee el checkpoint (B). Falla si B ≤ K + 256.
   6. Corre `huecos()` sobre `[A, B)`.
-  7. Escribe `pruebas/resultados/AAAA-MM-DD-caos-<log>.md` con A, B, entradas y huecos, que deben ser 0.
+  7. Escribe `pruebas/resultados/AAAA-MM-DD-caos-<log>.md` con A, K, B, el `RestartCount` antes y después, las entradas y los huecos, que deben ser 0.
 - [ ] **Step 4: Correrlo en dev** para elephant2027h1 y versionar el resultado. Al terminar, `docker compose stop` de los consumidores y del verificador.
 - [ ] **Step 5: Commit.** `feat: verificador continuo de cobertura y prueba de caos del consumidor`
 
