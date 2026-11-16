@@ -36,7 +36,8 @@
     - D9: sin tabla `certificates`.
     - D10: lote UNLOGGED de una sola partición para `entradas`.
     - D11: `conteos_bucket` y `gob_mx` desde el Plan 1, con valores absolutos y sin `counter`.
-  - D8b (umbral de la partición caliente) y D12-D14 (Neo4j en la Mac, demostración del sharding y Elephant): antes de la Tarea 7.
+  - D8b (aceptada el 16-nov, opción a): el umbral de ~100 MB se compara con el fragmento de la partición en cada SSTable (~1 h con TWCS), que es lo que Cassandra procesa de una vez. El tamaño de un día se documenta en el README. La alarma `partition_size_warn_threshold: 100MiB` queda encendida en el Dockerfile; si en la VM un fragmento pasa de ~100 MB o las lecturas del dominio caliente se vuelven lentas, se parte por hora (migración `002`).
+  - D12-D14 (Neo4j en la Mac, demostración del sharding y Elephant): antes de la Tarea 7.
   - D15-D17 (supresión, divulgación y alcance de "cero contacto"): antes de la Tarea 9, Step 2. D18 (procesamiento distribuido): antes de la Tarea 9, Step 3. D19 (recortes de los Planes 2-4): al cerrar el Plan 1.
   - Los cambios pendientes de la revisión se aplican antes de la tarea que los usa (lista en cada tarea).
 - **Python 3.12**, administrado con `uv` y `pyproject.toml`. Sin `sudo` en la Mac.
@@ -475,7 +476,7 @@ def test_checkpoint_roundtrip(store, log_prueba):
 
   Run: `uv run pytest pruebas/unit/test_dominios.py -v` y `uv run --env-file .env pytest -m integration pruebas/integracion/test_store.py -v`
   Expected: todos pasan.
-- [ ] **Step 5: Partición caliente (D8), en dev y antes de la Tarea 7.** Con los consumidores en la punta al menos 1 h (para que cierre una ventana de TWCS), correr `docker compose exec -T cassandra nodetool tablehistograms ct por_dominio`. `tablehistograms` mide por SSTable: el Max es el fragmento de 1 h del dominio más caliente, y la partición de un día mide aproximadamente Max × 24. Los dos números van a `pruebas/resultados/AAAA-MM-DD-particion-por-dominio.md`. Si según D8b el umbral de ~100 MB aplica a la partición de un día y se pasa, antes de la Tarea 7 va una migración `002` que parte `por_dominio` por hora de `not_before`, con sus cambios en `store.py` y `test_esquema.py`. En la Tarea 7 se repite la medición en la VM.
+- [ ] **Step 5: Partición caliente (D8), en dev y antes de la Tarea 7.** Con los consumidores en la punta al menos 1 h (para que cierre una ventana de TWCS), correr `docker compose exec -T cassandra nodetool tablehistograms ct por_dominio`. `tablehistograms` mide por SSTable: el Max es el fragmento de 1 h del dominio más caliente, y la partición de un día mide aproximadamente Max × 24. Los dos números van a `pruebas/resultados/AAAA-MM-DD-particion-por-dominio.md`. Según D8b, el umbral de ~100 MB se compara con el Max (el fragmento de 1 h) y el tamaño de un día solo se documenta. Si el Max pasa de ~100 MB, antes de la Tarea 7 va una migración `002` que parte `por_dominio` por hora de `not_before`, con sus cambios en `store.py` y `test_esquema.py`. En la Tarea 7 se repite la medición en la VM.
 - [ ] **Step 6: Commit.** `feat: normalización de dominios y store de Cassandra`
 
 ---
