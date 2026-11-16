@@ -1,3 +1,4 @@
+import base64
 import json
 from pathlib import Path
 
@@ -94,3 +95,33 @@ def test_cargar_logs_lee_config():
     assert isinstance(logs["parcelyard2027h1"], TiledLog)
     assert all(log.log_id == clave for clave, log in logs.items())
 
+
+
+def _checkpoint(origen, tree_size, firmas):
+    return f"{origen}\n{tree_size}\nhashraiz=\n\n" + "".join(f"— {n} {base64.b64encode(f).decode()}\n" for n, f in firmas)
+
+
+def _firma_rfc6962(ts_ms):  # key hash (4) + timestamp (8) + hash alg, sig alg, uint16 largo, firma
+    firma = b"\x30" * 71
+    return b"\x0e\x33\xad\x4b" + ts_ms.to_bytes(8, "big") + b"\x04\x03" + len(firma).to_bytes(2, "big") + firma
+
+
+def test_cabeza_rfc_lee_tree_size_y_timestamp():
+    log = RFC6962Log("r", URL, cliente(lambda r: httpx.Response(200, json={"tree_size": 925825039, "timestamp": 1794856565898})))
+    assert log.cabeza() == (925825039, 1794856565898)
+
+
+def test_cabeza_tiled_lee_timestamp_de_la_firma_rfc6962():
+    texto = _checkpoint("log.example/x", 843810355, [
+        ("log.example/x", b"\x01\x02\x03\x04" + b"\x55" * 64),   # firma sin timestamp (Ed25519)
+        ("log.example/x", _firma_rfc6962(1794856651004)),
+        ("testigo.example", b"\x09" * 76),
+    ])
+    log = TiledLog("t", URL, cliente(lambda r: httpx.Response(200, text=texto)))
+    assert log.cabeza() == (843810355, 1794856651004)
+
+
+def test_cabeza_tiled_sin_firma_con_timestamp_lanza():
+    texto = _checkpoint("log.example/x", 10, [("log.example/x", b"\x01\x02\x03\x04" + b"\x55" * 64)])
+    with pytest.raises(ValueError):
+        TiledLog("t", URL, cliente(lambda r: httpx.Response(200, text=texto))).cabeza()
