@@ -1,0 +1,24 @@
+[project]
+name = "huella-digital"
+version = "0.1.0"
+description = "Ingesta de Certificate Transparency para La huella digital del dinero público"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "httpx",
+    "cryptography",
+    "cassandra-driver>=3.29",
+    "tldextract",
+    "pyyaml",
+]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["pruebas"]
+pythonpath = ["."]
+addopts = "-m 'not integration'"
+markers = ["integration: requiere Cassandra (se corre con `pytest -m integration`)"]
