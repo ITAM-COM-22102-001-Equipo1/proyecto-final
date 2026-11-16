@@ -105,9 +105,9 @@ La lista de logs vive en un archivo de configuración. Wyvern queda descartado p
 - Las respuestas parciales son normales: `get-entries` puede devolver menos de lo pedido. El worker avanza solo por lo recibido.
 - Las filas de `entradas` de cada bloque van en un **lote UNLOGGED de una sola partición** `(log_id, bucket)` (decisión D10). Cassandra lo aplica como una sola mutación, sin batchlog, y ahorra ~25 % de CPU en el servidor y ~20 % en el cliente. Un bloque nunca cruza de partición: los bloques se alinean a 256 y los buckets a 65,536, que es múltiplo de 256. El límite `batch_size_fail_threshold` (50 KiB) no aplica a lotes de una sola partición: el 16-nov, 256 filas y ~384 KB pasaron sin aviso, y repartidas en 2 particiones se rechazaron con "Batch too large".
 - Las demás tablas usan inserciones individuales asíncronas con un límite de concurrencia. Nunca se usan *logged batches* ni lotes de varias particiones, porque generan un *hotspot* en el coordinador y dan una atomicidad falsa entre particiones.
-- Al reiniciar, el worker continúa desde `next_index`. Si un bloque se escribe dos veces, no pasa nada, porque toda escritura es un upsert con clave determinista.
+- Al reiniciar, el worker continúa desde `next_index`. Sin checkpoint no arranca: el checkpoint se crea a propósito una sola vez (`--crear-checkpoint punta|N`) y nunca se pisa, porque saltar en silencio a la punta del log dejaría huecos invisibles. Si un bloque se escribe dos veces, no pasa nada, porque toda escritura es un upsert con clave determinista.
 - Si un certificado no se puede parsear, no se descarta: se guarda con `parse_error = true` y el DER en base64.
-- Solo los errores transitorios se reintentan con espera exponencial: red, HTTP 429/5xx, WriteTimeout, ReadTimeout, Unavailable, OperationTimedOut y NoHostAvailable. Los deterministas se registran como ERROR con el rango del bloque y disparan el aviso de worker atascado; nada se pierde, porque el log se puede releer. El contenedor tiene `restart: unless-stopped`.
+- Solo los errores transitorios se reintentan con espera exponencial: red, HTTP 429/5xx, WriteTimeout, ReadTimeout, Unavailable, OperationTimedOut y NoHostAvailable. Los deterministas se registran como ERROR con el rango del bloque y disparan el aviso de worker atascado; nada se pierde, porque el log se puede releer. Los servicios permanentes llevan `restart: unless-stopped` y los consumidores además `init: true`; los CLI de una sola corrida no llevan restart.
 - `User-Agent` descriptivo, con un contacto genérico del proyecto.
 
 **Atributos de cada evento.** Son 17, más que los 10 que pide la rúbrica: `log_id`, `idx`, `log_timestamp`, `entry_type` (cert o precert), `tbs_sha256`, `spki_sha256` (hash de la llave pública), `serial`, `issuer_dn`, `issuer_cn`, `not_before`, `not_after`, `subject_cn`, `sans` (lista), `key_type`, `validation_type` (DV, OV o EV), `parse_error` e `ingest_ts`.
@@ -290,6 +290,7 @@ Cada prueba tiene un script en `pruebas/` y guarda su resultado en `pruebas/resu
 - **Verificador de huecos:** para cada log, cuenta los `idx` presentes en `entradas` entre dos índices y reporta los que faltan.
 - **Script de reproceso:** vuelve a leer y escribir un rango de índices dado. Es idempotente.
 - **Métricas mínimas** en logs estructurados (JSON), consultables desde un script: atraso de cada worker (`tree_size − next_index`), eventos por segundo, errores de parseo, edad del dato más viejo en `entradas` y espacio libre en disco. La alerta de disco es al 70 %.
+- **Avisos:** `log_congelado` si el `tree_size` de un log no cambia en 30 minutos, y `worker_atascado` si el checkpoint no avanza en 15 minutos mientras hay atraso.
 - **Una prueba de caos automatizada:** el script mata al consumidor a mitad de un bloque, lo reinicia y corre el verificador de huecos.
 
 ### 5.6b Mapa por estado (función secundaria)

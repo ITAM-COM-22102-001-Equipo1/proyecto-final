@@ -79,7 +79,8 @@ La Entrega 2 vence el **lunes 23-nov a las 17:30** y cuenta lo que esté en `mai
 2. **Certificado imposible de parsear** (DER corrupto o extensión rara). Debe guardarse con `parse_error=True` y el DER en base64, avanzar el checkpoint y nunca tumbar al worker. Lo prueba la Tarea 1 (`test_der_corrupto_da_parse_error`).
 3. **Falla de Cassandra a mitad de un bloque.** El checkpoint no se mueve, el bloque se reintenta completo y no aparecen filas duplicadas. Lo prueba la Tarea 5 (`test_falla_de_escritura_no_mueve_checkpoint`).
 4. **SANs raros:** comodín `*.`, mayúsculas, punycode `xn--`, punto final o IP en lugar de nombre. Se normalizan o se ignoran sin error. Lo prueba la Tarea 4 (`test_normaliza_sans_raros`).
-5. **El log no crece** (STH congelado, como Nimbus o Tiger en la medición). El worker espera `poll_seconds` sin reintentar en bucle ni registrar errores. Lo prueba la Tarea 5 (`test_log_sin_crecer_no_hace_trabajo`).
+5. **El log no crece** (STH congelado, como Nimbus o Tiger en la medición). El worker espera `poll_seconds` sin reintentar en bucle ni registrar errores, y a los 30 minutos emite un WARN `log_congelado`. Lo prueba la Tarea 5 (`test_log_sin_crecer_no_hace_trabajo` y `test_aviso_log_congelado`).
+6. **El worker se atasca** (un error que se repite en el mismo bloque). Sin avance en 15 minutos con lag mayor a 0, emite un WARN `worker_atascado`. Lo prueba la Tarea 5 (`test_aviso_worker_atascado`).
 
 ---
 
@@ -479,17 +480,19 @@ def test_checkpoint_roundtrip(store, log_prueba):
 ### Task 5: Worker del consumidor con checkpoints
 
 **Files:**
-- Create: `ingesta/consumidor.py`, `infra/consumidor/Dockerfile`
-- Modify: `infra/compose.dev.yml` (servicio `consumidor`, uno por log, con `restart: unless-stopped`)
-- Test: `pruebas/unit/test_consumidor.py`
+- Create: `ingesta/consumidor.py`, `infra/consumidor/Dockerfile`, `.dockerignore`
+- Modify: `ingesta/store.py` (`crear_checkpoint`), `infra/compose.dev.yml` (servicios `consumidor-<log_id>`), `ingesta/config.yaml` (Monument comentado como respaldo)
+- Test: `pruebas/unit/test_consumidor.py`, `pruebas/integracion/test_store.py` (checkpoint que no se pisa)
 
 **Interfaces:**
-- Consumes: `CTLog` (Tarea 2), `Store` (Tarea 4) y `to_event` (Tarea 1).
+- Consumes: `CTLog` (Tarea 2), `Store` (Tarea 4), `to_event` (Tarea 1) y `conectar` (Tarea 3).
 - Produces:
-  - `Worker(log: CTLog, store, *, poll_seconds: float = 5, backoff_max: float = 60, inicio: int | None = None)`.
-  - `Worker.run_once() -> int`: procesa como máximo un bloque y devuelve cuántas entradas confirmó.
+  - `Store.crear_checkpoint(log_id, next_index, tree_size) -> bool`: `INSERT … IF NOT EXISTS` con `inicio = next_index`. Devuelve si se creó; nunca pisa uno existente.
+  - `SinCheckpoint(Exception)`.
+  - `Worker(log: CTLog, store, *, poll_seconds: float = 5, backoff_max: float = 60, aviso_congelado_s: float = 1800, aviso_atascado_s: float = 900, reloj=time.monotonic)`. Sin `inicio`: si el log no tiene checkpoint, `run_once()` lanza `SinCheckpoint` (cambio [23]).
+  - `Worker.run_once() -> int`: procesa como máximo un bloque y devuelve cuántas entradas confirmó. Solo consulta `tree_size()` cuando alcanza el último conocido (cambio [25]).
   - `Worker.run_forever(stop: threading.Event) -> None`.
-  - CLI: `python -m ingesta.consumidor --log <id> [--inicio N]`.
+  - CLI: `python -m ingesta.consumidor --log <id>` (sale con código 2 si falta el checkpoint) y `--crear-checkpoint punta|N`, que se usa una sola vez: `docker compose run --rm consumidor-<id> --log <id> --crear-checkpoint punta`. `punta` alinea a 256 hacia abajo. Compose nunca pasa `--crear-checkpoint`.
 
 - [ ] **Step 1: Tests que fallan.** Usan `FakeLog`, que sirve listas de `RawEntry` sintéticas, y `FakeStore`, que guarda en memoria y puede lanzar en la llamada N:
 
@@ -499,18 +502,36 @@ def test_reanuda_desde_checkpoint(): ...                              # checkpoi
 def test_respuesta_parcial_avanza_solo_lo_recibido(): ...             # fetch devuelve 4 → checkpoint start+4
 def test_falla_de_escritura_no_mueve_checkpoint(): ...                # write_block lanza → checkpoint igual y la siguiente corrida reescribe el mismo bloque
 def test_log_sin_crecer_no_hace_trabajo(): ...                        # tree_size == next_index → run_once() == 0 y fetch no se llama
-def test_sin_checkpoint_y_sin_inicio_empieza_en_la_punta(): ...        # inicio = tree_size - (tree_size % 256)
 def test_indices_no_contiguos_detienen_el_bloque(): ...               # fetch devuelve idx 10,11,13 → solo confirma 10 y 11
+def test_sin_checkpoint_lanza(): ...                                  # SinCheckpoint, nunca salta a la punta
+def test_tree_size_solo_se_consulta_al_alcanzar_el_conocido(): ...    # tree 1024 y checkpoint 0 → 4 bloques con una sola consulta
+def test_bloque_con_entrada_corrupta_avanza_checkpoint(): ...         # DER basura → parse_error y el checkpoint avanza
+def test_error_transitorio_hace_backoff_y_reintenta(): ...            # 2 errores de red → esperas 1 y 2 s (más jitter) y luego avanza
+def test_error_determinista_se_registra_y_no_avanza(): ...            # InvalidRequest → ERROR con desde y hasta, espera backoff_max y no salta el bloque
+def test_aviso_log_congelado(): ...                                   # tree_size igual 30 min → WARN log_congelado
+def test_aviso_worker_atascado(): ...                                 # sin avance 15 min con lag > 0 → WARN worker_atascado
+def test_cli_sin_checkpoint_sale_con_codigo_2(): ...
 ```
 
 - [ ] **Step 2: Correr y ver que fallan.** `uv run pytest pruebas/unit/test_consumidor.py -v`
 - [ ] **Step 3: Implementar.**
-  - `run_once` hace: `tree_size()` → `fetch(next, tree_size)` → recorta en el primer índice no contiguo → `to_event` → `store.write_block` → `save_checkpoint(next + n, tree_size)`.
-  - `run_forever` reintenta las excepciones de red o de Cassandra con espera exponencial (1, 2, 4… hasta `backoff_max`) más un jitter aleatorio. Cuando `run_once` devuelve 0, duerme `poll_seconds`.
-  - Después de cada bloque registra una línea JSON a stdout: `{"log_id","next_index","tree_size","lag","entradas","parse_errors","segundos"}`.
-- [ ] **Step 4: Correr y ver que pasan** (7 passed).
-- [ ] **Step 5: Correr de verdad en dev.** Los servicios se llaman `consumidor-<log_id>`, el mismo nombre que usa `caos_consumidor.sh`. Correr `docker compose -f infra/compose.dev.yml up -d --build consumidor-elephant2027h1 consumidor-parcelyard2027h1`. Después de 10 minutos, `docker compose logs --tail 5` debe mostrar un `lag` que no crece sin límite, y `SELECT count(*) FROM ct.checkpoints` debe dar 2. Si la Mac no sostiene el ritmo, se anota el `lag`: la VM es la prueba real.
-- [ ] **Step 6: Commit.** `feat: worker del consumidor con checkpoints y reintentos`
+  - `run_once` hace: lee el checkpoint (una vez) → `tree_size()` solo si alcanzó el último conocido → `fetch(next, tree_size)` → recorta en el primer índice no contiguo → `to_event` → `store.write_block` → `save_checkpoint(next + n, tree_size)`.
+  - `run_forever` clasifica los errores (cambio [4]):
+    - transitorios (red, HTTP 429/5xx, WriteTimeout, ReadTimeout, Unavailable, OperationTimedOut, NoHostAvailable): espera exponencial de 1 a `backoff_max` s con jitter y un WARN con `errores_consecutivos`;
+    - deterministas (cualquier otro): ERROR con el evento, el tipo y el rango `desde`/`hasta`; espera `backoff_max` y no salta el bloque;
+    - `SinCheckpoint` se propaga.
+  - Cuando `run_once` devuelve 0, duerme `poll_seconds`. Responde a SIGTERM terminando el bloque en curso.
+  - Después de cada bloque registra una línea JSON a stdout: `{"log_id","next_index","tree_size","lag","entradas","parse_errors","por_dominio","gob_mx","sin_dominio_registrado","segundos"}`.
+- [ ] **Step 4: Correr y ver que pasan.** Expected: todos pasan, y también la suite completa.
+- [ ] **Step 5: Imagen y servicios de Compose.**
+  - `infra/consumidor/Dockerfile`: `python:3.12-slim`, uv 0.9.26 y `uv sync --frozen --no-install-project --no-dev`, con la raíz del repo como contexto. `.dockerignore` con `.env`, `.venv`, `.git` y `.superpowers`.
+  - En `compose.dev.yml`, un servicio `consumidor-<log_id>` por log: `init: true`, `restart: unless-stopped`, `depends_on` con `cassandra` sano, `mem_limit: 384m`, `CASS_HOSTS=cassandra`, `CASS_USUARIO=ingestor` y `CASS_PASSWORD=${CASS_INGESTOR_PASS:?}`. El comando es `--log <log_id>`.
+- [ ] **Step 6: Correr de verdad en dev.**
+  1. `docker compose run --rm consumidor-<id> --log <id> --crear-checkpoint punta` para cada log.
+  2. `docker compose up -d --build consumidor-elephant2027h1 consumidor-parcelyard2027h1`.
+  3. Después de 10 minutos, `docker compose logs --tail 5` debe mostrar un `lag` que no crece sin límite, y `SELECT count(*) FROM ct.checkpoints` debe dar 2. Si la Mac no sostiene el ritmo, se anota el `lag`: la VM es la prueba real.
+  4. Al terminar, `docker compose stop` de los consumidores: los de la Mac nunca corren al mismo tiempo que los de la VM.
+- [ ] **Step 7: Commit.** `feat: worker del consumidor con checkpoints y reintentos`
 
 ---
 
