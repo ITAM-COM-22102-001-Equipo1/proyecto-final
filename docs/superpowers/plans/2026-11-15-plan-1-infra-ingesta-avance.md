@@ -1,6 +1,12 @@
 # Plan 1: infraestructura e ingesta para el avance del 23 de noviembre
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans (ejecución en la sesión principal, decisión D5 de André) to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+>
+> **Reglas de André, que prevalecen sobre la skill** (se copian como primeras líneas del registro de ejecución):
+> 1. Parada al cerrar cada tarea: resumen de 5 líneas o menos. La parada no bloquea; Claude sigue con la siguiente tarea y André revisa cuando puede. Si algo no lo convence, se corrige.
+> 2. Las decisiones que Claude toma solas solo valen para plomería y se reportan en la parada.
+> 3. Las decisiones de André y los pasos **[André]** sí detienen la ejecución.
+> 4. Sin worktree: la rama vive en el checkout principal.
 
 **Goal:** Para el 23 de noviembre de 2026 dejar funcionando la ingesta de Certificate Transparency de punta a punta: 2 logs → consumidor Python → Cassandra con 3 nodos, roles y checkpoints. También el README de la etapa 1 reescrito para CT y el material de la etapa 2 (esquema, roles, CAP, diagrama).
 
@@ -16,7 +22,15 @@
 ## Global Constraints
 
 - **Reparto del trabajo:** Claude hace la plomería y explica cada pieza al terminarla. André escribe y decide lo que tiene criterio. Las tareas o pasos marcados **[André]** no los escribe Claude.
-- **Parada de revisión:** al cerrar cada tarea, Claude resume en 5 líneas o menos qué hace la pieza y cómo se probó, y espera el visto bueno de André antes de seguir.
+- **Parada de revisión:** al cerrar cada tarea, Claude resume en 5 líneas o menos qué hace la pieza y cómo se probó. Según D5, la parada no bloquea (ver las reglas del encabezado).
+- **Valores esperados:** si un valor esperado del plan no coincide con los datos reales, se detiene la tarea y se reporta con evidencia. Nunca se cambia el código para forzar el número.
+- **Verificación:** cada paso que corre un comando dice qué salida espera. Los pasos de más de 10 minutos corren en segundo plano con un criterio de éxito. Antes del merge hay una revisión final de toda la rama con la Review Focus.
+- **Decisiones de André** (detalle en `docs/investigacion/2026-11-16-revision-pre-ejecucion.md`):
+  - D1-D3 (región, forma de la VM y qué hacer si no hay capacidad): pendientes; André pospuso Oracle el 16-nov.
+  - D4 (correo al profesor y alcance si no contesta): pendiente.
+  - D5 (ejecución): executing-plans, paradas no bloqueantes y sin worktree (recomendación aceptada el 16-nov).
+  - D6 (push y merge): pendiente; hasta que André lo confirme no hay push.
+  - D7-D11 se deciden antes de la Tarea 3.
 - **Python 3.12**, administrado con `uv` y `pyproject.toml`. Sin `sudo` en la Mac.
 - **Logs:**
   - `elephant2027h1` (RFC 6962): `https://elephant2027h1.ct.sectigo.com/`
@@ -29,7 +43,24 @@
 - **Red:** los puertos 9042, 7474 y 7687 se publican solo en `127.0.0.1`.
 - **Secretos:** las contraseñas viven en `.env`, que no se versiona. En el repo va `.env.example`.
 - **Ética:** nunca se resuelven ni se visitan los dominios del stream. Ningún archivo versionado contiene dominios con señal.
-- **Commits:** en la branch `ct-infra-ingesta`, creada desde `diseno-ct`. El push y el PR los decide André. Todos los commits, pushes y PR van **solo con la firma de André** (`butronand-png`): sin `Co-Authored-By`, sin "Generated with Claude Code" y sin ninguna otra atribución a Claude.
+- **Commits:** en la branch `ct-infra-ingesta`, creada desde `diseno-ct`. El push y el PR los decide André (D6); la recomendación es push al cerrar cada tarea, PR en borrador desde la Tarea 1 y merge a `main` a más tardar el lunes 23 a las 15:00. Todos los commits, pushes y PR van **solo con la firma de André** (`butronand-png`): sin `Co-Authored-By`, sin "Generated with Claude Code" y sin ninguna otra atribución a Claude.
+
+## Calendario y ruta crítica
+
+La Entrega 2 vence el **lunes 23-nov a las 17:30** y cuenta lo que esté en `main`.
+
+| Día | Claude | André |
+|---|---|---|
+| Lun 16 (feriado) | Tareas 1 y 2 | D1-D6; Tarea 0 cuando pueda |
+| Mar 17 | Tarea 8 en la Mac (con `caffeinate -i`, mediodía y madrugada) y Tarea 3 | D7-D11 antes de la Tarea 3 |
+| Mié 18 | Tareas 4 y 5 | **Límite para crear la cuenta de Oracle.** A las 20:00 se decide la capacidad (D3) |
+| Jue 19 | Tarea 6 y Neo4j en la Mac; si hay VM, Tarea 7 pasos 3-5 | |
+| Vie 20 | Tarea 7 (compuerta de 60 min) y borradores de la Tarea 9 | A las 20:00, plan B si no hay VM |
+| Sáb 21 | Evidencia en la VM y Tarea 9 completa. **Línea de corte** | Secciones [André] del README |
+| Dom 22 | Revisión final de toda la rama | Revisión del README |
+| Lun 23 | | Merge a `main` a más tardar a las 15:00 |
+
+**Plan B** (sin VM el viernes 20 a las 20:00): el avance corre en la Mac con 1 nodo y los consumidores reales, más una demo de 3 nodos con heap de 512M y swap (ya probada en la revisión), documentado como provisional.
 
 ## Review Focus
 
@@ -73,11 +104,32 @@ README.md                  etapa 1 reescrita
 
 ---
 
+### Task 0: Cuenta de Oracle y correo al profesor (en paralelo con las Tareas 1 a 6)
+
+- [ ] **Step 1 (Claude, 30 min o menos):** sección "Cuenta y VM" de `infra/oracle.md`, con:
+  - los requisitos de la tarjeta (de crédito, o de débito que funcione como crédito; una cuenta por persona);
+  - la región de origen según D1 (irreversible; Querétaro y Monterrey tienen 1 dominio de disponibilidad);
+  - la forma de la VM según D2;
+  - Ubuntu 24.04 aarch64 y volumen de arranque de 200 GB;
+  - sin fijar fault domain, entrada solo por el puerto 22 y sin UFW;
+  - una alerta de presupuesto de US$1 y la fecha de fin del trial, con un recordatorio **[André]** 5 días antes (detener la VM, cambiar la forma a 2/12 y arrancarla, o pasar a pago).
+- [ ] **Step 2 [André]:** crea la cuenta y la VM a más tardar el miércoles 18. Si sale "Out of host capacity", reintenta 2-3 veces al día. El miércoles 18 a las 20:00 se escala según D3, y si el viernes 20 a las 20:00 no hay VM se aplica el plan B.
+- [ ] **Step 3 [André]:** manda el correo (y el mismo texto por mensaje de Canvas). Debe incluir:
+  - el aviso del cambio a CT, citando el `ct` de su repositorio `stream-consumers`;
+  - qué etapas y qué formato cubre la Entrega 2, y si se califica `main`;
+  - si hay demo, y las fechas de la entrega final y de la presentación;
+  - el alcance que se asume si no contesta antes del miércoles 18.
+
+La Tarea 7 usa la VM de esta tarea.
+
+---
+
 ### Task 1: Esqueleto del proyecto y parser de entradas CT
 
 **Files:**
 - Create: `pyproject.toml`, `.gitignore`, `.env.example`, `ingesta/__init__.py`, `ingesta/modelo.py`, `ingesta/parser.py`
 - Create: `pruebas/fixtures/descargar_fixtures.py`, `pruebas/fixtures/parcelyard2027h1_tile_3214213.bin`, `pruebas/fixtures/elephant2027h1_entries.json`
+- Create: `pruebas/conftest.py` (marca como `integration` todo lo que esté en `pruebas/integracion/`)
 - Test: `pruebas/unit/test_parser.py`
 
 **Interfaces:**
@@ -92,11 +144,11 @@ README.md                  etapa 1 reescrita
   - `requires-python = ">=3.12,<3.13"`
   - Dependencias: `httpx`, `cryptography`, `cassandra-driver>=3.29`, `tldextract`, `pyyaml`.
   - Grupo dev con `pytest`.
-  - `[tool.pytest.ini_options]` con `testpaths=["pruebas"]` y el marcador `integration`.
+  - `[tool.pytest.ini_options]` con `testpaths=["pruebas"]`, `pythonpath=["."]`, `addopts = "-m 'not integration'"` y el marcador `integration`. Así `uv run pytest` corre solo los unitarios y `uv run pytest -m integration` corre los de integración.
 
   Después, `uv sync`. En `.gitignore` van `.env`, `.venv/` y `__pycache__/`.
 - [ ] **Step 2: Fixtures reales.** Escribir `pruebas/fixtures/descargar_fixtures.py`:
-  - Baja el tile 3214213 de parcelyard2027h1 a `parcelyard2027h1_tile_3214213.bin`.
+  - Baja el tile 3214213 de parcelyard2027h1 a `parcelyard2027h1_tile_3214213.bin` y verifica que mida 376,879 B y que su sha256 sea `4a808e6edcb4f7be6a36bb3214cde88dddfb4c1834bc05f64cb11efc9ca136f9`. Si no coincide, falla.
   - Baja `get-entries` de elephant2027h1 para el rango `[S, S+255]`, con S = el inicio del último bloque completo, y guarda solo las primeras 4 entradas más `"start": S` en `elephant2027h1_entries.json`.
 
   Correrlo una vez y versionar los dos archivos. Ninguno de estos dominios se publica: son metadatos crudos de prueba.
@@ -106,11 +158,12 @@ README.md                  etapa 1 reescrita
 def test_tile_real_tiene_256_entradas_con_indices_correctos():
     raws = parse_tile(FIXTURE_TILE, tile_index=3214213)
     assert len(raws) == 256
-    assert raws[0].idx == 3214213 * 256 and raws[-1].idx == 3214213 * 256 + 255
+    assert all(r.idx == 3214213 * 256 + i for i, r in enumerate(raws))
 
 def test_tile_real_mezcla_precert_y_x509():
     raws = parse_tile(FIXTURE_TILE, 3214213)
-    assert sum(r.entry_type == "x509" for r in raws) == 143
+    assert sum(r.entry_type == "x509" for r in raws) == 158
+    assert sum(r.entry_type == "precert" for r in raws) == 98
     assert all((r.tbs is None) == (r.entry_type == "x509") for r in raws)
 
 def test_event_tiene_17_atributos_y_hashes_hex():
@@ -407,14 +460,14 @@ def test_rango_que_cruza_buckets(sesion_ingestor):
 - Produces: un clúster de 3 nodos corriendo en la VM, y la decisión documentada de si se queda en 12 GB o se pasa a 24 GB (opción C).
 
 - [ ] **Step 1: Claude escribe `infra/oracle.md`**, una guía paso a paso:
-  - Crear la instancia `VM.Standard.A1.Flex` con 2 OCPU y 12 GB, Ubuntu 24.04 aarch64 y volumen de arranque de 150 GB, en la región de origen de la cuenta.
+  - Crear la instancia `VM.Standard.A1.Flex` con la forma de D2 (4 OCPU y 24 GB con el Free Trial, o 2/12), Ubuntu 24.04 aarch64 y volumen de arranque de 200 GB, en la región de origen de la cuenta.
   - Subir la llave SSH.
   - Ingress solo al 22.
   - Instalar Docker CE desde el repo oficial.
   - Agregar el usuario al grupo `docker`.
   - Clonar el repo y copiar `.env`.
-  - Qué hacer si sale "Out of host capacity": reintentar en otro dominio de disponibilidad o activar el pago por uso sin pasar de los límites gratis.
-- [ ] **Step 2 [André]:** crear la cuenta y la VM siguiendo la guía, y pasarle a Claude la IP y el usuario SSH. Este paso bloquea los siguientes; mientras tanto, las tareas 8 y 9 avanzan.
+  - Qué hacer si sale "Out of host capacity": reintentar 2-3 veces al día; el miércoles 18 a las 20:00 se escala según D3, y si el viernes 20 a las 20:00 no hay VM se aplica el plan B.
+- [ ] **Step 2 [André]:** la cuenta y la VM salen de la Tarea 0; aquí se le pasan a Claude la IP y el usuario SSH. Este paso bloquea los siguientes; mientras tanto, las tareas 8 y 9 avanzan.
 - [ ] **Step 3: `infra/compose.yml`.**
   - `cassandra-1`, `cassandra-2` y `cassandra-3` con `CASSANDRA_SEEDS=cassandra-1`, `MAX_HEAP_SIZE=1200M`, `HEAP_NEWSIZE=200M` y `mem_limit: 2g`. Cada uno depende del anterior con `condition: service_healthy`.
   - Los dos consumidores con `restart: unless-stopped`.
@@ -478,7 +531,7 @@ def test_rango_que_cruza_buckets(sesion_ingestor):
   - La sección "Honestidad técnica" sobre los 3 nodos en un solo servidor.
   - Enlaces a los resultados de las tareas 6 a 8.
 - [ ] **Step 4: Commit.** `docs: README etapa 1 para CT y arquitectura de la etapa 2`
-- [ ] **Step 5 [André]:** push de `ct-infra-ingesta` y PR a `main` para el avance del 23 de noviembre.
+- [ ] **Step 5 [André]:** fusiona en `main` a más tardar el lunes 23 a las 15:00, aunque falte algo; lo que falte se queda en la rama. Crea la etiqueta `entrega-2` (la etapa 1 vieja queda en `entrega-1`, commit 329d750) y verifica en GitHub que se ven el README, `infra/` y `pruebas/resultados/`.
 
 ---
 

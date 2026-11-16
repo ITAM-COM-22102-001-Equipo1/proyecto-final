@@ -56,19 +56,22 @@ El trabajo sirve para dos cosas:
 - **Etapa 5:** al menos 5 consultas complejas, la trazabilidad de un dato y hallazgos documentados en el README.
 
 **Recursos**
-- **Servidor:** VM Always Free de Oracle Cloud con Ampere A1 (arm64), con **2 OCPU, 12 GB de RAM y 200 GB de disco** en total, contando el disco de arranque. El nivel gratis se redujo a la mitad el 15 de junio de 2026. Si las pruebas de carga muestran que no alcanza, se activa el pago por uso y se sube a 4 OCPU y 24 GB por unos US$27 al mes, sin cambiar el diseño.
-- **Máquinas locales:** la Mac de André es Apple Silicon con 8 GB de RAM y Docker limitado a unos 4.5 GB. No se usa `sudo` en las máquinas locales. En la VM sí se puede usar.
+- **Servidor:** VM de Oracle Cloud con Ampere A1 (arm64). El nivel Always Free da **2 OCPU, 12 GB de RAM y 200 GB de disco** en total, contando el disco de arranque; se redujo a la mitad en junio de 2026 y Oracle lo aplica desde el 18-ago-2026.
+  - **Durante el curso:** A1 de 4 OCPU y 24 GB pagada con el crédito del Free Trial (US$300 por 30 días, ~US$55 de uso, sin costo para André).
+  - **Antes de que termine el trial** (30 días después del alta), se baja a 2/12 o se pasa a pago por uso (~US$27-28 al mes). Si no se hace, Oracle deshabilita todas las A1 de la cuenta.
+  - Si la cuenta no tiene trial, se usa 2/12 con la compuerta de la sección 5.2. Los límites de memoria por contenedor son los mismos con 12 y con 24 GB.
+- **Máquinas locales:** la Mac de André es Apple Silicon con 8 GB de RAM y Docker limitado a 3.83 GiB (medido). No se usa `sudo` en las máquinas locales. En la VM sí se puede usar.
 
 **Plazo y forma de trabajo**
-- Unas 3 semanas para las etapas 2 a 5. **Hito fijo: entrega de avance el 23 de noviembre de 2026.** Las demás fechas siguen pendientes; el plan usa semanas relativas a partir de ese hito.
-- **La VM de Oracle todavía no existe.** Crearla es la primera tarea. Mientras tanto se trabaja con el perfil de la Mac.
+- Unas 3 semanas para las etapas 2 a 5. **Hito fijo: Entrega 2 (avance) el lunes 23 de noviembre de 2026 a las 17:30** (Canvas). Cuenta lo que esté en `main` a esa hora. La fecha de la entrega final y de la presentación sigue pendiente.
+- **La VM de Oracle todavía no existe.** Crearla es la Tarea 0 del Plan 1. André la pospuso el 16-nov para empezar la construcción, con fecha límite el miércoles 18. Mientras tanto se trabaja con el perfil de la Mac.
 - Prioridad: simplicidad > robustez > mantenibilidad > features.
 - **Quién hace qué:** el brief repartía roles A, B y C, pero en la práctica André hace todo el trabajo del equipo.
   - **Claude:** la plomería, explicando cada pieza. Eso incluye Docker y Compose, la VM, el esquema y los roles de Cassandra, los adaptadores de lectura de CT, los checkpoints, los arneses de prueba, los loaders de datasets y el export del JSON.
   - **André:** decide y escribe lo que tiene criterio: las reglas y pesos del score, las 5 consultas y su pregunta de negocio, los hallazgos, el README analítico y la presentación. Claude propone opciones y revisa, pero no entrega esas partes terminadas.
   - El plan separa explícitamente ambos tipos de tarea y tiene paradas para que André revise.
-- **Pendiente externo:** el profesor no ha aprobado el cambio de stream. El equipo lo considera de bajo riesgo y le mandará un correo. **Plan de contingencia (propuesta):**
-- El correo se manda en la semana 1, y la semana 1 se dedica a lo que sirve con cualquier stream: la VM, el clúster de Cassandra, Neo4j, el control de accesos y el arnés de pruebas de recuperación.
+- **Pendiente externo:** el profesor no ha aprobado el cambio de stream. El riesgo es bajo: su repositorio `stream-consumers` (anunciado en Canvas el 19-oct) incluye `ct` y lo marca "passes (certain)" con 263.6 ev/s. **Plan de contingencia (propuesta):**
+- El correo se manda en la Tarea 0 del Plan 1, y la semana 1 se dedica a lo que sirve con cualquier stream: la VM, el clúster de Cassandra, Neo4j, el control de accesos y el arnés de pruebas de recuperación.
 - Si el profesor rechaza CT, se vuelve a GDELT y Bluesky (la etapa 1 ya entregada). Se conservan la infraestructura y las pruebas, y se pierden el lector, el score, el grafo de campañas, las consultas y el JSON.
 - No se espera su respuesta para empezar el lector de CT, porque el equipo considera muy poco probable el rechazo.
 
@@ -119,7 +122,7 @@ La lista de logs vive en un archivo de configuración. Wyvern queda descartado p
 **Clúster (opción A, decidida por André).** 3 nodos en contenedores (`cassandra:5.0.9`, arm64) dentro de la VM, corriendo todo el tiempo.
 - Cada nodo con `MAX_HEAP_SIZE=1200M`, `mem_limit` de 2 GB y `concurrent_compactors: 1`. Arrancan uno tras otro con healthchecks.
 - **Neo4j no corre todo el tiempo:** se prende para la carga diaria y el análisis, y se apaga (sección 5.4). Así, en el peor caso (3 nodos de Cassandra + Neo4j + consumidor + SO) se usan unos 11.5 GB.
-- **Compuerta de la semana 1:** correr 60 minutos de ingesta real con Neo4j prendido y medir la memoria por contenedor. Si hay OOM o *swap*, se sube a 24 GB con pago por uso (opción C) sin cambiar nada más.
+- **Compuerta de la semana 1:** correr 60 minutos de ingesta real con Neo4j prendido y medir la memoria por contenedor. Si hay OOM o *swap*, se sube a 24 GB con pago por uso (opción C) sin cambiar nada más. Con la VM de 4/24 del Free Trial esta compuerta es informativa; la de 12 GB se corre al bajar la forma, antes de que termine el trial.
 - En las tablas con TTL, `gc_grace_seconds` baja a 3 horas, porque solo expiran y no tienen borrados explícitos. `nodetool repair` corre una vez al día.
 - **Honestidad técnica:** los 3 nodos comparten un solo servidor. Demuestran replicación, sharding y recuperación ante la caída de un proceso o un nodo, pero no ante la caída del servidor. El README lo dice así.
 - Keyspace `ct` con `NetworkTopologyStrategy` y `dc1: 3`.
@@ -335,7 +338,7 @@ README.md         etapas 1–5
 | Decisión | Opciones | Elegida | Por qué |
 |---|---|---|---|
 | Leer CT | CertStream (WebSocket) / solo RFC 6962 / RFC 6962 + tiled | **RFC 6962 + tiled** | CertStream no permite volver a pedir eventos. Solo RFC 6962 deja fuera a Google y Let's Encrypt. |
-| Dónde corre | Oracle 12 GB gratis / Oracle 24 GB de pago / Azure for Students / todo local con ScyllaDB | **Oracle 12 GB gratis** | Decisión del equipo: descartó Azure. La opción de 24 GB queda como salida si no alcanza. |
+| Dónde corre | Oracle 12 GB gratis / Oracle 24 GB de pago / Azure for Students / todo local con ScyllaDB | **Oracle 24 GB con el Free Trial durante el curso; 12 GB gratis después** | Decisión del equipo: descartó Azure. Revisión del 16-nov: el crédito del trial paga 4/24 hasta después del cierre y quita el riesgo de CPU y memoria. |
 | Memoria en 12 GB | A: 3 nodos de Cassandra + Neo4j bajo demanda / B: 1 nodo + 3 nodos solo para la demo / C: pagar 24 GB / reemplazar Cassandra por Postgres | **A** (decisión de André) | Cumple replicación y sharding con datos reales. C es la salida si falla la compuerta de la semana 1. Postgres se descarta porque la materia exige NoSQL. |
 | Ingesta | Cassandra / ScyllaDB | **Cassandra 5.0.9** | Ya estaba decidido en el brief; cabe en 12 GB con heaps de 1 GB. |
 | Control de accesos en Neo4j | Enterprise en evaluación / Community en solo lectura / Educator Program | **Community en solo lectura**, y Educator si el profesor acepta | La evaluación dura 30 días y no permite este uso. |
