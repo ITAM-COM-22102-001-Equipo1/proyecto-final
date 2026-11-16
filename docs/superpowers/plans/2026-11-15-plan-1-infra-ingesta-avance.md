@@ -30,18 +30,29 @@
   - D4 (correo al profesor y alcance si no contesta): pendiente.
   - D5 (ejecución): executing-plans, paradas no bloqueantes y sin worktree (recomendación aceptada el 16-nov).
   - D6 (push y merge): pendiente; hasta que André lo confirme no hay push.
-  - D7-D11 se deciden antes de la Tarea 3.
+  - D7-D11 (aceptadas el 16-nov):
+    - D7: perfil de memoria medido (1024M de heap, 512M directa, 2304m de tope) en dev y en prod.
+    - D8: `por_dominio` con una fila por certificado y dominio registrado. Se mide la partición más grande; si pasa de ~100 MB, se parte por hora.
+    - D9: sin tabla `certificates`.
+    - D10: lote UNLOGGED de una sola partición para `entradas`.
+    - D11: `conteos_bucket` y `gob_mx` desde el Plan 1, con valores absolutos y sin `counter`.
 - **Python 3.12**, administrado con `uv` y `pyproject.toml`. Sin `sudo` en la Mac.
 - **Logs:**
   - `elephant2027h1` (RFC 6962): `https://elephant2027h1.ct.sectigo.com/`
   - `parcelyard2027h1` (tiled): `https://storage.googleapis.com/parcelyard2027h1.prod.certificate.transparency.goog/`
   - Ambos se definen en `ingesta/config.yaml`.
 - **User-Agent:** `huella-digital-bdnr/0.1 (proyecto academico ITAM)`.
-- **Cassandra:** imagen `cassandra:5.0.9`. Keyspace `ct` con `NetworkTopologyStrategy`, `dc1` = RF (1 en dev, 3 en prod). Escrituras y lecturas con `LOCAL_QUORUM`.
-- **Tablas con TTL:** `default_time_to_live = 86400`, `TimeWindowCompactionStrategy` con ventanas de 1 hora y `gc_grace_seconds = 10800`.
-- **Producción:** cada nodo con `MAX_HEAP_SIZE=1200M`, `mem_limit: 2g` y `concurrent_compactors: 1`. Neo4j con heap de 1.5G, pagecache de 512M, `mem_limit: 2.5g` y profile `analisis`.
+- **Cassandra:** imagen `cassandra:5.0.9` con el snitch `GossipingPropertyFileSnitch` fijado en el Dockerfile. Keyspace `ct` con `NetworkTopologyStrategy`, `dc1` = RF (1 en dev, 3 en prod). Escrituras y lecturas con `LOCAL_QUORUM`.
+- **Tablas con TTL:** `default_time_to_live = 86400`, `TimeWindowCompactionStrategy` con ventanas de 1 hora y `gc_grace_seconds = 10800`. En dev, TTL de 7200 y gc_grace de 3600.
+- **Memoria (D7):** cada nodo de Cassandra con `MAX_HEAP_SIZE=1024M` (sin `HEAP_NEWSIZE`), `MAX_DIRECT_MEMORY_SIZE=512M`, `mem_limit` y `memswap_limit` de `2304m` y `concurrent_compactors: 1`, en dev y en prod. Neo4j con heap de 1.5G, pagecache de 512M, `mem_limit: 2.5g` y profile `analisis`.
 - **Red:** los puertos 9042, 7474 y 7687 se publican solo en `127.0.0.1`.
-- **Secretos:** las contraseñas viven en `.env`, que no se versiona. En el repo va `.env.example`.
+- **Secretos y conexión:**
+  - Un `.env` por máquina en la raíz, que no se versiona (`.env.example` sí). Lleva `COMPOSE_FILE`, `CASS_HOSTS`, `CASS_PORT`, las 4 `CASS_*_PASS` y `NEO4J_PASS`. `infra/generar_env.sh` lo crea con contraseñas de `openssl rand -hex 24`.
+  - Compose corre siempre desde la raíz y sin `-f`. Python corre con `uv run --env-file .env` y lee con `os.environ[...]`.
+  - Cada servicio recibe solo su secreto con `${VAR:?}`, nunca con `env_file`.
+  - Ningún healthcheck, comando ni archivo versionado lleva usuario o contraseña. Nunca se versiona un `docker inspect` completo ni `docker compose config` sin `--no-interpolate`.
+- **Tiempo:** UTC con zona en todo: `datetime.fromtimestamp(ms / 1000, tz=timezone.utc)`, `not_valid_*_utc` y `datetime.now(timezone.utc)`. Ninguna clave de Cassandra sale de `ingest_ts`. Nunca se escribe con `USING TIMESTAMP` tomado del log, porque rompería la limpieza por ventanas de TWCS.
+- **Escrituras:** las filas de `entradas` de un bloque van en un lote UNLOGGED de una sola partición; lo demás, con inserciones individuales asíncronas. Valores vacíos como UNSET, colecciones `frozen` y hashes y serial en `blob`.
 - **Ética:** nunca se resuelven ni se visitan los dominios del stream. Ningún archivo versionado contiene dominios con señal.
 - **Commits:** en la branch `ct-infra-ingesta`, creada desde `diseno-ct`. El push y el PR los decide André (D6); la recomendación es push al cerrar cada tarea, PR en borrador desde la Tarea 1 y merge a `main` a más tardar el lunes 23 a las 15:00. Todos los commits, pushes y PR van **solo con la firma de André** (`butronand-png`): sin `Co-Authored-By`, sin "Generated with Claude Code" y sin ninguna otra atribución a Claude.
 
@@ -82,20 +93,23 @@ ingesta/parser.py          bytes de CT → RawEntry → Event
 ingesta/logs.py            RFC6962Log, TiledLog, tile_path, cargar_logs
 ingesta/dominios.py        normalizar_san, dominio_registrado
 ingesta/store.py           Store: write_block, get_checkpoint, save_checkpoint
+ingesta/conexion.py        conectar(usuario, password, hosts, port)
+ingesta/verificador.py     huecos, procesar_bucket y CLI --continuo (conteos_bucket)
 ingesta/consumidor.py      Worker y CLI `python -m ingesta.consumidor`
 ingesta/config.yaml
 datos/estaticos/psl.dat    copia fija de la Public Suffix List
 infra/compose.dev.yml, infra/compose.yml
 infra/cassandra/Dockerfile
 infra/consumidor/Dockerfile
-infra/cql/esquema.cql, infra/cql/roles.cql
-infra/init_db.py           aplica keyspace, esquema y roles con RF configurable
+infra/cql/001_ingesta.cql  migraciones numeradas (el keyspace y los roles los crea init_db)
+infra/init_db.py           aplica keyspace, migraciones y roles con RF y TTL configurables
+infra/generar_env.sh       crea .env con contraseñas aleatorias
 infra/neo4j/verificar_gds.cypher
 infra/oracle.md            guía para crear la VM
 pruebas/fixtures/          tile y get-entries reales (Tarea 1)
 pruebas/unit/              tests sin red ni base
 pruebas/integracion/       tests contra Cassandra dev (marcador `integration`)
-pruebas/recuperacion/verificar_huecos.py, caos_consumidor.sh
+pruebas/recuperacion/caos_consumidor.sh
 pruebas/carga/medir_tasa.py, muestrear_memoria.sh
 pruebas/resultados/        CSV y MD con fecha
 docs/arquitectura.md       diagrama mermaid + CAP + control de accesos
@@ -253,47 +267,59 @@ def test_cargar_logs_lee_config():                           # claves {"elephant
 ### Task 3: Cassandra de desarrollo, esquema y roles
 
 **Files:**
-- Create: `infra/cassandra/Dockerfile`, `infra/compose.dev.yml`, `infra/cql/esquema.cql`, `infra/cql/roles.cql`, `infra/init_db.py`
-- Test: `pruebas/integracion/test_roles.py`
+- Create: `infra/cassandra/Dockerfile`, `infra/compose.dev.yml`, `infra/cql/001_ingesta.cql`, `infra/init_db.py`, `infra/generar_env.sh`, `ingesta/conexion.py`
+- Modify: `.env.example`, `.gitignore`
+- Test: `pruebas/integracion/conftest.py`, `pruebas/integracion/test_roles.py`, `pruebas/integracion/test_esquema.py`
 
 **Interfaces:**
 - Produces:
-  - El keyspace `ct` con las tablas de abajo.
+  - El keyspace `ct` con las tablas del Plan 1: `entradas`, `por_dominio`, `gob_mx`, `conteos_bucket`, `checkpoints` y `migraciones` (spec, tabla de 5.2). `senales` se crea en el Plan 2 con su propia migración.
   - Los roles `admin_huella` (superusuario), `ingestor`, `analista` y `ct_admin`, con contraseñas en `.env` bajo `CASS_ADMIN_PASS`, `CASS_INGESTOR_PASS`, `CASS_ANALISTA_PASS` y `CASS_CTADMIN_PASS`.
-  - `python infra/init_db.py --rf {1|3} --host 127.0.0.1`
+  - `conectar(usuario: str, password: str, hosts: list[str] | None = None, port: int | None = None) -> Session` en `ingesta/conexion.py`. Si no se pasan, lee `CASS_HOSTS` (separados por coma) y `CASS_PORT`. El perfil por defecto usa `LOCAL_QUORUM`. Si el único host es `127.0.0.1`, usa `WhiteListRoundRobinPolicy`, para que el driver no intente las IPs internas de los contenedores.
+  - `uv run --env-file .env python infra/init_db.py --rf {1|3} [--ttl 86400] [--gc-grace 10800]`.
+  - Las fixtures de integración `sesion_admin`, `sesion_ingestor` y `sesion_analista`.
 
-- [ ] **Step 1: Dockerfile.**
+- [ ] **Step 1: Dockerfile.** Es el que probó la revisión. `-E` es obligatorio, porque en BRE `#?` es literal. La guarda exige que cada línea aparezca exactamente una vez, porque 5.0.9 acepta claves duplicadas y se queda con la última.
 
 ```dockerfile
 FROM cassandra:5.0.9
-RUN sed -i 's/^authenticator:.*/authenticator: PasswordAuthenticator/; s/^authorizer:.*/authorizer: CassandraAuthorizer/; s/^concurrent_compactors:.*/concurrent_compactors: 1/' /etc/cassandra/cassandra.yaml
+RUN set -eux; y=/etc/cassandra/cassandra.yaml; \
+    sed -i -E \
+      -e 's/^authenticator:.*/authenticator: PasswordAuthenticator/' \
+      -e 's/^authorizer:.*/authorizer: CassandraAuthorizer/' \
+      -e 's/^endpoint_snitch:.*/endpoint_snitch: GossipingPropertyFileSnitch/' \
+      -e 's/^#?[[:space:]]*concurrent_compactors:.*/concurrent_compactors: 1/' \
+      -e 's/^#?[[:space:]]*commitlog_total_space:.*/commitlog_total_space: 1024MiB/' \
+      -e 's/^#?[[:space:]]*file_cache_size:.*/file_cache_size: 64MiB/' \
+      -e 's/^#?[[:space:]]*networking_cache_size:.*/networking_cache_size: 64MiB/' \
+      "$y"; \
+    for l in 'authenticator: PasswordAuthenticator' 'authorizer: CassandraAuthorizer' \
+             'endpoint_snitch: GossipingPropertyFileSnitch' 'concurrent_compactors: 1' \
+             'commitlog_total_space: 1024MiB' 'file_cache_size: 64MiB' 'networking_cache_size: 64MiB'; do \
+      test "$(grep -cx "$l" "$y")" -eq 1; \
+    done
 ```
 
-  Si `concurrent_compactors` no existe en el yaml, se agrega con `echo` al final.
-- [ ] **Step 2: `compose.dev.yml`.** Un servicio `cassandra` construido con ese Dockerfile, con `MAX_HEAP_SIZE=768M`, `HEAP_NEWSIZE=128M`, el puerto `127.0.0.1:9042:9042`, un healthcheck `cqlsh -u cassandra -p cassandra -e 'describe keyspaces'` y un volumen con nombre.
-- [ ] **Step 3: `esquema.cql`.** El keyspace se crea en `init_db.py` con el RF del argumento. Tablas, con las opciones TTL/TWCS de las Global Constraints en las tres primeras:
-  - `entries ((log_id text, bucket int), idx bigint)`, con `bucket = idx // 65536`. Columnas: el resto de los campos de `Event` (`sans list<text>`, timestamps como `timestamp`).
-  - `certificates (tbs_sha256 text PRIMARY KEY)`, con `spki_sha256, issuer_cn, not_before, not_after, sans, validation_type, primer_log_id, primer_idx, visto_en`.
-  - `por_dominio ((dominio_registrado text), visto_en timestamp, tbs_sha256 text)`, con `WITH CLUSTERING ORDER BY (visto_en DESC)` y columnas `fqdn, log_id, idx`.
-  - Sin TTL, con UCS (`UnifiedCompactionStrategy`): `senales`, `gob_mx` y `agregados_hora`, con las claves y columnas del spec (tabla 5.2 y la fila de `senales`). En `senales`, `evidencia` es `list<text>` y `estado`/`nivel_atribucion` son `text`.
-  - `checkpoints (log_id text PRIMARY KEY, next_index bigint, tree_size bigint, actualizado timestamp)`.
-- [ ] **Step 4: `roles.cql` y `init_db.py`.** El script corre en este orden:
-  1. Conecta como `cassandra/cassandra`.
-  2. Crea `admin_huella` (SUPERUSER, LOGIN).
-  3. Reconecta como `admin_huella`.
-  4. `ALTER KEYSPACE system_auth` con el RF dado.
-  5. Desactiva el usuario `cassandra` (`ALTER ROLE cassandra WITH SUPERUSER=false AND LOGIN=false`).
-  6. Crea el keyspace y aplica `esquema.cql` y luego `roles.cql`.
+- [ ] **Step 2: Secretos y `compose.dev.yml`.**
+  - `.env.example` con `COMPOSE_FILE=infra/compose.dev.yml`, `CASS_HOSTS=127.0.0.1`, `CASS_PORT=9042` y las 4 `CASS_*_PASS` vacías.
+  - `infra/generar_env.sh` copia `.env.example` a `.env` y llena cada `*_PASS` vacía con `openssl rand -hex 24`. No sobrescribe un `.env` que ya exista y nunca imprime las contraseñas.
+  - `.gitignore`: agregar `*.key`, `*.pem`, `id_*`, `datos/privado/` y `datos/descargas/`.
+  - `compose.dev.yml` con `name: huella` y un servicio `cassandra`:
+    - construido con `./cassandra` e imagen `huella-cassandra:5.0.9`;
+    - `MAX_HEAP_SIZE=1024M`, `MAX_DIRECT_MEMORY_SIZE=512M`, `mem_limit` y `memswap_limit` de `2304m` y `stop_grace_period: 60s`;
+    - el puerto `127.0.0.1:9042:9042` y el volumen con nombre `cassandra-datos`;
+    - el healthcheck `["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/9042' || exit 1"]`, con interval 15s, timeout 5s, retries 4, start_period 300s y start_interval 3s. Va con bash porque el `/bin/sh` de la imagen no trae `/dev/tcp`. Sin nodetool ni cqlsh con usuario.
 
-  Los grants:
-  - `ingestor`: MODIFY y SELECT en `ct`.
-  - `analista`: SELECT.
-  - `ct_admin`: ALL PERMISSIONS en `ct`.
+  Run: `infra/generar_env.sh && docker compose up -d --build --wait`
+  Expected: termina con código 0 y `docker compose ps` muestra el servicio `healthy`.
 
-  Debe ser idempotente: usa `IF NOT EXISTS` y tolera que `cassandra` ya esté desactivado. Si el RF es mayor a 1, al final imprime el recordatorio `nodetool repair system_auth`.
-- [ ] **Step 5: Test de integración que falla** (`pruebas/integracion/test_roles.py`, `@pytest.mark.integration`):
+  Run: `docker compose exec cassandra nodetool status` y `docker compose exec cassandra sh -c "tr '\0' '\n' < /proc/1/cmdline | grep -E 'Xmx|MaxDirectMemorySize'"`
+  Expected: `Datacenter: dc1` con el nodo `UN`, `-Xmx1024M` y `-XX:MaxDirectMemorySize=512M`.
+
+- [ ] **Step 3: Tests de integración que fallan.** `pruebas/integracion/conftest.py` crea las sesiones con `conectar()` y las contraseñas de `.env`; si falta una variable, falla con un mensaje claro.
 
 ```python
+# pruebas/integracion/test_roles.py
 def test_analista_no_puede_escribir(sesion_analista):
     with pytest.raises(Unauthorized):
         sesion_analista.execute("INSERT INTO ct.checkpoints (log_id, next_index) VALUES ('x', 1)")
@@ -305,14 +331,54 @@ def test_ingestor_escribe_y_lee(sesion_ingestor):
 def test_usuario_por_defecto_desactivado():
     with pytest.raises(NoHostAvailable):
         conectar("cassandra", "cassandra")
+
+def test_init_db_es_idempotente():   # una segunda corrida termina sin errores
+    assert subprocess.run(INIT_DB_DEV).returncode == 0
+
+# pruebas/integracion/test_esquema.py
+def test_datacenter_es_dc1(sesion_admin): ...                # SELECT data_center FROM system.local == "dc1"
+def test_tablas_del_plan_1(sesion_admin): ...                # {entradas, por_dominio, gob_mx, conteos_bucket, checkpoints, migraciones}
+def test_sin_tabla_certificates(sesion_admin): ...           # D9
+def test_tablas_con_ttl_usan_twcs(sesion_admin): ...         # entradas y por_dominio: TTL > 0, TWCS de 1 h y el gc_grace configurado
+def test_tablas_permanentes_sin_ttl(sesion_admin): ...       # gob_mx y conteos_bucket: TTL 0 y UCS
+def test_por_dominio_ordena_por_not_before_desc(sesion_admin): ...
 ```
 
-- [ ] **Step 6: Levantar y aplicar.**
-  1. `cp .env.example .env` (André pone las contraseñas).
-  2. `docker compose -f infra/compose.dev.yml up -d --build`.
-  3. Esperar a que el healthcheck esté `healthy`.
-  4. `uv run python infra/init_db.py --rf 1`.
-  5. `uv run pytest -m integration pruebas/integracion/test_roles.py -v` debe dar 3 passed.
+  Run: `uv run --env-file .env pytest -m integration pruebas/integracion -v`
+  Expected: fallan porque todavía no existen los roles ni el keyspace.
+
+- [ ] **Step 4: `infra/cql/001_ingesta.cql`.** Las tablas del spec (tabla de 5.2), sin el keyspace (lo crea `init_db.py` con el RF del argumento):
+  - `entradas ((log_id text, bucket int), idx bigint)`, con `bucket = idx // 65536`. Columnas: el resto de los campos de `Event`, con `tbs_sha256`, `spki_sha256` y `serial` en `blob`, `sans frozen<list<text>>` y los tiempos como `timestamp`.
+  - `por_dominio ((dominio_registrado text), not_before timestamp, tbs_sha256 blob)`, con `CLUSTERING ORDER BY (not_before DESC, tbs_sha256 ASC)` y las columnas `fqdns frozen<list<text>>`, `log_id`, `idx` y `log_timestamp`.
+  - `entradas` y `por_dominio` con `default_time_to_live = 86400`, TWCS de 1 hora y `gc_grace_seconds = 10800`.
+  - `gob_mx ((dominio_registrado text), fqdn text, tbs_sha256 blob)` y `conteos_bucket ((log_id text), bucket int)`, sin TTL y con UCS, con las columnas del spec. `por_emisor_tipo` es `frozen<map<text, int>>`.
+  - `checkpoints (log_id text PRIMARY KEY, next_index bigint, tree_size bigint, actualizado timestamp, inicio bigint)`.
+  - `migraciones (nombre text PRIMARY KEY, aplicada timestamp)` la crea `init_db.py` antes de aplicar los archivos.
+- [ ] **Step 5: `infra/init_db.py`.** Corre en este orden:
+  1. Intenta entrar como `admin_huella`. Si entra, salta al paso 7.
+  2. Entra como `cassandra/cassandra`, con reintentos cada 2 s hasta 180 s. Si responde que `cassandra` no tiene permiso de entrar, aborta con el mensaje "revisa CASS_ADMIN_PASS".
+  3. Verifica que `SELECT data_center FROM system.local` dé `dc1`; si no, aborta.
+  4. `ALTER KEYSPACE system_auth` con `NetworkTopologyStrategy` y el RF dado.
+  5. Si el RF es mayor a 1, lee `SELECT * FROM system_auth.roles WHERE role='cassandra'` con consistencia ALL, con hasta 5 intentos. Si falla, sale pidiendo que se corra el repair y se repita `init_db`.
+  6. `CREATE ROLE IF NOT EXISTS admin_huella` (SUPERUSER, LOGIN) con la contraseña como parámetro, y reconecta como `admin_huella`.
+  7. `ALTER ROLE cassandra WITH SUPERUSER = false AND LOGIN = false`, sin `except` amplio (repetirlo no da error).
+  8. Crea el keyspace `ct` (y le aplica el RF con `ALTER`), crea `migraciones`, aplica en orden los `NNN_*.cql` pendientes y los registra.
+  9. Aplica `--ttl` y `--gc-grace` con `ALTER TABLE` a cada tabla de `ct` con TTL mayor a 0.
+  10. Crea o actualiza los roles `ingestor`, `analista` y `ct_admin` con sus contraseñas como parámetro, y aplica los grants:
+      - `ingestor`: MODIFY y SELECT en `ct`;
+      - `analista`: SELECT en `ct`;
+      - `ct_admin`: ALL PERMISSIONS en `ct`.
+  11. Verifica que existan todas las tablas definidas en los archivos de migración. Si el RF es mayor a 1, imprime el recordatorio `nodetool repair -full system_auth`.
+- [ ] **Step 6: Aplicar y verificar.**
+
+  Run: `uv run --env-file .env python infra/init_db.py --rf 1 --ttl 7200 --gc-grace 3600`
+  Expected: termina con código 0 e imprime las migraciones aplicadas.
+
+  Run: `uv run --env-file .env pytest -m integration pruebas/integracion -v`
+  Expected: todos pasan.
+
+  Run (2 minutos después): `docker compose up -d` y `docker compose ps`
+  Expected: código 0 y el servicio sigue `healthy`. Así se comprueba que el healthcheck no depende del usuario que `init_db` desactivó.
 
   Si `import cassandra` falla en Python 3.12, se cambia la dependencia a `scylla-driver` (expone el mismo módulo `cassandra`) y se anota en el commit.
 - [ ] **Step 7: Commit.** `feat: cassandra dev con esquema, roles y autenticación`
@@ -331,7 +397,12 @@ def test_usuario_por_defecto_desactivado():
   - `normalizar_san(s: str) -> str | None`: minúsculas, sin `*.` inicial ni punto final, en forma punycode ASCII. Devuelve `None` si es una IP o no es un nombre válido.
   - `dominio_registrado(fqdn: str) -> str`: usa tldextract con `psl.dat` local y sin red.
   - `Store(session, concurrencia: int = 64)` con:
-    - `write_block(events: list[Event]) -> None`: escribe en `entries`, `certificates` y `por_dominio` (una fila por cada dominio registrado distinto del certificado); los eventos con `parse_error` solo van a `entries`. Espera la confirmación de **todas** las escrituras y lanza excepción ante la primera falla.
+    - `write_block(events: list[Event]) -> None`:
+      - escribe en `entradas` con un lote UNLOGGED por partición `(log_id, bucket)` (D10);
+      - en `por_dominio`, una fila por cada dominio registrado distinto del certificado, con clave `((dominio_registrado), not_before, tbs_sha256)` (D8), y ninguna fila para un dominio vacío;
+      - en `gob_mx`, una fila por cada SAN que sea `gob.mx` o termine en `.gob.mx` (D11);
+      - los eventos con `parse_error` solo van a `entradas`. Los valores vacíos van como UNSET.
+      - Espera la confirmación de **todas** las escrituras y lanza excepción ante la primera falla.
     - `get_checkpoint(log_id) -> tuple[int, int] | None`, que devuelve `(next_index, tree_size)`.
     - `save_checkpoint(log_id, next_index, tree_size) -> None`.
 
@@ -357,10 +428,13 @@ def test_dominio_registrado_respeta_sufijos_mx():
 def test_write_block_es_idempotente(store, sesion):
     evs = eventos_del_fixture()[:10]
     store.write_block(evs); store.write_block(evs)
-    n = sesion.execute("SELECT count(*) FROM ct.entries WHERE log_id='parcelyard2027h1' AND bucket=%s", [evs[0].idx // 65536]).one()[0]
+    n = sesion.execute("SELECT count(*) FROM ct.entradas WHERE log_id='parcelyard2027h1' AND bucket=%s", [evs[0].idx // 65536]).one()[0]
     assert n == 10
+    # por_dominio tampoco duplica: mismo conteo tras la segunda escritura
 
-def test_precert_y_x509_mismo_tbs_comparten_fila(store, sesion): ...   # dos Event con el mismo tbs_sha256 → 1 fila en certificates
+def test_precert_y_x509_mismo_tbs_comparten_fila(store, sesion): ...   # dos Event con el mismo tbs_sha256 y not_before → 1 fila en por_dominio
+def test_bloque_que_cruza_bucket_va_en_dos_lotes(store, sesion): ...   # idx 65535 y 65536 → las 2 filas existen y ningún lote mezcla particiones
+def test_gob_mx_guarda_solo_sans_de_gob_mx(store, sesion): ...
 
 def test_checkpoint_roundtrip(store):
     store.save_checkpoint("t", 512, 1000)
@@ -368,7 +442,7 @@ def test_checkpoint_roundtrip(store):
     assert store.get_checkpoint("no-existe") is None
 ```
 
-- [ ] **Step 4: Implementar `store.py`.** Usar statements preparados, `execute_concurrent_with_args(..., concurrency=self.concurrencia, raise_on_first_error=True)` y un perfil de ejecución con `ConsistencyLevel.LOCAL_QUORUM`. Nada de batches. Correr `uv run pytest pruebas/unit/test_dominios.py -v` y `uv run pytest -m integration pruebas/integracion/test_store.py -v`: todos deben pasar.
+- [ ] **Step 4: Implementar `store.py`.** Usar statements preparados y un perfil de ejecución con `ConsistencyLevel.LOCAL_QUORUM`. Para `entradas`, un `BatchStatement(batch_type=BatchType.UNLOGGED)` por partición. Para `por_dominio` y `gob_mx`, `execute_concurrent_with_args(..., concurrency=self.concurrencia, raise_on_first_error=True)`. Nunca lotes de varias particiones. Después de 24 h de ingesta, medir la partición más grande de `por_dominio` con `nodetool tablehistograms ct por_dominio` (D8). Correr `uv run pytest pruebas/unit/test_dominios.py -v` y `uv run pytest -m integration pruebas/integracion/test_store.py -v`: todos deben pasar.
 - [ ] **Step 5: Commit.** `feat: normalización de dominios y store de Cassandra`
 
 ---
@@ -411,19 +485,21 @@ def test_indices_no_contiguos_detienen_el_bloque(): ...               # fetch de
 
 ---
 
-### Task 6: Verificador de huecos y prueba de caos
+### Task 6: Verificador continuo de cobertura y prueba de caos
 
 **Files:**
-- Create: `pruebas/recuperacion/verificar_huecos.py`, `pruebas/recuperacion/caos_consumidor.sh`
-- Test: `pruebas/integracion/test_huecos.py`
+- Create: `ingesta/verificador.py`, `pruebas/recuperacion/caos_consumidor.sh`
+- Modify: `infra/compose.dev.yml` (servicio `verificador`, con `restart: unless-stopped`, `init: true` y el rol `ingestor`)
+- Test: `pruebas/integracion/test_verificador.py`
 
 **Interfaces:**
-- Consumes: el esquema de `entries` (Tarea 3) y el servicio de Compose del consumidor (Tarea 5).
+- Consumes: el esquema de `entradas`, `conteos_bucket` y `checkpoints` (Tarea 3) y el servicio de Compose del consumidor (Tarea 5).
 - Produces:
   - `huecos(session, log_id: str, desde: int, hasta: int) -> list[int]`, sobre el rango semiabierto `[desde, hasta)`.
-  - CLI: `python -m pruebas.recuperacion.verificar_huecos --log <id> --desde N --hasta M`. Imprime el conteo y sale con código 1 si hay huecos.
+  - `procesar_bucket(session, log_id: str, bucket: int) -> dict`: lee la partición, cuenta y escribe una fila con valores absolutos en `conteos_bucket` (D11).
+  - CLI: `python -m ingesta.verificador --log <id> [--desde N --hasta M] [--continuo]`. Sin `--continuo`, imprime el conteo de huecos y sale con código 1 si hay huecos. Con `--continuo`, procesa una sola vez cada bucket que ya quedó por debajo del checkpoint, y avisa si el pendiente más viejo pasa de 12 h.
 
-- [ ] **Step 1: Test que falla:**
+- [ ] **Step 1: Tests que fallan:**
 
 ```python
 def test_detecta_hueco(sesion_ingestor):
@@ -433,19 +509,23 @@ def test_detecta_hueco(sesion_ingestor):
 def test_rango_que_cruza_buckets(sesion_ingestor):
     insertar_idx(sesion_ingestor, "t-b", list(range(65530, 65540)))
     assert huecos(sesion_ingestor, "t-b", 65530, 65540) == []
+
+def test_bucket_completo_produce_una_fila(sesion_ingestor): ...
+def test_reprocesar_bucket_da_la_misma_fila(sesion_ingestor): ...
+def test_bucket_incompleto_no_se_procesa(sesion_ingestor): ...      # el checkpoint todavía no lo cubre
 ```
 
-- [ ] **Step 2: Implementar** leyendo partición por partición (`bucket` de `desde//65536` a `(hasta-1)//65536`), solo la columna `idx`. Los tests deben pasar.
+- [ ] **Step 2: Implementar** leyendo partición por partición (`bucket` de `desde // 65536` a `(hasta - 1) // 65536`) y solo las columnas necesarias. Los tests deben pasar.
 - [ ] **Step 3: `caos_consumidor.sh <log_id>`.** El script:
   1. Lee el checkpoint (A).
   2. Espera 120 s.
   3. Hace `docker kill` del consumidor de ese log.
   4. Espera 30 s y lo levanta con `docker compose start`.
   5. Espera 120 s y lee el checkpoint (B).
-  6. Corre el verificador sobre `[A, B)`.
+  6. Corre `huecos()` sobre `[A, B)`.
   7. Escribe `pruebas/resultados/AAAA-MM-DD-caos-<log>.md` con A, B, entradas y huecos, que deben ser 0.
-- [ ] **Step 4: Correrlo en dev** para elephant2027h1 y versionar el resultado.
-- [ ] **Step 5: Commit.** `test: verificador de huecos y prueba de caos del consumidor`
+- [ ] **Step 4: Correrlo en dev** para elephant2027h1 y versionar el resultado. Al terminar, `docker compose stop` de los consumidores y del verificador.
+- [ ] **Step 5: Commit.** `feat: verificador continuo de cobertura y prueba de caos del consumidor`
 
 ---
 
@@ -469,7 +549,7 @@ def test_rango_que_cruza_buckets(sesion_ingestor):
   - Qué hacer si sale "Out of host capacity": reintentar 2-3 veces al día; el miércoles 18 a las 20:00 se escala según D3, y si el viernes 20 a las 20:00 no hay VM se aplica el plan B.
 - [ ] **Step 2 [André]:** la cuenta y la VM salen de la Tarea 0; aquí se le pasan a Claude la IP y el usuario SSH. Este paso bloquea los siguientes; mientras tanto, las tareas 8 y 9 avanzan.
 - [ ] **Step 3: `infra/compose.yml`.**
-  - `cassandra-1`, `cassandra-2` y `cassandra-3` con `CASSANDRA_SEEDS=cassandra-1`, `MAX_HEAP_SIZE=1200M`, `HEAP_NEWSIZE=200M` y `mem_limit: 2g`. Cada uno depende del anterior con `condition: service_healthy`.
+  - `cassandra-1`, `cassandra-2` y `cassandra-3` con `CASSANDRA_SEEDS=cassandra-1`, el perfil de memoria de D7 (`MAX_HEAP_SIZE=1024M`, `MAX_DIRECT_MEMORY_SIZE=512M`, `mem_limit` y `memswap_limit` de `2304m`) y el healthcheck TCP de la Tarea 3. Cada uno depende del anterior con `condition: service_healthy`.
   - Los dos consumidores con `restart: unless-stopped`.
   - `neo4j:5.26-community` con `profiles: ["analisis"]`, `NEO4J_PLUGINS='["graph-data-science"]'`, heap 1.5G, pagecache 512M y `mem_limit: 2.5g`.
   - Todos los puertos en `127.0.0.1`.

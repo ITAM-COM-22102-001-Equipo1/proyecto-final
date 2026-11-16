@@ -103,7 +103,8 @@ La lista de logs vive en un archivo de configuración. Wyvern queda descartado p
 **Garantía de no pérdida (at-least-once + idempotencia).**
 - Un worker por log, con confirmación **secuencial**: los bloques se confirman en orden y el checkpoint nunca salta un bloque pendiente. Cada worker guarda en la tabla `checkpoints` de Cassandra `next_index`, el último `tree_size` observado y la hora, **solo después** de que **todas** las escrituras del bloque fueron confirmadas por Cassandra. No basta con enviarlas.
 - Las respuestas parciales son normales: `get-entries` puede devolver menos de lo pedido. El worker avanza solo por lo recibido.
-- Las inserciones son individuales y asíncronas, con un límite de concurrencia. No se usan *logged batches*, porque generan un *hotspot* en el coordinador y dan una atomicidad falsa entre particiones.
+- Las filas de `entradas` de cada bloque van en un **lote UNLOGGED de una sola partición** `(log_id, bucket)` (decisión D10). Cassandra lo aplica como una sola mutación, sin batchlog, y ahorra ~25 % de CPU en el servidor y ~20 % en el cliente. Un bloque nunca cruza de partición: los bloques se alinean a 256 y los buckets a 65,536, que es múltiplo de 256. El límite `batch_size_fail_threshold` (50 KiB) no aplica a lotes de una sola partición: el 16-nov, 256 filas y ~384 KB pasaron sin aviso, y repartidas en 2 particiones se rechazaron con "Batch too large".
+- Las demás tablas usan inserciones individuales asíncronas con un límite de concurrencia. Nunca se usan *logged batches* ni lotes de varias particiones, porque generan un *hotspot* en el coordinador y dan una atomicidad falsa entre particiones.
 - Al reiniciar, el worker continúa desde `next_index`. Si un bloque se escribe dos veces, no pasa nada, porque toda escritura es un upsert con clave determinista.
 - Si un certificado no se puede parsear, no se descarta: se guarda con `parse_error = true` y el DER en base64.
 - Los errores de red o de Cassandra se reintentan con espera exponencial. El contenedor tiene `restart: unless-stopped`.
@@ -120,10 +121,12 @@ La lista de logs vive en un archivo de configuración. Wyvern queda descartado p
 ### 5.2 Ingesta: Cassandra 5.0.9 (AP)
 
 **Clúster (opción A, decidida por André).** 3 nodos en contenedores (`cassandra:5.0.9`, arm64) dentro de la VM, corriendo todo el tiempo.
-- Cada nodo con `MAX_HEAP_SIZE=1200M`, `mem_limit` de 2 GB y `concurrent_compactors: 1`. Arrancan uno tras otro con healthchecks.
-- **Neo4j no corre todo el tiempo:** se prende para la carga diaria y el análisis, y se apaga (sección 5.4). Así, en el peor caso (3 nodos de Cassandra + Neo4j + consumidor + SO) se usan unos 11.5 GB.
+- **Memoria (decisión D7):** cada nodo con `MAX_HEAP_SIZE=1024M` (sin `HEAP_NEWSIZE`, que G1 ignora), `MAX_DIRECT_MEMORY_SIZE=512M`, cachés de 64 MiB, `mem_limit = memswap_limit = 2304m` y `concurrent_compactors: 1`. Es el único perfil medido: en reposo usa 1,709 de 2,304 MiB, y con 1200M y 2 GB un nodo murió por OOM. El mismo perfil sirve con 12 y con 24 GB. Si un nodo pasa de ~1.9 GiB de memoria anónima y al host le sobra RAM, primero se sube su `mem_limit`.
+- **Imagen:** el Dockerfile fija `endpoint_snitch: GossipingPropertyFileSnitch` (así el DC se llama `dc1` desde el primer arranque; cambiarlo después exige borrar el volumen), `commitlog_total_space: 1024MiB` y las cachés, y falla al construir si algún reemplazo no se aplicó.
+- Arrancan uno tras otro con un healthcheck sin credenciales (sonda TCP al puerto 9042).
+- **Neo4j no corre todo el tiempo:** se prende para la carga diaria y el análisis, y se apaga (sección 5.4). En 12 GB la suma es 3 × 2.25 + Neo4j 2.5 + consumidores 0.75 + jobs 0.5 ≈ 10.5 GiB, de ~11.6 visibles.
 - **Compuerta de la semana 1:** correr 60 minutos de ingesta real con Neo4j prendido y medir la memoria por contenedor. Si hay OOM o *swap*, se sube a 24 GB con pago por uso (opción C) sin cambiar nada más. Con la VM de 4/24 del Free Trial esta compuerta es informativa; la de 12 GB se corre al bajar la forma, antes de que termine el trial.
-- En las tablas con TTL, `gc_grace_seconds` baja a 3 horas, porque solo expiran y no tienen borrados explícitos. `nodetool repair` corre una vez al día.
+- En las tablas con TTL, `gc_grace_seconds` baja a 3 horas, porque solo expiran y no tienen borrados explícitos. El repair diario corre solo sobre `system_auth` y las tablas sin TTL; las tablas con TTL no se reparan, porque sus datos caducan igual en las tres réplicas.
 - **Honestidad técnica:** los 3 nodos comparten un solo servidor. Demuestran replicación, sharding y recuperación ante la caída de un proceso o un nodo, pero no ante la caída del servidor. El README lo dice así.
 - Keyspace `ct` con `NetworkTopologyStrategy` y `dc1: 3`.
 - Las escrituras usan `LOCAL_QUORUM` **(propuesta)**: toleran un nodo caído y permiten leer lo último escrito con lecturas también en `LOCAL_QUORUM`.
@@ -132,29 +135,36 @@ La lista de logs vive en un archivo de configuración. Wyvern queda descartado p
 
 | Tabla | Clave | TTL | Compactación | Para qué |
 |---|---|---|---|---|
-| `entries` | `((log_id, bucket), idx)` con `bucket = idx / 65536` | 24 h | TWCS, ventana de 1 h | La verdad operativa por log. Permite detectar huecos de índice y consultar una entrada puntual por (log, idx) |
-| `certificates` | `tbs_sha256` | 24 h | TWCS, 1 h | Quita duplicados entre precertificado y certificado final y entre logs, por upsert |
-| `por_dominio` | `((dominio_registrado), visto_en, tbs_sha256)` | 24 h | TWCS, 1 h | Consulta puntual de baja latencia: certificados recientes de un dominio |
-| `senales` | `((marca), detectado_en, dominio)` | sin TTL | UCS | Dominios que superan el umbral del score (Lente 1). Además de la clave guarda `tbs_sha256`, `spki_sha256`, `score`, `evidencia` (reglas que dispararon), `detector_version`, **todos los SANs del certificado**, `issuer_cn`, `validation_type`, `not_before`, `not_after`, `log_id`, `idx` y `estado` con su `nivel_atribucion` (sección 5.6b) |
-| `gob_mx` | `((dependencia), visto_en, dominio)` | sin TTL | UCS | Certificados nuevos bajo `*.gob.mx` (Lente 2; son decenas al día). Guarda los mismos campos que `senales`, salvo el score |
-| `agregados_hora` | `((metrica, dia), hora, clave)` | sin TTL | UCS | Conteos permanentes por hora, con `metrica` ∈ {`total_por_ca`, `senales_por_marca`, `senales_por_ca`, `entradas_por_log`, `parse_error_por_log`} |
-| `checkpoints` | `log_id` | sin TTL | por defecto | El `next_index` de cada worker |
+| `entradas` | `((log_id, bucket), idx)` con `bucket = idx // 65536` | 24 h (2 h en dev) | TWCS, ventana de 1 h | La verdad operativa por log. Permite detectar huecos de índice y consultar una entrada puntual por (log, idx) |
+| `por_dominio` | `((dominio_registrado), not_before, tbs_sha256)`, orden `not_before DESC` | 24 h | TWCS, 1 h | Consulta puntual de baja latencia: certificados recientes de un dominio. Una fila por certificado y dominio registrado (decisión D8): el precertificado, el certificado final y sus copias en los dos logs caen en la misma fila. Guarda `fqdns`, y `log_id`, `idx` y `log_timestamp` de la última aparición |
+| `gob_mx` | `((dominio_registrado), fqdn, tbs_sha256)` | sin TTL | UCS | Certificados bajo `*.gob.mx` (Lente 2; decenas al día), desde el Plan 1 (decisión D11). `fqdn` conserva el `*.`, y el ápice `gob.mx` va en la partición `gob.mx`. No guarda la dependencia: se resuelve al cargar a Neo4j. Columnas: `sans`, `not_before`, `not_after`, `issuer_dn`, `issuer_cn`, `validation_type`, `spki_sha256`, `log_id`, `idx` y `log_timestamp` |
+| `conteos_bucket` | `((log_id), bucket)` | sin TTL | UCS | Evidencia permanente de cobertura (decisión D11). Por cada bucket completo: `esperados`, `presentes`, `faltantes`, `ts_min`, `ts_max`, `x509`, `precert`, `parse_errors`, `por_emisor_tipo` (mapa "O del emisor\|tipo" → conteo) y `procesado_en`. Son valores absolutos, nunca `counter`: reprocesar un bucket escribe la misma fila |
+| `senales` | `((marca), detectado_en, dominio)` | sin TTL | UCS | Se crea en el Plan 2. Dominios que superan el umbral del score (Lente 1). Además de la clave guarda `tbs_sha256`, `spki_sha256`, `score`, `evidencia` (reglas que dispararon), `detector_version`, **todos los SANs del certificado**, `issuer_cn`, `validation_type`, `not_before`, `not_after`, `log_id`, `idx` y `estado` con su `nivel_atribucion` (sección 5.6b) |
+| `checkpoints` | `log_id` | sin TTL | por defecto | El `next_index` de cada worker, el último `tree_size`, la hora y el `inicio` de la ingesta |
+| `migraciones` | `nombre` | sin TTL | por defecto | Qué archivos `infra/cql/NNN_*.cql` ya se aplicaron |
+
+- La tabla cruda se llama `entradas` porque ENTRIES es palabra reservada de CQL: en 5.0.9, `CREATE TABLE ct.entries` da SyntaxException. No se usan comillas dobles.
+- **Sin tabla `certificates` (decisión D9):** quitaba solo 16-22 % de duplicados y se llevaba ~40 % del disco y hasta un tercio de la CPU de escritura, y ninguna consulta la leía. Los duplicados se agrupan por `tbs_sha256` al leer y en la limpieza de la etapa 4.
+- **Sin `agregados_hora`:** los volúmenes por log, tipo y emisor salen de `conteos_bucket`, y las métricas de señales (`senales_por_marca`, `senales_por_ca`) se calculan desde `senales`.
+- **Partición caliente de `por_dominio`:** unos pocos dominios de infraestructura juntan 0.6-1.5 M filas al día. Agregar el día a la clave no ayuda, porque el TTL ya limita cada partición a ~1 día. Se mide la partición más grande en la Tarea 4; si pasa de ~100 MB, se parte por hora de `not_before`. Las lecturas siempre van con rango y `LIMIT`.
 
 **Retención (propuesta).** Lo crudo vive 24 h. Lo que el análisis necesita por más tiempo se conserva así:
-- **`senales` y `gob_mx`:** se guardan sin TTL y con todos los SANs del certificado, para que el WCC pueda agrupar dominios que comparten certificado aunque `entries` ya haya caducado.
-- **`agregados_hora`:** cada hora corre un job que agrega la hora cerrada anterior desde `entries`. La escritura es idempotente: sobrescribe la misma clave y no usa contadores de Cassandra, porque esos se duplicarían al reprocesar. Así las consultas 2 y 3 tienen tendencias y volúmenes por CA de semanas, aunque el crudo dure un día.
-- **Plazo crítico:** como el TTL es de 24 h, el job horario es **obligatorio**. Si deja de correr más de un día, esas horas se pierden para los agregados.
+- **`senales` y `gob_mx`:** se guardan sin TTL y con todos los SANs del certificado, para que el WCC pueda agrupar dominios que comparten certificado aunque `entradas` ya haya caducado.
+- **`conteos_bucket`:** un verificador continuo procesa cada bucket completo una sola vez, leyendo por su partición, y escribe sus conteos. La escritura es idempotente: sobrescribe la misma clave y no usa contadores de Cassandra, porque esos se duplicarían al reprocesar. Así el README puede afirmar "0 perdidos" para todo el periodo, y las consultas 2 y 3 tienen volúmenes por log, tipo y emisor de semanas, aunque el crudo dure un día.
+- **Plazo crítico:** el verificador avisa si el bucket pendiente más viejo pasa de 12 h. Si se pierde un bucket, ParcelYard se puede releer; Elephant, solo hasta ~5 días atrás.
 - **Qué carga Neo4j:** solo `senales`, `gob_mx`, los SANs de esos certificados, los contratos y la 69-B. Son miles de nodos, no millones. Nunca el stream completo.
 
 **Detalles de diseño de las tablas**
 - **Dominio registrado:** se calcula con `tldextract` usando una copia local de la Public Suffix List, versionada y sin consultas a internet.
 - **Dónde se calcula el score:** dentro del consumidor, porque es barato. Solo los dominios con señal llegan a `senales`, y los de `*.gob.mx` llegan a `gob_mx`.
-- **Volumen:** unos 36 millones de filas al día en `entries`. Con 3 copias son ~45 GB antes de comprimir, y caben en el disco.
+- **Volumen:** unos 38 millones de filas al día en `entradas`. Con `certificates`, 3 copias y la retención efectiva de 28 h (TTL más la ventana de TWCS) eran ~86 GB comprimidos; sin ella y con hashes en `blob`, la estimación baja a ~40-55 GB. Se mide en la Tarea 7. El volumen de arranque de la VM es de 200 GB.
+- **Tipos y lápidas:** ninguna clave sale de `ingest_ts`. Los tiempos van en UTC con zona. Las colecciones son `frozen` y los valores vacíos se escriben como UNSET, para no generar lápidas. Los hashes y el serial se guardan como `blob`. Las métricas por certificado cuentan `tbs_sha256` distintos.
+- **Migraciones:** el esquema vive en archivos numerados `infra/cql/NNN_*.cql`. `init_db.py` aplica los pendientes en orden y los registra en `migraciones`, porque `CREATE TABLE IF NOT EXISTS` ignora los cambios a una tabla que ya existe. Un cambio de opciones va con `ALTER` en un archivo nuevo.
 
 **Control de accesos**
 - Cassandra se construye con un Dockerfile `FROM cassandra:5.0.9` que activa `PasswordAuthenticator` y `CassandraAuthorizer`. El `cassandra.yaml` no se monta compartido entre nodos, porque el entrypoint lo reescribe.
-- `system_auth` se replica con factor 3 y después se corre `nodetool repair system_auth`.
-- Se crea un superusuario nuevo y se desactiva `cassandra/cassandra`.
+- `init_db.py` verifica que el DC sea `dc1` y sube `system_auth` a RF 3. Antes de crear el superusuario nuevo (`admin_huella`) relee la fila de `cassandra` con consistencia ALL, y después desactiva `cassandra/cassandra`. Es idempotente: una segunda corrida entra directo como `admin_huella`. Al final se corre `nodetool repair -full system_auth`.
+- Las contraseñas viven solo en el `.env` de cada máquina. Ningún healthcheck, comando ni archivo versionado lleva usuario o contraseña.
 - Roles:
   - `ingestor`: `MODIFY` y `SELECT` sobre `ct`.
   - `analista`: solo `SELECT`.
@@ -209,7 +219,7 @@ El nombre de dominio se trata como **texto no estructurado**. Se separa en etiqu
 
 **Verificación de la semana 1:** que GDS corra en Community sobre arm64 (`gds.wcc.stream`). Si no corre, el plan B es calcular WCC con NetworkX sobre el mismo grafo exportado; son miles de nodos y tarda segundos.
 
-**Jobs por lote (Python).** El job de `agregados_hora` corre cada hora (sección 5.2). Los de limpieza, cruce y carga a Neo4j corren una vez al día o a demanda **(propuesta)**. Son:
+**Jobs por lote (Python).** El verificador de `conteos_bucket` corre de forma continua (sección 5.2). Los de limpieza, cruce y carga a Neo4j corren una vez al día o a demanda **(propuesta)**. Son:
 1. **Limpieza:** quitar duplicados por `tbs_sha256`, normalizar a minúsculas y a punycode, validar tipos y fechas, descartar `parse_error` del análisis (contándolos aparte) y verificar que no haya huecos de índice.
 2. **Cruce con datasets estáticos:**
    - Lista 69-B: CSV en Windows-1252 con 2 líneas de preámbulo.
@@ -261,10 +271,10 @@ Reparto entre entregables: las consultas 1 a 3 son del 1, la 4 es del 2 y la 5 e
 
 **Consultas puntuales de baja latencia (etapa 3),** medidas con percentiles:
 - Certificados recientes de un dominio, en `por_dominio`.
-- Una entrada por (log, idx), en `entries`.
+- Una entrada por (log, idx), en `entradas`.
 - El estado del checkpoint de cada log.
 
-**Trazabilidad.** Se sigue un certificado desde su tile o bloque crudo hasta el JSON publicado: `entries` → `certificates` → `por_dominio` → `senales` → nodo en Neo4j → agregado en el JSON. Como ejemplo se usa un dominio ya caducado o un caso benigno.
+**Trazabilidad.** Se sigue un certificado desde su tile o bloque crudo hasta el JSON publicado: `entradas` → `por_dominio` → `senales` → nodo en Neo4j → agregado en el JSON. Como ejemplo se usa un dominio ya caducado o un caso benigno.
 
 ### 5.6 Pruebas de carga y recuperación (etapa 3)
 
@@ -276,9 +286,9 @@ Cada prueba tiene un script en `pruebas/` y guarda su resultado en `pruebas/resu
 4. **Corte de red al log:** no se automatiza. Se documenta con los reintentos reales que ocurran durante la ingesta.
 
 **Herramientas que acompañan las pruebas:**
-- **Verificador de huecos:** para cada log, cuenta los `idx` presentes en `entries` entre dos índices y reporta los que faltan.
+- **Verificador de huecos:** para cada log, cuenta los `idx` presentes en `entradas` entre dos índices y reporta los que faltan.
 - **Script de reproceso:** vuelve a leer y escribir un rango de índices dado. Es idempotente.
-- **Métricas mínimas** en logs estructurados (JSON), consultables desde un script: atraso de cada worker (`tree_size − next_index`), eventos por segundo, errores de parseo, edad del dato más viejo en `entries` y espacio libre en disco. La alerta de disco es al 70 %.
+- **Métricas mínimas** en logs estructurados (JSON), consultables desde un script: atraso de cada worker (`tree_size − next_index`), eventos por segundo, errores de parseo, edad del dato más viejo en `entradas` y espacio libre en disco. La alerta de disco es al 70 %.
 - **Una prueba de caos automatizada:** el script mata al consumidor a mitad de un bloque, lo reinicia y corre el verificador de huecos.
 
 ### 5.6b Mapa por estado (función secundaria)
@@ -313,7 +323,8 @@ El mapa usa solo los niveles 1 y 2, dice qué nivel es cada cifra, se normaliza 
 
 **Archivos de Compose**
 - `infra/compose.yml`: 3 nodos de Cassandra, el consumidor y un contenedor de jobs, que corren todo el tiempo. Neo4j va en un *profile* de Compose (`analisis`), así que solo se levanta con `docker compose --profile analisis up neo4j`.
-- `infra/compose.dev.yml`: la versión para la Mac, con 1 nodo de Cassandra (heap de 512 MB a 1 GB), keyspace con RF 1 y Neo4j con 1 GB. Corre sin `sudo`.
+- `infra/compose.dev.yml`: la versión para la Mac, con 1 nodo de Cassandra con el mismo perfil de memoria que producción, keyspace con RF 1 y TTL de 2 h (`--ttl 7200 --gc-grace 3600`). Corre sin `sudo`. Los consumidores de la Mac nunca corren al mismo tiempo que los de la VM. Neo4j en la Mac necesita heap de 1.5G (con 1G muere al arrancar), así que no cabe junto con Cassandra en los 3.83 GiB de Docker: se prenden por turnos.
+- Compose corre siempre desde la raíz del repo y sin `-f`: el `.env` de cada máquina fija `COMPOSE_FILE`.
 
 **Python**
 - Python 3.12 con `uv` y `pyproject.toml` **(propuesta)**.
@@ -322,8 +333,8 @@ El mapa usa solo los niveles 1 y 2, dice qué nivel es cada cifra, se normaliza 
 ### 5.9 Estructura del repo (propuesta)
 
 ```
-infra/            compose.yml, compose.dev.yml, cassandra/Dockerfile, cql/esquema.cql, cql/roles.cql, neo4j/neo4j.conf, oracle.md
-ingesta/          logs_rfc6962.py, logs_tiled.py, parser.py, consumidor.py, config.yaml
+infra/            compose.yml, compose.dev.yml, cassandra/Dockerfile, cql/NNN_*.cql (migraciones), init_db.py, generar_env.sh, neo4j/neo4j.conf, oracle.md
+ingesta/          logs.py, parser.py, dominios.py, store.py, conexion.py, consumidor.py, verificador.py, config.yaml
 deteccion/        tokens.py, score.py
 procesamiento/    descargas.py, limpieza.py, cargar_neo4j.py
 analisis/         consultas.cypher, consultas.cql, exportar_agregados.py
@@ -364,7 +375,7 @@ Reglas, incluidas las del brief del equipo:
 - Los pesos y el umbral finales del score, calibrados con los feeds.
 - Los nombres exactos de columnas y tipos CQL, siempre que respeten las claves de la tabla 5.2.
 - La frecuencia del job de Neo4j y del export.
-- El tamaño de bucket en `entries`, si 65536 resulta mal.
+- El tamaño de bucket en `entradas`, si 65536 resulta mal.
 - La librería de confusables y el formato exacto de `marcas.yaml`.
 - Los diagramas de la etapa 2.
 
