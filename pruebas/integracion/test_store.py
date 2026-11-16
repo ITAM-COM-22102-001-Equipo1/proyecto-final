@@ -85,3 +85,11 @@ def test_checkpoint_roundtrip(store, log_prueba):
     store.save_checkpoint(log_prueba, 512, 1000)
     assert store.get_checkpoint(log_prueba) == (512, 1000)
     assert store.get_checkpoint("no-existe") is None
+
+
+def test_crear_checkpoint_no_pisa(store, sesion_ingestor, log_prueba):
+    assert store.crear_checkpoint(log_prueba, 256, 1000) is True
+    assert store.crear_checkpoint(log_prueba, 512, 2000) is False
+    assert store.get_checkpoint(log_prueba) == (256, 1000)
+    fila = sesion_ingestor.execute("SELECT inicio FROM ct.checkpoints WHERE log_id = %s", (log_prueba,)).one()
+    assert fila.inicio == 256

@@ -14,6 +14,7 @@ Reglas (spec, sección 5.2, y decisiones D8 a D11):
 from collections import defaultdict
 from datetime import datetime, timezone
 
+from cassandra import ConsistencyLevel
 from cassandra.concurrent import execute_concurrent
 from cassandra.query import UNSET_VALUE, BatchStatement, BatchType
 
@@ -94,6 +95,10 @@ class Store:
         self._leer_checkpoint = session.prepare("SELECT next_index, tree_size FROM ct.checkpoints WHERE log_id = ?")
         self._guardar_checkpoint = session.prepare(
             "INSERT INTO ct.checkpoints (log_id, next_index, tree_size, actualizado) VALUES (?, ?, ?, ?)")
+        self._crear_checkpoint = session.prepare(
+            "INSERT INTO ct.checkpoints (log_id, next_index, tree_size, actualizado, inicio) "
+            "VALUES (?, ?, ?, ?, ?) IF NOT EXISTS")
+        self._crear_checkpoint.serial_consistency_level = ConsistencyLevel.LOCAL_SERIAL
 
     def _valores_entrada(self, ev: Event) -> tuple:
         valores = (ev.log_id, ev.idx // BUCKET, ev.idx, ev.log_timestamp, ev.entry_type, _hex(ev.tbs_sha256),
@@ -135,6 +140,12 @@ class Store:
     def get_checkpoint(self, log_id: str) -> tuple[int, int] | None:
         fila = self.session.execute(self._leer_checkpoint, (log_id,)).one()
         return None if fila is None else (fila.next_index, fila.tree_size)
+
+    def crear_checkpoint(self, log_id: str, next_index: int, tree_size: int) -> bool:
+        """Crea el checkpoint de un log con `inicio = next_index`. Nunca pisa uno existente (IF NOT EXISTS)."""
+        resultado = self.session.execute(self._crear_checkpoint,
+                                         (log_id, next_index, tree_size, datetime.now(timezone.utc), next_index))
+        return resultado.was_applied
 
     def save_checkpoint(self, log_id: str, next_index: int, tree_size: int) -> None:
         self.session.execute(self._guardar_checkpoint, (log_id, next_index, tree_size, datetime.now(timezone.utc)))

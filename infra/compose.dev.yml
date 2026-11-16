@@ -26,5 +26,29 @@ services:
       start_period: 300s
       start_interval: 3s
 
+  # Un consumidor por log. Nunca corren al mismo tiempo que los de la VM (spec, 5.8).
+  # El checkpoint se crea una sola vez, a mano:
+  #   docker compose run --rm consumidor-<log_id> --log <log_id> --crear-checkpoint punta
+  consumidor-elephant2027h1: &consumidor
+    build:
+      context: ..
+      dockerfile: infra/consumidor/Dockerfile
+    command: ["--log", "elephant2027h1"]
+    environment:
+      CASS_HOSTS: cassandra
+      CASS_PORT: "9042"
+      CASS_USUARIO: ingestor
+      CASS_PASSWORD: ${CASS_INGESTOR_PASS:?falta CASS_INGESTOR_PASS en .env}  # solo su secreto
+    init: true                     # tini: reenvía SIGTERM y recoge procesos
+    restart: unless-stopped        # se recupera solo si el proceso muere
+    mem_limit: 384m
+    depends_on:
+      cassandra:
+        condition: service_healthy
+
+  consumidor-parcelyard2027h1:
+    <<: *consumidor
+    command: ["--log", "parcelyard2027h1"]
+
 volumes:
   cassandra-datos:
