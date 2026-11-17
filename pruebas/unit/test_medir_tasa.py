@@ -1,6 +1,8 @@
+from datetime import datetime, timezone
+
 import pytest
 
-from pruebas.carga.medir_tasa import medir, resumen, ventanas
+from pruebas.carga.medir_tasa import _markdown, cobertura, medir, resumen, ventanas
 
 
 def lectura(log_id, segundo, tree_size, sth_s):
@@ -54,3 +56,34 @@ def test_medir_registra_lecturas_crudas_sin_red():
     filas = medir({"e": log}, lecturas=3, intervalo_s=30, dormir=esperas.append)
     assert [(f["tree_size"], f["sth_ms"]) for f in filas] == [(10, 1_000), (10, 1_000), (20, 2_000)]
     assert esperas == [30, 30]
+
+
+def leida(log_id, hora):
+    return {"log_id": log_id, "leido_en": f"2026-11-17T{hora}:00+00:00", "tree_size": 1, "sth_ms": 1}
+
+
+def test_cobertura_cuenta_lecturas_exitosas_y_el_periodo_con_datos():
+    # 17-nov: la red se cayó a los 19 minutos y el resumen seguía diciendo "60 min".
+    lecturas = [leida("e", "20:57"), leida("e", "21:16"), leida("p", "20:57")]
+    c = cobertura(lecturas, esperadas=121, log_ids=["e", "p", "m"])
+    assert c["e"] == {"exitosas": 2, "esperadas": 121, "desde": "20:57", "hasta": "21:16"}
+    assert c["p"]["exitosas"] == 1
+    assert c["m"] == {"exitosas": 0, "esperadas": 121, "desde": None, "hasta": None}
+
+
+RES = {"e": {"media": 200.0, "mediana": 200.0, "p95": 250.0, "minimo": 150.0, "ventanas": 7}}
+INICIO = datetime(2026, 11, 17, 20, 57, tzinfo=timezone.utc)
+FIN = datetime(2026, 11, 17, 22, 2, tzinfo=timezone.utc)
+
+
+def test_markdown_marca_corrida_incompleta():
+    cob = {"e": {"exitosas": 31, "esperadas": 121, "desde": "20:57", "hasta": "21:16"}}
+    texto = _markdown(RES, cob, INICIO, FIN, 60)
+    assert "31 de 121" in texto
+    assert "20:57 a 21:16" in texto
+    assert "Corrida incompleta" in texto
+
+
+def test_markdown_sin_aviso_con_al_menos_90_por_ciento():
+    cob = {"e": {"exitosas": 109, "esperadas": 121, "desde": "20:57", "hasta": "21:57"}}
+    assert "Corrida incompleta" not in _markdown(RES, cob, INICIO, FIN, 60)
