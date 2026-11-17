@@ -32,7 +32,7 @@ Eso sirve al proyecto porque un sitio que se hace pasar por el SAT, por un banco
 |---|---|
 | Datos reales | Certificados emitidos por CAs reales, leídos de logs en producción |
 | Al menos 10 atributos por evento | 17 atributos (sección 4.3) |
-| Al menos 1 evento por segundo en promedio | ~465 eventos/s entre los dos logs (sección 5) |
+| Al menos 1 evento por segundo en promedio | 472.5 eventos/s entre los dos logs, medidos durante 60 minutos (sección 5) |
 
 **Logs elegidos.** Son dos shards 2027h1: reciben los certificados que vencen en el primer semestre de 2027.
 
@@ -150,13 +150,22 @@ Con ellos se construyen los eventos por segundo de cada log (sección 5), los ce
 
 La tasa se calcula con la hora firmada de cada cabeza del log, en ventanas de al menos 120 segundos entre cabezas distintas ([`pruebas/carga/medir_tasa.py`](pruebas/carga/medir_tasa.py)). El reloj local no sirve: Elephant publica una cabeza nueva cada ~2 minutos y daría ventanas de 0 eventos.
 
-| Log | Corrida de prueba (16-nov, 5 min) | Medición oficial de mediodía (17-nov, 60 min) | Medición oficial de madrugada (60 min) |
+| Log | Corrida de prueba (16-nov, 5 min) | Medición oficial de la tarde (17-nov, 60 min) | Medición oficial de madrugada (60 min) |
 |---|---|---|---|
-| elephant2027h1 | 188.3 eventos/s | *en curso* | *pendiente* |
-| parcelyard2027h1 | 276.9 eventos/s | *en curso* | *pendiente* |
-| **Total** | **465.2 eventos/s** | | |
+| elephant2027h1 | 188.3 eventos/s | 226.0 eventos/s | *pendiente* |
+| parcelyard2027h1 | 276.9 eventos/s | 246.5 eventos/s | *pendiente* |
+| **Total** | **465.2 eventos/s** | **472.5 eventos/s** | |
 
-Las mediciones oficiales reportan media, mediana, p95 y mínimo por log, y sus CSV quedan en `pruebas/resultados/`. El mínimo de la rúbrica es 1 evento por segundo en promedio.
+Cada celda es la media de las ventanas de ese log, y el total es la suma de las medias.
+
+La medición de la tarde fue el martes 17 de noviembre de 16:23 a 17:26, hora del centro de México (22:23 a 23:26 UTC). Llegaron las 121 lecturas esperadas de cada log, sin ninguna fallida ([resumen](pruebas/resultados/2026-11-17-2223Z-tasa-resumen.md)). En eventos por segundo:
+
+| Log | Media | Mediana | p95 | Mínimo | Ventanas |
+|---|---|---|---|---|---|
+| elephant2027h1 | 226.0 | 223.2 | 268.6 | 183.4 | 24 |
+| parcelyard2027h1 | 246.5 | 246.0 | 284.0 | 210.2 | 30 |
+
+El mínimo de la rúbrica es 1 evento por segundo en promedio, y hasta la ventana más lenta (183.4 eventos/s, en Elephant) lo rebasa por mucho. Las lecturas crudas y las ventanas de cada medición están en CSV en [`pruebas/resultados/`](pruebas/resultados/).
 
 ## 6. Publicación en Datos México
 
