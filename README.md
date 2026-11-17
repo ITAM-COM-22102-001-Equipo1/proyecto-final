@@ -11,6 +11,8 @@ Proyecto final · Bases de Datos No Relacionales · COM-22102-001 · ITAM · Oto
 | Gerardo André Butrón Ramírez | 217582 |
 
 > En noviembre de 2026 el proyecto cambió de stream: de GDELT y Bluesky a Certificate Transparency. La etapa 1 original quedó en la etiqueta [`entrega-1`](https://github.com/ITAM-COM-22102-001-Equipo1/proyecto-final/tree/entrega-1).
+>
+> **Avance de la entrega 2.** El código (ingesta, infraestructura y pruebas) está en la rama [`ct-infra-ingesta`](https://github.com/ITAM-COM-22102-001-Equipo1/proyecto-final/tree/ct-infra-ingesta) y llega a `main` a más tardar el lunes 23 de noviembre. Mientras tanto, los enlaces a archivos del repo funcionan desde esa rama.
 
 ---
 
