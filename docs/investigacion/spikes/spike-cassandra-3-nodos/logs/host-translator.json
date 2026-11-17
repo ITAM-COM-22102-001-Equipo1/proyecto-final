@@ -1,0 +1,23 @@
+{
+ "variante": "translator",
+ "conexion_s": 0.26,
+ "hosts": [
+  "127.0.0.1:19042:UP",
+  "127.0.0.1:9042:DOWN"
+ ],
+ "escritura_s": 0.14,
+ "ok": 1000,
+ "fallas": {},
+ "conteo_LQ": 1000,
+ "coordinadores_usados": [
+  "127.0.0.1:19042"
+ ],
+ "shutdown_s": 0.06,
+ "avisos_driver": {
+  "WARNING cassandra.cluster: Downgrading core protocol version from 66 to 65 for 127.0.0.1:19042. To avoid this, it is best practice to explicitly set Cluster(protocol_version) to": 1,
+  "WARNING cassandra.cluster: Downgrading core protocol version from 65 to 5 for 127.0.0.1:19042. To avoid this, it is best practice to explicitly set Cluster(protocol_version) to ": 1,
+  "WARNING cassandra.cluster: Found multiple hosts with the same endpoint (127.0.0.1:9042). Excluding peer 172.25.0.3": 1,
+  "WARNING cassandra.cluster: Failed to create connection pool for new host 127.0.0.1:9042:": 1,
+  "WARNING cassandra.cluster: Host 127.0.0.1:9042 has been marked down": 1
+ }
+}

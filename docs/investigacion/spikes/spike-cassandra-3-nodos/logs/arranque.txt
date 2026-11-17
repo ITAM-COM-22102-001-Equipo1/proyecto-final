@@ -1,0 +1,76 @@
+imagen borrada; t0=17:29:01
+ Image spike-c3-cassandra:5.0.9 Pulling 
+ Image spike-c3-cassandra:5.0.9 Pulling 
+ Image spike-c3-cassandra:5.0.9 Error pull access denied for spike-c3-cassandra, repository does not exist or may require 'docker login'
+ Image spike-c3-cassandra:5.0.9 Error pull access denied for spike-c3-cassandra, repository does not exist or may require 'docker login'
+ Image spike-c3-cassandra:5.0.9 Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 808B done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 1.15kB done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/cassandra:5.0.9
+#3 DONE 0.0s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 2B done
+#4 DONE 0.0s
+
+#5 [1/2] FROM docker.io/library/cassandra:5.0.9@sha256:acd754f07c73f3a166bb477354b56ce9a05690c3e5e2aaacc1aab2afddba6436
+#5 resolve docker.io/library/cassandra:5.0.9@sha256:acd754f07c73f3a166bb477354b56ce9a05690c3e5e2aaacc1aab2afddba6436 done
+#5 DONE 0.0s
+
+#6 [2/2] RUN set -eux;     y=/etc/cassandra/cassandra.yaml;     sed -i -E       -e 's/^authenticator:.*/authenticator: PasswordAuthenticator/'       -e 's/^authorizer:.*/authorizer: CassandraAuthorizer/'       -e 's/^#?[[:space:]]*concurrent_compactors:.*/concurrent_compactors: 1/'       -e 's/^endpoint_snitch:.*/endpoint_snitch: GossipingPropertyFileSnitch/'       "$y";     grep -qx 'authenticator: PasswordAuthenticator' "$y";     grep -qx 'authorizer: CassandraAuthorizer' "$y";     grep -qx 'role_manager: CassandraRoleManager' "$y";     grep -qx 'concurrent_compactors: 1' "$y";     grep -qx 'endpoint_snitch: GossipingPropertyFileSnitch' "$y";     grep -qx 'dc=dc1' /etc/cassandra/cassandra-rackdc.properties
+#6 CACHED
+
+#7 exporting to image
+#7 exporting layers done
+#7 exporting manifest sha256:106ea79be6f66a7d6e5f15d1869e04e598a929e0532053b8d3e92bf6f157cf44 done
+#7 exporting config sha256:b737a4624395ac5a3d732fe68c6a53bbb0e32c0d1b74f198fc981a608acf6e8a done
+#7 exporting attestation manifest sha256:9990d88c647b561bc47c0df66f48a0519460fc246396f71c51fccdb82cfa42f3 done
+#7 exporting manifest list sha256:b646e96961c5722d1d2f2eba8ca49d6a5a493210c4014abb43f1c6dd6af70518 done
+#7 naming to docker.io/library/spike-c3-cassandra:5.0.9 done
+#7 unpacking to docker.io/library/spike-c3-cassandra:5.0.9 done
+#7 DONE 0.1s
+
+#8 resolving provenance for metadata file
+#8 DONE 0.0s
+ Image spike-c3-cassandra:5.0.9 Built 
+ Network spike-c3_default Creating 
+ Network spike-c3_default Created 
+ Volume spike-c3_datos1 Creating 
+ Volume spike-c3_datos1 Created 
+ Volume spike-c3_datos2 Creating 
+ Volume spike-c3_datos2 Created 
+ Volume spike-c3_datos3 Creating 
+ Volume spike-c3_datos3 Created 
+ Container spike-c3-cassandra-1 Creating 
+ Container spike-c3-cassandra-1 Created 
+ Container spike-c3-cassandra-2 Creating 
+ Container spike-c3-cassandra-2 Created 
+ Container spike-c3-cassandra-3 Creating 
+ Container spike-c3-cassandra-3 Created 
+ Container spike-c3-cassandra-1 Starting 
+ Container spike-c3-cassandra-1 Started 
+ Container spike-c3-cassandra-1 Waiting 
+ Container spike-c3-cassandra-1 Healthy 
+ Container spike-c3-cassandra-2 Starting 
+ Container spike-c3-cassandra-2 Started 
+ Container spike-c3-cassandra-2 Waiting 
+ Container spike-c3-cassandra-2 Healthy 
+ Container spike-c3-cassandra-3 Starting 
+ Container spike-c3-cassandra-3 Started 
+ Container spike-c3-cassandra-2 Waiting 
+ Container spike-c3-cassandra-3 Waiting 
+ Container spike-c3-cassandra-1 Waiting 
+ Container spike-c3-cassandra-1 Healthy 
+ Container spike-c3-cassandra-2 Healthy 
+ Container spike-c3-cassandra-3 Healthy 
+
+real	3m31.713s
+user	0m0.581s
+sys	0m0.559s
+rc=0 t1=17:32:33

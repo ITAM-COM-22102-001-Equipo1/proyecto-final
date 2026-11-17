@@ -1,0 +1,1 @@
+wget -qO- --auth-no-challenge --http-user=neo4j --http-password="${NEO4J_AUTH#neo4j/}" --header='Content-Type: application/json' --post-data='{"statements":[{"statement":"RETURN 1"}]}' http://localhost:7474/db/neo4j/tx/commit | grep -q '"errors":\[\]'

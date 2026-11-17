@@ -1,0 +1,9 @@
+# Override de prueba: dos semillas. Si cassandra-1 esta detenido, Docker deja de resolver su nombre
+# y SimpleSeedProvider lo salta; con cassandra-2 como segunda semilla el nodo arranca igual.
+services:
+  cassandra-1:
+    environment: {CASSANDRA_SEEDS: "cassandra-1,cassandra-2"}
+  cassandra-2:
+    environment: {CASSANDRA_SEEDS: "cassandra-1,cassandra-2"}
+  cassandra-3:
+    environment: {CASSANDRA_SEEDS: "cassandra-1,cassandra-2"}

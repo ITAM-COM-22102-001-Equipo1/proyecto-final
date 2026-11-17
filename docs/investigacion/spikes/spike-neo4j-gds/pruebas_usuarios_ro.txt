@@ -1,0 +1,47 @@
+### Intentos de salir de solo lectura en caliente (como neo4j)
+[neo4j@system] ALTER DATABASE neo4j SET ACCESS READ WRITE
+   exit=1 :: Unsupported administration command: ALTER DATABASE neo4j SET ACCESS READ WRITE 
+[neo4j@neo4j] CALL dbms.setConfigValue('server.databases.read_only', '')
+   exit=1 :: There is no procedure with the name `dbms.setConfigValue` registered for this database instance. Please ensure you've spelled the procedure name correctly and that the procedure is properly deployed. 
+[neo4j@neo4j] SHOW PROCEDURES YIELD name WHERE name STARTS WITH 'dbms.set' OR name STARTS WITH 'dbms.cluster' RETURN collect(name) AS procs
+   exit=0 :: procs ["dbms.cluster.routing.getRoutingTable"] 
+
+### Roles y usuarios (Community)
+[neo4j@system] CREATE ROLE analista_rol
+   exit=1 :: Unsupported administration command: CREATE ROLE analista_rol 
+[neo4j@system] SHOW ROLES
+   exit=1 :: Unsupported administration command: SHOW ROLES 
+[neo4j@system] CREATE USER analista SET PASSWORD '<contraseña-de-prueba>' CHANGE NOT REQUIRED
+   exit=0 ::  
+[neo4j@system] SHOW USERS
+   exit=0 :: user, roles, passwordChangeRequired, suspended, home "analista", NULL, FALSE, NULL, NULL "neo4j", NULL, FALSE, NULL, NULL 
+[neo4j@system] GRANT ROLE reader TO analista
+   exit=1 :: Unsupported administration command: GRANT ROLE reader TO analista 
+[neo4j@system] DENY WRITE ON GRAPH neo4j TO analista
+   exit=1 :: Unsupported administration command: DENY WRITE ON GRAPH neo4j TO analista 
+[neo4j@system] SHOW PRIVILEGES
+   exit=1 :: Unsupported administration command: SHOW PRIVILEGES 
+
+### Lo que puede hacer el segundo usuario (analista) con neo4j en solo lectura
+[analista@neo4j] MATCH (n:Dom) RETURN count(n) AS nodos
+   exit=0 :: nodos 50000 
+[analista@neo4j] CREATE (n:Prueba) RETURN n
+   exit=1 :: No write operations are allowed on this database. The database is in read-only mode on this Neo4j instance. 
+[analista@neo4j] CALL gds.graph.project('dom_a', 'Dom', 'COMPARTE') YIELD nodeCount RETURN nodeCount
+   exit=0 :: nodeCount 50000 
+[analista@neo4j] CALL gds.graph.list() YIELD graphName, username RETURN graphName, username
+   exit=1 :: Unknown procedure output: `username` (line 1, column 40 (offset: 39)) "CALL gds.graph.list() YIELD graphName, username RETURN graphName, username"                                         ^ 
+[analista@system] SHOW CURRENT USER
+   exit=0 :: user, roles, passwordChangeRequired, suspended, home "analista", NULL, FALSE, NULL, NULL 
+[analista@system] CREATE USER tercero SET PASSWORD '<contraseña-de-prueba>' CHANGE NOT REQUIRED
+   exit=0 ::  
+[analista@system] ALTER USER tercero SET PASSWORD '<contraseña-de-prueba>' CHANGE NOT REQUIRED
+   exit=0 ::  
+[analista@system] DROP USER tercero
+   exit=0 ::  
+[analista@system] ALTER USER neo4j SET STATUS SUSPENDED
+   exit=1 :: Failed to alter the specified user 'neo4j': 'SET STATUS' is not available in community edition. 
+[analista@system] STOP DATABASE neo4j
+   exit=1 :: Unsupported administration command: STOP DATABASE neo4j 
+[neo4j@system] SHOW DATABASES YIELD name, access, currentStatus RETURN name, access, currentStatus
+   exit=0 :: name, access, currentStatus "neo4j", "read-only", "online" "system", "read-write", "online" 

@@ -1,0 +1,7 @@
+inicio 17:33:40
+[   0.8s] conectado como cassandra
+[   1.0s] OK ( 0.18s) CREATE ROLE IF NOT EXISTS admin_huella WITH SUPERUSER = true AND LOGIN = true AND PASSWORD = %(CASS_
+[   1.2s] reconectado como admin_huella
+[   1.9s] OK ( 0.70s) ALTER KEYSPACE system_auth WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': 3}
+[   1.9s]    WARN servidor: When increasing replication factor you need to run a full (-full) repair to distribute the data.
+[   1.9s] FAIL ALTER ROLE cassandra WITH SUPERUSER = false AND LOGIN = false -> InvalidRequest: Error from server: code=2200 [Invalid query] message="Role cassandra doesn't exist"

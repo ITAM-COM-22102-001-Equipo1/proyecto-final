@@ -1,0 +1,10 @@
+intento 1: rol=plan0_1794786197 coordinador=172.25.0.2 -> OK
+intento 2: rol=plan1_1794786201 coordinador=172.25.0.3 -> OK
+intento 3: rol=plan2_1794786207 coordinador=172.25.0.4 -> OK
+intento 4: rol=plan3_1794786211 coordinador=172.25.0.2 -> OK
+intento 5: rol=plan4_1794786216 coordinador=172.25.0.3 -> OK
+intento 6: rol=plan5_1794786220 coordinador=172.25.0.4 -> OK
+intento 7: rol=plan6_1794786225 coordinador=172.25.0.2 -> OK
+intento 8: rol=plan7_1794786228 coordinador=172.25.0.3 -> FALLA InvalidRequest: Error from server: code=2200 [Invalid query] message="Role plan7_1794786228 doesn't exist"
+intento 9: rol=plan8_1794786233 coordinador=172.25.0.4 -> OK
+RESUMEN orden del plan (sin repair) {'ok': 8, 'falla': 1}

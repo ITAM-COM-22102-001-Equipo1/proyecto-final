@@ -1,0 +1,6 @@
+--- carga sostenida 1500 filas/s x 120 s 18:03:57
+{"etiqueta": "sostenida-1500", "modo": "escribir", "cl": "LOCAL_QUORUM", "hosts": "cassandra-1,cassandra-2,cassandra-3", "conexion_s": 0.49, "hosts_vistos": ["10.77.0.11:UP", "10.77.0.12:UP", "10.77.0.13:UP"], "filas": 180000, "ok": 179998, "fallidas": 2, "fallas_por_tipo": {"WriteTimeout: Error from server: code=1100 [Coordinator node timed out waiting for replica nodes' responses] message=\"Operation timed out - received only 1 responses.\" info={": 2}, "segundos": 120.2, "filas_por_s": 1498, "bloque256_ms": {"p50": 47.2, "p95": 300.2, "max": 2076.7}}
+spike-c3-cassandra-1 carga: 0.49 nucleos (59.9 s CPU en 122 s)
+spike-c3-cassandra-2 carga: 0.63 nucleos (76.9 s CPU en 122 s)
+spike-c3-cassandra-3 carga: 0.61 nucleos (74.1 s CPU en 122 s)
+TOTAL 3 nodos: 1.73 nucleos; 1172 us CPU por escritura logica

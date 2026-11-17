@@ -1,0 +1,4 @@
+spike-c3-cliente	0.00%	25.05MiB / 512MiB
+spike-c3-cassandra-3	2.56%	1022MiB / 1GiB
+spike-c3-cassandra-2	6.67%	1023MiB / 1GiB
+spike-c3-cassandra-1	4.08%	1023MiB / 1GiB

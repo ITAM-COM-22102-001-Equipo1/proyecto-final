@@ -1,0 +1,22 @@
+== spike-neo4j-cfg-t6 :: running exit=0
+"read-only", "online"
+No write operations are allowed on this database. The database is in read-only mode on this Neo4j instance.
+                                                                [system/00000000] LEGACY_STORE_VERSION (Legacy store format version. This field is used from 5.0 onwards only to distinguish non-migrated pre 5.0 metadata stores.): -3523014627327384477
+                                                                [neo4j/1066e7d2] LEGACY_STORE_VERSION (Legacy store format version. This field is used from 5.0 onwards only to distinguish non-migrated pre 5.0 metadata stores.): -3523014627327384477
+== spike-neo4j-cfg-t7 :: running exit=0
+2026-11-16 00:59:41.249+0000 WARN  Use of deprecated setting 'dbms.databases.default_to_read_only'. It is replaced by 'server.databases.default_to_read_only'.
+"read-only", "online"
+No write operations are allowed on this database. The database is in read-only mode on this Neo4j instance.
+                                                                [system/00000000] LEGACY_STORE_VERSION (Legacy store format version. This field is used from 5.0 onwards only to distinguish non-migrated pre 5.0 metadata stores.): -3523014627327384477
+                                                                [neo4j/236d37e4] LEGACY_STORE_VERSION (Legacy store format version. This field is used from 5.0 onwards only to distinguish non-migrated pre 5.0 metadata stores.): -3523014627327384477
+== spike-neo4j-cfg-t8 :: running exit=0
+2026-11-16 01:00:15.435+0000 WARN  Use of deprecated setting 'dbms.read_only'. It is replaced by 'server.databases.default_to_read_only'.
+"read-only", "online"
+No write operations are allowed on this database. The database is in read-only mode on this Neo4j instance.
+                                                                [system/00000000] LEGACY_STORE_VERSION (Legacy store format version. This field is used from 5.0 onwards only to distinguish non-migrated pre 5.0 metadata stores.): -3523014627327384477
+                                                                [neo4j/b40b9f9c] LEGACY_STORE_VERSION (Legacy store format version. This field is used from 5.0 onwards only to distinguish non-migrated pre 5.0 metadata stores.): -3523014627327384477
+== spike-neo4j-cfg-t9 :: exited exit=70
+Invalid value for password. The minimum password length is 8 characters.
+  2) Set configuration dbms.security.auth_minimum_password_length to override the minimum password length requirement.
+  3) Set environment variable NEO4J_dbms_security_auth__minimum__password__length to override the minimum password length requirement.
+org.neo4j.commandline.admin.security.exception.InvalidPasswordException: A password must be at least 8 characters.

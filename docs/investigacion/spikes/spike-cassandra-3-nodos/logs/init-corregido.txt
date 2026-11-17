@@ -1,0 +1,24 @@
+inicio 18:01:06
+[   0.5s] conectado como cassandra
+[   1.5s] OK ( 0.95s) ALTER KEYSPACE system_auth WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': 3}
+[   1.5s]    WARN servidor: When increasing replication factor you need to run a full (-full) repair to distribute the data.
+[   1.5s] OK ( 0.05s) SELECT ... role='cassandra' con CL ALL -> 1 fila(s)
+[   1.7s] OK ( 0.16s) CREATE ROLE IF NOT EXISTS admin_huella WITH SUPERUSER = true AND LOGIN = true AND PASSWORD = %(CASS_
+[   2.0s] reconectado como admin_huella
+[   2.0s] OK ( 0.01s) ALTER ROLE cassandra WITH SUPERUSER = false AND LOGIN = false
+[   3.2s] OK ( 1.19s) CREATE KEYSPACE IF NOT EXISTS ct WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': 3}
+[   4.8s] OK ( 1.52s) CREATE TABLE IF NOT EXISTS ct.entradas ( log_id text, bucket int, idx bigint, log_timestamp timestam
+[   5.4s] OK ( 0.68s) CREATE TABLE IF NOT EXISTS ct.certificates ( tbs_sha256 text PRIMARY KEY, spki_sha256 text, issuer_c
+[   6.5s] OK ( 1.02s) CREATE TABLE IF NOT EXISTS ct.por_dominio ( dominio_registrado text, visto_en timestamp, tbs_sha256 
+[   8.3s] OK ( 1.86s) CREATE TABLE IF NOT EXISTS ct.senales ( marca text, detectado_en timestamp, dominio text, tbs_sha256
+[   9.8s] OK ( 1.45s) CREATE TABLE IF NOT EXISTS ct.gob_mx ( dependencia text, visto_en timestamp, dominio text, tbs_sha25
+[  10.3s] OK ( 0.57s) CREATE TABLE IF NOT EXISTS ct.agregados_hora ( metrica text, dia date, hora int, clave text, valor b
+[  11.8s] OK ( 1.47s) CREATE TABLE IF NOT EXISTS ct.checkpoints ( log_id text PRIMARY KEY, next_index bigint, tree_size bi
+[  11.9s] OK ( 0.15s) CREATE ROLE IF NOT EXISTS ingestor WITH PASSWORD = %(CASS_INGESTOR_PASS)s AND LOGIN = true
+[  12.1s] OK ( 0.11s) CREATE ROLE IF NOT EXISTS analista WITH PASSWORD = %(CASS_ANALISTA_PASS)s AND LOGIN = true
+[  12.2s] OK ( 0.09s) CREATE ROLE IF NOT EXISTS ct_admin WITH PASSWORD = %(CASS_CTADMIN_PASS)s AND LOGIN = true
+[  12.2s] OK ( 0.02s) GRANT MODIFY ON KEYSPACE ct TO ingestor
+[  12.2s] OK ( 0.01s) GRANT SELECT ON KEYSPACE ct TO ingestor
+[  12.2s] OK ( 0.01s) GRANT SELECT ON KEYSPACE ct TO analista
+[  12.2s] OK ( 0.01s) GRANT ALL PERMISSIONS ON KEYSPACE ct TO ct_admin
+[  12.2s] RECORDATORIO: nodetool repair system_auth

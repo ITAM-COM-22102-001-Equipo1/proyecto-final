@@ -1,0 +1,42 @@
+--- docker stop cassandra-1 (semilla, unico punto de contacto y unico puerto publicado) 17:45:10
+--- cliente NUEVO con --hosts cassandra-1 (como lo tendria el consumidor si solo lista la semilla)
+  File "cassandra/cluster.py", line 1232, in cassandra.cluster.Cluster.__init__
+cassandra.UnresolvableContactPoints: {}
+--- cliente NUEVO con --hosts cassandra-1,cassandra-2,cassandra-3
+{"etiqueta": "tres-contactos", "modo": "escribir", "cl": "LOCAL_QUORUM", "hosts": "cassandra-1,cassandra-2,cassandra-3", "conexion_s": 5.28, "hosts_vistos": ["172.25.0.2:DOWN", "172.25.0.3:UP", "172.25.0.4:UP"], "filas": 2560, "ok": 2560, "fallidas": 0, "fallas_por_tipo": {}, "segundos": 0.89, "filas_por_s": 2883, "bloque256_ms": {"p50": 61.5, "p95": 159.8, "max": 291.4}}
+--- docker restart cassandra-3 con la semilla caida 17:45:22
+estado=restarting/unhealthy tras 241 s
+INFO  [main] 2026-11-15T23:48:21,586 Config.java:1371 - Node configuration:[allocate_tokens_for_keyspace=null; allocate_tokens_for_local_replication_factor=3; allow_extra_insecure_udfs=false; allow_fi
+INFO  [main] 2026-11-15T23:48:21,935 GossipingPropertyFileSnitch.java:67 - Unable to load cassandra-topology.properties; compatibility mode disabled
+Exception (org.apache.cassandra.exceptions.ConfigurationException) encountered during startup: The seed provider lists no seeds.
+ERROR [main] 2026-11-15T23:48:21,977 CassandraDaemon.java:887 - Exception encountered during startup: The seed provider lists no seeds.
+The seed provider lists no seeds.
+INFO  [main] 2026-11-15T23:49:22,908 Config.java:1371 - Node configuration:[allocate_tokens_for_keyspace=null; allocate_tokens_for_local_replication_factor=3; allow_extra_insecure_udfs=false; allow_fi
+DN  172.25.0.2  8.96 MiB  16      100.0%            749af90f-1d8c-4599-b1fd-a79ed6cac1cd  rack1
+DN  172.25.0.4  9.08 MiB  16      100.0%            136a631c-a709-4e02-9e6e-87c7e44fc135  rack1
+UN  172.25.0.3  8.96 MiB  16      100.0%            ce87caf8-8c40-49a1-99e6-09d7209c6d2c  rack1
+restarts=13 status=restarting exit=3
+--- recrear SOLO cassandra-3 con CASSANDRA_SEEDS=cassandra-1,cassandra-2 (cassandra-1 sigue detenido) 17:50:00
+ Container spike-c3-cassandra-3 Starting 
+ Container spike-c3-cassandra-3 Started 
+estado=restarting/unhealthy tras 244 s
+INFO  [main] 2026-11-15T23:52:58,042 Config.java:1371 - Node configuration:[allocate_tokens_for_keyspace=null; allocate_tokens_for_local_replication_factor=3; allow_extra_insecure_udfs=false; allow_fi
+WARN  [main] 2026-11-15T23:52:58,566 SimpleSeedProvider.java:106 - Seed provider couldn't lookup host cassandra-1
+WARN  [main] 2026-11-15T23:53:02,485 SimpleSeedProvider.java:106 - Seed provider couldn't lookup host cassandra-1
+WARN  [main] 2026-11-15T23:53:02,511 SimpleSeedProvider.java:106 - Seed provider couldn't lookup host cassandra-1
+DN  172.25.0.2  8.96 MiB  16      100.0%            749af90f-1d8c-4599-b1fd-a79ed6cac1cd  rack1
+DN  172.25.0.4  9.08 MiB  16      100.0%            136a631c-a709-4e02-9e6e-87c7e44fc135  rack1
+UN  172.25.0.3  8.96 MiB  16      100.0%            ce87caf8-8c40-49a1-99e6-09d7209c6d2c  rack1
+--- escritura LOCAL_QUORUM con cassandra-1 caido y cassandra-3 de vuelta
+cassandra.cluster.NoHostAvailable: ('Unable to connect to any servers', {'172.25.0.3:9042': AuthenticationFailed('Failed to authenticate to 172.25.0.3:9042: Error from server: code=0100 [Bad credentials] message="Unable to perform authentication: Cannot achieve consistency level LOCAL_QUORUM"')})
+--- recuperacion: stop cassandra-3, start cassandra-1, recrear cassandra-3 17:54:46
+cassandra-1 running/healthy tras 25 s ip=172.25.0.2
+cassandra-3 running/healthy tras 19 s ip=172.25.0.4
+2026-11-15T23:55:18,490 StorageService.java:3320 - Node /172.25.0.4:7000 state jump to NORMAL
+2026-11-15T23:55:18,600 Gossiper.java:1546 - Node /172.25.0.3:7000 has restarted, now UP
+2026-11-15T23:55:18,602 StorageService.java:3320 - Node /172.25.0.3:7000 state jump to NORMAL
+2026-11-15T23:55:18,618 Gossiper.java:1548 - Node /172.25.0.2:7000 is now part of the cluster
+2026-11-15T23:55:26,750 CassandraDaemon.java:744 - Startup complete
+UN  172.25.0.2  9.09 MiB  16      100.0%            749af90f-1d8c-4599-b1fd-a79ed6cac1cd  rack1
+UN  172.25.0.4  9.8 MiB   16      100.0%            136a631c-a709-4e02-9e6e-87c7e44fc135  rack1
+UN  172.25.0.3  8.96 MiB  16      100.0%            ce87caf8-8c40-49a1-99e6-09d7209c6d2c  rack1

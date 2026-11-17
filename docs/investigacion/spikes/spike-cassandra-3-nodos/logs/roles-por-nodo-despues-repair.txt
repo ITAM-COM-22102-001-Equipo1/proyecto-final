@@ -1,0 +1,6 @@
+== spike-c3-cassandra-1:
+[ [ "cassandra" ]][ [ "admin_huella" ]]
+== spike-c3-cassandra-2:
+[ [ "admin_huella" ]][ [ "cassandra" ]]
+== spike-c3-cassandra-3:
+[ [ "admin_huella" ]][ [ "cassandra" ]]

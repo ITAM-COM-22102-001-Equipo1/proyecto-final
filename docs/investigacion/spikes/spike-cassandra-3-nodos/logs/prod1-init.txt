@@ -1,0 +1,39 @@
+ERROR:cassandra.cluster:Control connection failed to connect, shutting down Cluster:
+Traceback (most recent call last):
+  File "cassandra/cluster.py", line 1705, in cassandra.cluster.Cluster.connect
+  File "cassandra/cluster.py", line 3600, in cassandra.cluster.ControlConnection.connect
+  File "cassandra/cluster.py", line 3645, in cassandra.cluster.ControlConnection._reconnect_internal
+cassandra.cluster.NoHostAvailable: ('Unable to connect to any servers', {'172.25.0.2:9042': AuthenticationFailed('Failed to authenticate to 172.25.0.2:9042: Error from server: code=0100 [Bad credentials] message="Provided username cassandra and/or password are incorrect"')})
+ERROR:cassandra.cluster:Control connection failed to connect, shutting down Cluster:
+Traceback (most recent call last):
+  File "cassandra/cluster.py", line 1705, in cassandra.cluster.Cluster.connect
+  File "cassandra/cluster.py", line 3600, in cassandra.cluster.ControlConnection.connect
+  File "cassandra/cluster.py", line 3645, in cassandra.cluster.ControlConnection._reconnect_internal
+cassandra.cluster.NoHostAvailable: ('Unable to connect to any servers', {'172.25.0.2:9042': AuthenticationFailed('Failed to authenticate to 172.25.0.2:9042: Error from server: code=0100 [Bad credentials] message="Provided username cassandra and/or password are incorrect"')})
+ERROR:cassandra.cluster:Control connection failed to connect, shutting down Cluster:
+Traceback (most recent call last):
+  File "cassandra/cluster.py", line 1705, in cassandra.cluster.Cluster.connect
+  File "cassandra/cluster.py", line 3600, in cassandra.cluster.ControlConnection.connect
+  File "cassandra/cluster.py", line 3645, in cassandra.cluster.ControlConnection._reconnect_internal
+cassandra.cluster.NoHostAvailable: ('Unable to connect to any servers', {'172.25.0.2:9042': AuthenticationFailed('Failed to authenticate to 172.25.0.2:9042: Error from server: code=0100 [Bad credentials] message="Provided username cassandra and/or password are incorrect"')})
+[   6.4s] conectado como cassandra
+[   6.4s] OK ( 0.06s) ALTER KEYSPACE system_auth WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': 1}
+[   6.4s] OK ( 0.01s) SELECT ... role='cassandra' con CL ALL -> 1 fila(s)
+[   6.5s] OK ( 0.09s) CREATE ROLE IF NOT EXISTS admin_huella WITH SUPERUSER = true AND LOGIN = true AND PASSWORD = %(CASS_
+[   6.7s] reconectado como admin_huella
+[   6.7s] OK ( 0.00s) ALTER ROLE cassandra WITH SUPERUSER = false AND LOGIN = false
+[   6.7s] OK ( 0.04s) CREATE KEYSPACE IF NOT EXISTS ct WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': 1}
+[   6.8s] OK ( 0.10s) CREATE TABLE IF NOT EXISTS ct.entradas ( log_id text, bucket int, idx bigint, log_timestamp timestam
+[   6.9s] OK ( 0.08s) CREATE TABLE IF NOT EXISTS ct.certificates ( tbs_sha256 text PRIMARY KEY, spki_sha256 text, issuer_c
+[   7.0s] OK ( 0.08s) CREATE TABLE IF NOT EXISTS ct.por_dominio ( dominio_registrado text, visto_en timestamp, tbs_sha256 
+[   7.1s] OK ( 0.09s) CREATE TABLE IF NOT EXISTS ct.senales ( marca text, detectado_en timestamp, dominio text, tbs_sha256
+[   7.2s] OK ( 0.07s) CREATE TABLE IF NOT EXISTS ct.gob_mx ( dependencia text, visto_en timestamp, dominio text, tbs_sha25
+[   7.3s] OK ( 0.08s) CREATE TABLE IF NOT EXISTS ct.agregados_hora ( metrica text, dia date, hora int, clave text, valor b
+[   7.4s] OK ( 0.14s) CREATE TABLE IF NOT EXISTS ct.checkpoints ( log_id text PRIMARY KEY, next_index bigint, tree_size bi
+[   7.5s] OK ( 0.09s) CREATE ROLE IF NOT EXISTS ingestor WITH PASSWORD = %(CASS_INGESTOR_PASS)s AND LOGIN = true
+[   7.6s] OK ( 0.08s) CREATE ROLE IF NOT EXISTS analista WITH PASSWORD = %(CASS_ANALISTA_PASS)s AND LOGIN = true
+[   7.6s] OK ( 0.08s) CREATE ROLE IF NOT EXISTS ct_admin WITH PASSWORD = %(CASS_CTADMIN_PASS)s AND LOGIN = true
+[   7.6s] OK ( 0.00s) GRANT MODIFY ON KEYSPACE ct TO ingestor
+[   7.7s] OK ( 0.00s) GRANT SELECT ON KEYSPACE ct TO ingestor
+[   7.7s] OK ( 0.00s) GRANT SELECT ON KEYSPACE ct TO analista
+[   7.7s] OK ( 0.01s) GRANT ALL PERMISSIONS ON KEYSPACE ct TO ct_admin

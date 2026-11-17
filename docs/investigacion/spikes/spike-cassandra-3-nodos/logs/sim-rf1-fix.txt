@@ -1,0 +1,10 @@
+intento 1: rol=fix0_1794786239 coordinador=172.25.0.2 -> OK
+intento 2: rol=fix1_1794786243 coordinador=172.25.0.3 -> OK
+intento 3: rol=fix2_1794786247 coordinador=172.25.0.4 -> OK
+intento 4: rol=fix3_1794786251 coordinador=172.25.0.2 -> OK
+intento 5: rol=fix4_1794786255 coordinador=172.25.0.3 -> OK
+intento 6: rol=fix5_1794786259 coordinador=172.25.0.4 -> OK
+intento 7: rol=fix6_1794786264 coordinador=172.25.0.2 -> OK
+intento 8: rol=fix7_1794786269 coordinador=172.25.0.3 -> OK
+intento 9: rol=fix8_1794786273 coordinador=172.25.0.4 -> OK
+RESUMEN con fix (lectura CL ALL) {'ok': 9, 'falla': 0}

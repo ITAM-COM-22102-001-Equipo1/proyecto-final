@@ -1,0 +1,3 @@
+spike-c3-cassandra-1 reposo: 0.044 nucleos
+spike-c3-cassandra-2 reposo: 0.046 nucleos
+spike-c3-cassandra-3 reposo: 0.036 nucleos

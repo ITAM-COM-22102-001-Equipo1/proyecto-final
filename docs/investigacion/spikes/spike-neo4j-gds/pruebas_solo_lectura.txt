@@ -1,0 +1,37 @@
+### ESCRITURAS con neo4j en solo lectura
+CREATE (n:Prueba {x: 1}) RETURN n
+   exit=1 :: No write operations are allowed on this database. The database is in read-only mode on this Neo4j instance. 
+MERGE (n:Dom {id: 999999}) RETURN n
+   exit=1 :: No write operations are allowed on this database. The database is in read-only mode on this Neo4j instance. 
+MATCH (n:Dom {id: 1}) SET n.marca = 'x' RETURN n
+   exit=1 :: No write operations are allowed on this database. The database is in read-only mode on this Neo4j instance. 
+MATCH (n:Dom {id: 1}) DETACH DELETE n
+   exit=1 :: No write operations are allowed on this database. The database is in read-only mode on this Neo4j instance. 
+CREATE INDEX idx_prueba IF NOT EXISTS FOR (n:Dom) ON (n.bloque)
+   exit=1 :: No write operations are allowed on this database. The database is in read-only mode on this Neo4j instance. 
+LOAD CSV FROM 'file:///no-existe.csv' AS r CREATE (:X)
+   exit=1 :: Cannot load from URL 'file:///no-existe.csv': Couldn't load the external resource at: file:///no-existe.csv () 
+
+### GDS con neo4j en solo lectura
+CALL gds.graph.project('dom', 'Dom', {COMPARTE: {orientation: 'UNDIRECTED'}}) YIELD nodeCount, relationshipCount, projectMillis RETURN nodeCount, relationshipCount, projectMillis
+   exit=0 :: nodeCount, relationshipCount, projectMillis 50000, 200000, 879 
+CALL gds.wcc.stream('dom') YIELD componentId RETURN count(DISTINCT componentId) AS componentes
+   exit=0 :: componentes 2051 
+CALL gds.wcc.mutate('dom', {mutateProperty: 'campana'}) YIELD componentCount, nodePropertiesWritten RETURN componentCount, nodePropertiesWritten
+   exit=0 :: componentCount, nodePropertiesWritten 2051, 50000 
+CALL gds.graph.nodeProperty.stream('dom', 'campana') YIELD propertyValue RETURN count(DISTINCT propertyValue) AS componentes_mutate
+   exit=0 :: componentes_mutate 2051 
+CALL gds.wcc.stats('dom') YIELD componentCount, computeMillis RETURN componentCount, computeMillis
+   exit=0 :: componentCount, computeMillis 2051, 14 
+CALL gds.wcc.write('dom', {writeProperty: 'campana'}) YIELD componentCount RETURN componentCount
+   exit=1 :: No write operations are allowed on this database. The database is in read-only mode on this Neo4j instance. 
+UNWIND [[1,2],[2,3],[4,5]] AS a WITH gds.graph.project('lit', a[0], a[1], {}, {undirectedRelationshipTypes: ['*']}) AS g RETURN g.nodeCount, g.relationshipCount
+   exit=0 :: g.nodeCount, g.relationshipCount 5, 6 
+CALL gds.graph.project.cypher('dom_cy', 'MATCH (n:Dom) RETURN id(n) AS id', 'MATCH (a:Dom)-[:COMPARTE]->(b:Dom) RETURN id(a) AS source, id(b) AS target') YIELD nodeCount RETURN nodeCount
+   exit=0 :: nodeCount 50000 
+MATCH (a:Dom)-[:COMPARTE]->(b:Dom) WITH gds.graph.project('dom_agg', a, b, {}, {undirectedRelationshipTypes: ['*']}) AS g RETURN g.nodeCount, g.relationshipCount
+   exit=0 :: g.nodeCount, g.relationshipCount 49032, 200000 
+CALL gds.graph.list() YIELD graphName RETURN collect(graphName) AS proyecciones
+   exit=0 :: proyecciones ["dom_cy", "dom_agg", "lit", "dom"] 
+CALL gds.graph.drop('dom') YIELD graphName RETURN graphName
+   exit=0 :: graphName "dom" 
