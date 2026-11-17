@@ -12,7 +12,7 @@ El equipo cambia el proyecto porque el planteamiento original (GDELT + Bluesky, 
 
 El trabajo sirve para dos cosas:
 1. **Aprobar el curso**, cumpliendo la rúbrica de las etapas 1 a 5. Se evalúa así: repositorio funcional 40 %, README 30 % y presentación 30 %.
-2. **Publicarse después en Datos México** (datosmexico.org), el observatorio de datos abiertos de André. Este repo es independiente del de Datos México, pero el resultado se desplegará bajo su dominio como un tablero de **solo agregados**.
+2. **Publicarse en Datos México** (datosmexico.org), el observatorio de datos abiertos de André, como un tablero de **solo agregados**. Este repo es independiente del de Datos México. **El tablero es parte del proyecto (decisión D20 de André, 17-nov): tiene que estar completo, con gráficas y mapa por estado, para la presentación final.**
 
 **Paraguas:** "La huella digital del dinero público", es decir, riesgos de **fraude y de opacidad** alrededor del dinero público. No se promete "detectar corrupción con certificados". El stream mide el fraude directamente; la señal de corrupción sale de los datos estáticos.
 
@@ -31,6 +31,7 @@ El trabajo sirve para dos cosas:
 **Metas**
 - Cumplir cada requisito de la rúbrica de las etapas 1 a 5 (sección 3) con evidencia reproducible en el repo.
 - Tener la Lente 1 funcionando de punta a punta: desde el log de CT hasta el JSON de agregados.
+- Tener el tablero completo en datosmexico.org, con gráficas y mapa por estado, para la presentación final (~7-dic, por confirmar; D20).
 - Un clúster que corra en la VM gratis de Oracle y una versión reducida que corra en la Mac de André.
 
 **No-metas**
@@ -397,7 +398,6 @@ Reglas, incluidas las del brief del equipo:
 - **OECD Anti-Corruption Research Challenge:** cierra el **8 de enero de 2027**. Artículo de 2,000 palabras en inglés con el entregable 3 y los *Public Integrity Indicators*.
 - **APWG eCrime 2027:** artículo con el entregable 1, con cierre probable entre mayo y junio de 2027.
 - **LACNIC/LACNOG 2027 y MICAI 2027:** presentaciones.
-- Integración del tablero en Datos México.
 - Detalle y fuentes en `docs/investigacion/2026-11-15-convocatorias-y-trabajos-previos.md`.
 
 ## Anexo A. Marcas objetivo
