@@ -32,7 +32,7 @@ Eso sirve al proyecto porque un sitio que se hace pasar por el SAT, por un banco
 |---|---|
 | Datos reales | Certificados emitidos por CAs reales, leídos de logs en producción |
 | Al menos 10 atributos por evento | 17 atributos (sección 4.3) |
-| Al menos 1 evento por segundo en promedio | 472.5 eventos/s entre los dos logs, medidos durante 60 minutos (sección 5) |
+| Al menos 1 evento por segundo en promedio | 472.5 eventos/s en la tarde y 496.1 en la madrugada entre los dos logs, en dos mediciones de 60 minutos (sección 5) |
 
 **Logs elegidos.** Son dos shards 2027h1: reciben los certificados que vencen en el primer semestre de 2027.
 
@@ -151,11 +151,11 @@ Con ellos se construyen los eventos por segundo de cada log (sección 5), los ce
 
 La tasa se calcula con la hora firmada de cada cabeza del log, en ventanas de al menos 120 segundos entre cabezas distintas ([`pruebas/carga/medir_tasa.py`](pruebas/carga/medir_tasa.py)). El reloj local no sirve: Elephant publica una cabeza nueva cada ~2 minutos y daría ventanas de 0 eventos.
 
-| Log | Corrida de prueba (16-nov, 5 min) | Medición oficial de la tarde (17-nov, 60 min) | Medición oficial de madrugada (60 min) |
+| Log | Corrida de prueba (16-nov, 5 min) | Medición oficial de la tarde (17-nov, 60 min) | Medición oficial de madrugada (18-nov, 60 min) |
 |---|---|---|---|
-| elephant2027h1 | 188.3 eventos/s | 226.0 eventos/s | *pendiente* |
-| parcelyard2027h1 | 276.9 eventos/s | 246.5 eventos/s | *pendiente* |
-| **Total** | **465.2 eventos/s** | **472.5 eventos/s** | |
+| elephant2027h1 | 188.3 eventos/s | 226.0 eventos/s | 239.2 eventos/s |
+| parcelyard2027h1 | 276.9 eventos/s | 246.5 eventos/s | 256.9 eventos/s |
+| **Total** | **465.2 eventos/s** | **472.5 eventos/s** | **496.1 eventos/s** |
 
 Cada celda es la media de las ventanas de ese log, y el total es la suma de las medias.
 
@@ -166,7 +166,16 @@ La medición de la tarde fue el martes 17 de noviembre de 16:23 a 17:26, hora de
 | elephant2027h1 | 226.0 | 223.2 | 268.6 | 183.4 | 24 |
 | parcelyard2027h1 | 246.5 | 246.0 | 284.0 | 210.2 | 30 |
 
-El mínimo de la rúbrica es 1 evento por segundo en promedio, y hasta la ventana más lenta (183.4 eventos/s, en Elephant) lo rebasa por mucho. Las lecturas crudas y las ventanas de cada medición están en CSV en [`pruebas/resultados/`](pruebas/resultados/).
+La medición de madrugada fue el miércoles 18 de noviembre de 03:00 a 04:02, hora del centro de México (09:00 a 10:02 UTC). También llegaron las 121 lecturas de cada log ([resumen](pruebas/resultados/2026-11-18-0900Z-tasa-resumen.md)):
+
+| Log | Media | Mediana | p95 | Mínimo | Ventanas |
+|---|---|---|---|---|---|
+| elephant2027h1 | 239.2 | 237.4 | 275.5 | 192.3 | 30 |
+| parcelyard2027h1 | 256.9 | 254.2 | 282.9 | 229.6 | 30 |
+
+La madrugada en México no fue la hora más tranquila: el total salió 5 % arriba del de la tarde. Los logs reciben certificados de todo el mundo, y las 09:00 UTC son media mañana en Europa.
+
+El mínimo de la rúbrica es 1 evento por segundo en promedio, y hasta la ventana más lenta de las dos mediciones (183.4 eventos/s, en Elephant, en la tarde) lo rebasa por mucho. Las lecturas crudas y las ventanas de cada medición están en CSV en [`pruebas/resultados/`](pruebas/resultados/).
 
 ## 6. Publicación en Datos México
 
