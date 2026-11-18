@@ -50,6 +50,7 @@ Wyvern se descartó porque es más lento que lo que crece. El cambio de un log a
 - RFC 6962, *Certificate Transparency*: https://www.rfc-editor.org/rfc/rfc6962
 - static-ct-api, la API de los logs *tiled*: https://c2sp.org/static-ct-api
 - Política de CT de Chrome: https://googlechrome.github.io/CertificateTransparency/ct_policy.html
+- Política de logs de Chrome (obligaciones de los operadores): https://googlechrome.github.io/CertificateTransparency/log_policy.html
 - Elephant2027h1: https://elephant2027h1.ct.sectigo.com/ (cabeza firmada en `ct/v1/get-sth`)
 - ParcelYard2027h1: https://storage.googleapis.com/parcelyard2027h1.prod.certificate.transparency.goog/ (cabeza firmada en `checkpoint`)
 - Monument2027h1 (respaldo): https://monument2027h1.mon.ct.sectigo.com/
@@ -67,7 +68,7 @@ El mismo certificado suele aparecer varias veces: como precertificado y como cer
 
 - **Operadores de los logs.** Sectigo opera Elephant y Monument; Google opera ParcelYard. Cada operador firma cada entrada (SCT) y la cabeza del árbol (STH en RFC 6962, *checkpoint* en los logs *tiled*), así que cualquiera puede comprobar que el log no se alteró (Laurie et al., 2013).
 - **Autores del contenido.** Las CAs emiten los certificados a petición de quien controla cada dominio. En un tile de muestra de ParcelYard (256 entradas del 15-nov-2026) los emisores fueron Let's Encrypt (129), Google Trust Services (97), GoDaddy (19), Sectigo (2) y otros (9).
-- **Términos de uso.** Los logs son públicos por diseño, para que cualquiera los audite. *Pendiente: verificar si Sectigo o Google publican términos específicos para leerlos.* El consumidor se identifica con un `User-Agent` descriptivo y, ante HTTP 429 o 5xx, reintenta con espera exponencial.
+- **Términos de uso.** Los logs son públicos por diseño, para que cualquiera los audite (Laurie et al., 2013). Ni Sectigo ni Google publican términos específicos para leerlos (revisado el 17-nov-2026), y los términos generales del sitio web de Sectigo no mencionan los logs. A los dos les aplica la política de logs de Chrome: un log incluido no puede poner condiciones para obtener ni compartir sus datos, y sus límites de tasa deben dejar que un cliente bien portado lea más rápido de lo que crece el log (Google, s. f.-c). Sectigo publicó sus límites en julio de 2025: ninguno por IP y 3,000 peticiones por segundo por shard (Sectigo, 2025). Google no publica sus cuotas. El consumidor lee en serie, se identifica con un `User-Agent` descriptivo y, ante HTTP 429 o 5xx, reintenta con espera exponencial.
 - **Lo que el proyecto no hace.** No redistribuye certificados ni publica dominios: guarda metadatos y publica solo agregados (sección 6).
 
 ### 4.3 Diccionario de datos
@@ -223,6 +224,10 @@ Google. (s. f.-a). *Certificate Transparency log list (v3)*. https://www.gstatic
 
 Google. (s. f.-b). *Chrome Certificate Transparency Policy*. https://googlechrome.github.io/CertificateTransparency/ct_policy.html
 
+Google. (s. f.-c). *Certificate Transparency Log Policy*. https://googlechrome.github.io/CertificateTransparency/log_policy.html
+
 Laurie, B., Langley, A. y Kasper, E. (2013). *Certificate Transparency* (RFC 6962). Internet Engineering Task Force. https://www.rfc-editor.org/rfc/rfc6962
 
 Nowak, M., Mazurczyk, W. y Syta, E. (2026). *Phishing in the noise: Analysis of CT-based phishing detection performance on free hosting platforms* (Cryptology ePrint Archive, Paper 2026/1501). https://eprint.iacr.org/2026/1501
+
+Sectigo. (2025, 9 de julio). *Improving Sectigo's RFC6962 logs and introducing CF_CTile* [Publicación en foro]. Grupo ct-policy de Chromium. https://groups.google.com/a/chromium.org/g/ct-policy/c/-N1YTYNeVl4
