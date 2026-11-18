@@ -190,7 +190,7 @@ flowchart LR
   A --> T[Tablero en<br>datosmexico.org]
 ```
 
-- **Ingesta.** Cassandra 5.0.9 con 3 nodos y factor de replicación 3. Lee y escribe con `LOCAL_QUORUM`, así que aguanta un nodo caído. La tabla `entradas` vive 24 horas (TTL) y compacta por ventanas de una hora (TWCS).
+- **Ingesta.** Cassandra 5.0.9 con 3 nodos y factor de replicación 3. Lee y escribe con `LOCAL_QUORUM`, así que aguanta un nodo caído. La tabla `entradas` vive 24 horas (TTL) y compacta por ventanas de una hora (TWCS). En `por_dominio`, la partición más grande midió 14.5 MB en una hora, en dev; en un día serían unos 350 MB, repartidos en 24 ventanas. Cassandra procesa cada ventana por separado, y el umbral que fijamos para ese pedazo es de ~100 MB ([medición](pruebas/resultados/2026-11-18-particion-por-dominio.md)).
 - **Sin pérdida.** Cada consumidor guarda su avance solo después de que Cassandra confirmó las escrituras, y un verificador detecta huecos en los índices. La prueba de caos en desarrollo dio 0 huecos en los dos logs ([resultados](pruebas/resultados/)).
 - **Control de accesos.** Roles separados en Cassandra (`ingestor`, `analista` y `ct_admin`, más un administrador). Neo4j Community no tiene roles, así que queda en solo lectura a nivel servidor y solo el job de carga lo abre.
 - **Procesamiento (OLAP).** Neo4j Community 5.26 con GDS, prendido solo cuando se analiza.
