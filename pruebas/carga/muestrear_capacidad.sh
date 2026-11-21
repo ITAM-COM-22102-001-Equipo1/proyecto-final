@@ -6,11 +6,14 @@
 # En paralelo registra los eventos oom de Docker: con restart: unless-stopped, OOMKilled vuelve a false
 # después del reinicio, así que un OOM real solo se ve en docker events, en memory.events y en RestartCount.
 # Con --neo4j corre infra/neo4j/carga_wcc.cypher en los minutos 20 y 40 (el grafo sintético ya cargado).
+# Al final guarda en <base>-bloques.csv las líneas "bloque" de cada consumidor durante la corrida: con ellas
+# el resumen cuenta los saltos de cada log y cuánto tarda el consumidor en drenarlos.
 # Al terminar: uv run python pruebas/carga/resumir_capacidad.py pruebas/resultados/<inicio>-capacidad
 set -uo pipefail
 minutos="${1:-60}"
 neo4j="${2:-}"
 inicio="$(date -u +%Y-%m-%d-%H%MZ)"
+desde="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 base="pruebas/resultados/${inicio}-capacidad"
 contenedores="${base}-contenedores.csv"
 host="${base}-host.csv"
@@ -50,4 +53,12 @@ for ((m = 1; m <= minutos; m++)); do
   espera=$((60 - ($(date +%s) - t0)))
   ((espera > 0)) && sleep "$espera"
 done
+for log in elephant2027h1 parcelyard2027h1; do
+  docker logs --since "$desde" "huella-consumidor-${log}-1" 2>/dev/null | grep '"evento": "bloque"'
+done | python3 -c 'import csv, json, sys
+w = csv.writer(sys.stdout)
+w.writerow(["ts", "log_id", "next_index", "tree_size", "lag"])
+for linea in sys.stdin:
+    e = json.loads(linea)
+    w.writerow([e["ts"], e["log_id"], e["next_index"], e["tree_size"], e["lag"]])' > "${base}-bloques.csv"
 echo "listo: ${base}-*"
