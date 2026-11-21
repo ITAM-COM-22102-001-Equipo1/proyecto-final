@@ -1,0 +1,156 @@
+# Perfil de producción para la VM: 3 nodos de Cassandra, los consumidores, el verificador y Neo4j bajo demanda.
+# Se corre desde la raíz del repo y sin -f: el .env de la VM fija COMPOSE_FILE=infra/compose.yml.
+# Orden de arranque y comandos: infra/azure.md, sección "Despliegue".
+name: huella
+
+# Cambio [17] de la revisión: IPs fijas y semilla por IP. Con la semilla por nombre, si cassandra-1
+# está caído ningún nodo puede reiniciar; con IPs dinámicas, un nodo recreado puede recibir la IP de otro.
+networks:
+  huella:
+    ipam:
+      config:
+        - subnet: 10.77.0.0/24
+          ip_range: 10.77.0.128/25   # las IPs dinámicas (consumidores, Neo4j) salen de la mitad alta
+
+# Logs con tope en el propio compose (cambio [17]): no dependen de que el host tenga daemon.json.
+# El driver local comprime; `docker compose logs` sigue funcionando.
+x-logging: &logging
+  driver: local
+  options:
+    max-size: "20m"
+    max-file: "3"
+
+# Sin `image`: con la misma etiqueta en 3 servicios, el primer `up --build` falla ("image already exists").
+x-cassandra: &cassandra
+  build: ./cassandra
+  logging: *logging
+  environment:
+    CASSANDRA_SEEDS: 10.77.0.11
+    MAX_HEAP_SIZE: 1024M            # D7: perfil medido; sin HEAP_NEWSIZE, que G1 ignora
+    MAX_DIRECT_MEMORY_SIZE: 512M    # si no se fija, la JVM la calcula con la RAM del host
+  mem_limit: 2304m
+  memswap_limit: 2304m              # igual que mem_limit: sin swap
+  restart: unless-stopped
+  stop_grace_period: 60s            # tiempo para vaciar memtables al detenerse
+  healthcheck:
+    # Sonda TCP sin credenciales (cambio [7]): no depende de ningún usuario de Cassandra.
+    test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/9042' || exit 1"]
+    interval: 15s
+    timeout: 5s
+    retries: 4
+    start_period: 300s
+    start_interval: 3s
+
+services:
+  cassandra-1:
+    <<: *cassandra
+    networks:
+      huella:
+        ipv4_address: 10.77.0.11
+    ports:
+      - "127.0.0.1:9042:9042"       # solo este nodo, y solo desde la propia VM (init_db, pruebas)
+    volumes:
+      - cassandra-1-datos:/var/lib/cassandra
+
+  cassandra-2:
+    <<: *cassandra
+    networks:
+      huella:
+        ipv4_address: 10.77.0.12
+    volumes:
+      - cassandra-2-datos:/var/lib/cassandra
+    depends_on:
+      cassandra-1:
+        condition: service_healthy  # dos nodos que se unen a la vez chocan al repartir tokens
+
+  cassandra-3:
+    <<: *cassandra
+    networks:
+      huella:
+        ipv4_address: 10.77.0.13
+    volumes:
+      - cassandra-3-datos:/var/lib/cassandra
+    depends_on:
+      cassandra-2:
+        condition: service_healthy
+
+  # Un consumidor por log, igual que en dev, pero conociendo los 3 nodos: si uno cae, sigue escribiendo.
+  # El checkpoint se crea una sola vez, a mano, después de init_db:
+  #   docker compose run --rm consumidor-<log_id> --log <log_id> --crear-checkpoint punta
+  consumidor-elephant2027h1: &consumidor
+    build:
+      context: ..
+      dockerfile: infra/consumidor/Dockerfile
+    command: ["--log", "elephant2027h1"]
+    environment:
+      CASS_HOSTS: 10.77.0.11,10.77.0.12,10.77.0.13
+      CASS_PORT: "9042"
+      CASS_USUARIO: ingestor
+      CASS_PASSWORD: ${CASS_INGESTOR_PASS:?falta CASS_INGESTOR_PASS en .env}  # solo su secreto
+    networks: [huella]
+    logging: *logging              # escribe una línea JSON por bloque, 24/7
+    init: true                     # tini: reenvía SIGTERM y recoge procesos
+    restart: unless-stopped        # se recupera solo si el proceso muere
+    mem_limit: 384m
+    depends_on:
+      cassandra-1: {condition: service_healthy}
+      cassandra-2: {condition: service_healthy}
+      cassandra-3: {condition: service_healthy}
+
+  consumidor-parcelyard2027h1:
+    <<: *consumidor
+    command: ["--log", "parcelyard2027h1"]
+
+  # Verificador continuo de cobertura (D11): procesa cada bucket completo una vez y escribe conteos_bucket.
+  verificador:
+    <<: *consumidor
+    entrypoint: ["python", "-m", "ingesta.verificador"]
+    command: ["--continuo", "--log", "elephant2027h1", "--log", "parcelyard2027h1"]
+    mem_limit: 256m
+
+  # Neo4j bajo demanda (cambio [28]): imagen propia con GDS fijado, solo lectura por defecto.
+  # Primer arranque y cargas, en escritura:
+  #   NEO4J_SOLO_LECTURA= docker compose --profile analisis up -d --wait neo4j
+  # Análisis (vuelve a solo lectura; Compose recrea el contenedor y /data se conserva):
+  #   docker compose --profile analisis up -d --wait neo4j
+  neo4j:
+    build: ./neo4j
+    profiles: ["analisis"]
+    networks: [huella]
+    logging: *logging
+    mem_limit: 2.5g
+    memswap_limit: 2.5g              # sin swap: el OOM se ve y no se esconde
+    ports:
+      - "127.0.0.1:7474:7474"
+      - "127.0.0.1:7687:7687"
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASS:?falta NEO4J_PASS en .env}
+      NEO4J_server_memory_heap_initial__size: 1g   # heap fijo: con 1.5g sin Xms llegó al límite en el spike
+      NEO4J_server_memory_heap_max__size: 1g
+      NEO4J_server_memory_pagecache_size: 512m
+      NEO4J_server_jvm_additional: -XX:+ExitOnOutOfMemoryError
+      NEO4J_dbms_usage__report_enabled: "false"
+      # Vacío = escritura (el entrypoint ignora variables vacías); sin definir = solo lectura.
+      NEO4J_server_databases_read__only: ${NEO4J_SOLO_LECTURA-neo4j}
+    volumes:
+      - neo4j-datos:/data
+    stop_grace_period: 2m            # Neo4j tarda ~10.5 s en apagarse; el default de Compose (10 s) lo mata
+    healthcheck:                     # sano = la base neo4j responde (no basta con que el puerto 7474 conteste)
+      test:
+        - CMD-SHELL
+        - >-
+          wget -qO- --auth-no-challenge --http-user=neo4j
+          --http-password="$${NEO4J_AUTH#neo4j/}"
+          --header='Content-Type: application/json'
+          --post-data='{"statements":[{"statement":"RETURN 1"}]}'
+          http://localhost:7474/db/neo4j/tx/commit | grep -q '"errors":\[\]'
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+volumes:
+  cassandra-1-datos:
+  cassandra-2-datos:
+  cassandra-3-datos:
+  neo4j-datos:
