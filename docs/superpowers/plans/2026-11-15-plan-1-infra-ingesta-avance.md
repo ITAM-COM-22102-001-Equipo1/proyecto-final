@@ -627,6 +627,41 @@ Cambios pendientes de la revisión que se aplican al empezar esta tarea: [6] (co
 
 ---
 
+### Task 7b: Neo4j con control de accesos en la Mac (D12)
+
+Se escribió el 18-nov a partir del cambio [28] de la revisión y del spike en `docs/investigacion/spikes/spike-neo4j-gds/`. No depende de la VM: sirve para el plan B y para cualquier proveedor de VM.
+
+**Files:**
+- Create: `infra/neo4j/Dockerfile`, `infra/neo4j/esquema.cypher`, `infra/neo4j/verificar_gds.cypher`, `infra/neo4j/verificar_gds_solo_lectura.cypher`, `pruebas/integracion_neo4j/test_neo4j_acceso.py`
+- Modify: `infra/compose.dev.yml` (servicio `neo4j` con `profiles: ["analisis"]`), `pyproject.toml` (paquete `neo4j` en el grupo dev y marcador `neo4j`)
+
+**Interfaces:**
+- Consumes: `NEO4J_PASS` de `.env` (ya está en `.env.example`).
+- Produces: el servicio `neo4j` en dev, que arranca **en solo lectura por defecto** y en escritura solo con `NEO4J_SOLO_LECTURA=` vacío; el esquema del grafo (restricciones de unicidad del modelo de la sección 5.4 del spec); y los tests de acceso.
+
+**Por qué así (del spike):**
+- La imagen propia trae el jar de GDS 2.13.15 fijado por checksum: con `NEO4J_PLUGINS`, Neo4j lo descarga en cada arranque y, si la descarga falla, arranca sin GDS sin avisar.
+- La Mac tiene 3.83 GiB para Docker: Neo4j va con `mem_limit` de 1.5g, heap fijo de 512m y pagecache de 128m. Con 1g murió por OOM a los 26 s. Cassandra (2304m) y Neo4j no caben juntos: **se prenden por turnos**.
+- Community no tiene roles (`CREATE ROLE` y `GRANT` dan "Unsupported administration command"). El control de accesos es a nivel servidor: contraseña obligatoria y la base en `read_only`, que tampoco se puede quitar en caliente.
+- Un volumen nuevo que arranca en solo lectura deja la base offline, y el puerto 7474 contesta igual: por eso el healthcheck hace una consulta, y el **primer arranque va en escritura**.
+- Neo4j tarda ~10.5 s en apagarse y Compose lo mata a los 10 s: `stop_grace_period: 2m`.
+
+- [ ] **Step 1: Imagen.** `infra/neo4j/Dockerfile` copiado de `spike-neo4j-gds/build_neo4j/Dockerfile` (`neo4j:5.26.33-community` + `ADD --checksum` del jar). `docker compose build neo4j` y comprobar que `RETURN gds.version()` da `2.13.15` sin red de por medio.
+- [ ] **Step 2: Servicio en `compose.dev.yml`.** Copiado de `spike-neo4j-gds/compose.dev-neo4j.yml`, con `build: ./neo4j` en lugar de `image:` y sin `NEO4J_PLUGINS`. `NEO4J_AUTH` con `:?`, `NEO4J_server_databases_read__only: ${NEO4J_SOLO_LECTURA-neo4j}`, `ExitOnOutOfMemoryError`, puertos solo en `127.0.0.1` y el healthcheck con `RETURN 1` autenticado.
+- [ ] **Step 3: Esquema y verificaciones.** `esquema.cypher` con `CREATE CONSTRAINT ... IF NOT EXISTS` para `Dominio.nombre`, `Certificado.tbs_sha256`, `CA.nombre`, `Marca.nombre`, `Dependencia.clave`, `Proveedor.rfc` y `Contrato.id` (es la propuesta del spec; si el modelo cambia en el Plan 3, cambia aquí). `verificar_gds.cypher` y `verificar_gds_solo_lectura.cypher` copiados del spike.
+- [ ] **Step 4: Tests que fallan** en `pruebas/integracion_neo4j/test_neo4j_acceso.py`, marcados `neo4j` (no `integration`, para no exigir Neo4j cuando se prueban Cassandra y los consumidores):
+  - `test_sin_contrasena_rechaza` y `test_contrasena_incorrecta_rechaza` (`AuthError`);
+  - `test_lectura_funciona` (cuenta las restricciones del esquema);
+  - `test_escritura_rechazada_en_solo_lectura` (`CREATE`, `MERGE`, `SET`, `DELETE` y `CREATE INDEX` fallan con "read-only");
+  - `test_gds_funciona_en_solo_lectura` (proyección de literales y WCC con 2 componentes);
+  - `test_gds_write_rechazado` (`gds.wcc.write` falla; `stream` y `mutate` no escriben en la base).
+  Si Neo4j no está arriba, los tests fallan con un mensaje que dice cómo prenderlo (igual que `secreto()` en la `conftest.py` de Cassandra).
+- [ ] **Step 5: Ciclo completo en la Mac.** `docker compose stop cassandra` (por turnos); primer arranque en escritura: `NEO4J_SOLO_LECTURA= docker compose --profile analisis up -d --wait neo4j`; aplicar `esquema.cypher` y `verificar_gds.cypher` con `cypher-shell`; volver a solo lectura con `docker compose --profile analisis up -d --wait neo4j` y correr `uv run --env-file .env pytest -m neo4j`. Expected: todos pasan. Al final, `docker compose --profile analisis stop neo4j` y `docker compose start cassandra`.
+- [ ] **Step 6: README.** Una línea en la sección de infraestructura: Neo4j Community 5.26 + GDS 2.13.15, control de accesos por servidor (contraseña y solo lectura), y que Enterprise daría roles. Lo de fondo (por qué Neo4j es el motor OLAP) ya lo cubre la Tarea 9.
+- [ ] **Step 7: Commit.** `feat: neo4j con gds fijado, esquema y control de accesos en dev`
+
+---
+
 ### Task 8: Medición de la tasa del stream
 
 **Files:**
