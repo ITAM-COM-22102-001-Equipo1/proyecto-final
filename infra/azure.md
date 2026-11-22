@@ -179,6 +179,19 @@ Keyspace `demo` con RF 2 y 10,000 dominios reales de `ct.por_dominio`, más `sta
 ~/.local/bin/uv run --env-file .env python infra/demo_sharding.py   # escribe pruebas/resultados/<inicio>-sharding.md
 ```
 
+### Caída de un nodo (Tarea 7 Step 6c)
+
+Mata `cassandra-2` con SIGKILL, lo deja 10 minutos caído con la ingesta real corriendo, lo arranca y comprueba que no se perdió nada: el verificador, un conteo en ALL, los hints y `repair --preview` (que solo compara las réplicas). Tarda ~30 min. Va fuera de la sesión SSH, para que un corte de red no deje el nodo caído; conviene correr antes un ensayo, que hace todo menos matar el nodo:
+
+```bash
+~/.local/bin/uv run --env-file .env python pruebas/recuperacion/caida_nodo.py --ensayo --minutos 2   # ~10 min, no toca nada
+(nohup setsid ~/.local/bin/uv run --env-file .env python pruebas/recuperacion/caida_nodo.py --minutos 10 \
+    > /tmp/caida.log 2>&1 < /dev/null &)
+tail -f /tmp/caida.log                                    # termina con "listo: ...; veredicto: ..."
+```
+
+No toca nada si no están los 3 nodos UN, si hay hints pendientes, si falta un consumidor o el verificador, o si ya hay otra corrida. El nodo se arranca solo aunque el script falle; si la VM se reinicia a media prueba, se arranca a mano con `docker compose start cassandra-2`, y si pasó más de 3 h caído (`max_hint_window`), con un `nodetool repair -full ct` después.
+
 ## 6. Apagar y borrar
 
 - **Detener la VM sin perder datos:** `az vm deallocate -g huella-rg -n huella-vm`. Deja de cobrar la VM, pero el disco (~US$0.64/día) y la IP (~US$0.12/día) siguen cobrando.

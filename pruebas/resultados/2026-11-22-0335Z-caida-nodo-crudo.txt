@@ -1,0 +1,150 @@
+##### 2026-11-22T03:35:07Z cassandra-1: nodetool status ct
+Datacenter: dc1
+===============
+Status=Up/Down
+|/ State=Normal/Leaving/Joining/Moving
+--  Address     Load      Tokens  Owns (effective)  Host ID                               Rack 
+UN  10.77.0.11  1.91 GiB  16      100.0%            4d2fb664-894a-4ed5-a49d-68c19f2a73d6  rack1
+UN  10.77.0.13  1.91 GiB  16      100.0%            bf0b5c2f-3a5f-4230-84af-4974b9de7448  rack1
+UN  10.77.0.12  1.91 GiB  16      100.0%            c6f84aa7-dab3-40fe-adf3-4b14e9788438  rack1
+
+
+##### 2026-11-22T03:36:14Z cassandra-1: nodetool status ct
+Datacenter: dc1
+===============
+Status=Up/Down
+|/ State=Normal/Leaving/Joining/Moving
+--  Address     Load      Tokens  Owns (effective)  Host ID                               Rack 
+UN  10.77.0.11  1.92 GiB  16      100.0%            4d2fb664-894a-4ed5-a49d-68c19f2a73d6  rack1
+UN  10.77.0.13  1.92 GiB  16      100.0%            bf0b5c2f-3a5f-4230-84af-4974b9de7448  rack1
+UN  10.77.0.12  1.91 GiB  16      100.0%            c6f84aa7-dab3-40fe-adf3-4b14e9788438  rack1
+
+
+##### 2026-11-22T03:46:34Z cassandra-1: nodetool status ct
+Datacenter: dc1
+===============
+Status=Up/Down
+|/ State=Normal/Leaving/Joining/Moving
+--  Address     Load      Tokens  Owns (effective)  Host ID                               Rack 
+UN  10.77.0.11  1.98 GiB  16      100.0%            4d2fb664-894a-4ed5-a49d-68c19f2a73d6  rack1
+UN  10.77.0.13  1.98 GiB  16      100.0%            bf0b5c2f-3a5f-4230-84af-4974b9de7448  rack1
+DN  10.77.0.12  1.91 GiB  16      100.0%            c6f84aa7-dab3-40fe-adf3-4b14e9788438  rack1
+
+
+##### 2026-11-22T03:47:17Z cassandra-1: nodetool status ct
+Datacenter: dc1
+===============
+Status=Up/Down
+|/ State=Normal/Leaving/Joining/Moving
+--  Address     Load      Tokens  Owns (effective)  Host ID                               Rack 
+UN  10.77.0.11  1.99 GiB  16      100.0%            4d2fb664-894a-4ed5-a49d-68c19f2a73d6  rack1
+UN  10.77.0.13  1.99 GiB  16      100.0%            bf0b5c2f-3a5f-4230-84af-4974b9de7448  rack1
+UN  10.77.0.12  1.92 GiB  16      100.0%            c6f84aa7-dab3-40fe-adf3-4b14e9788438  rack1
+
+
+##### 2026-11-22T03:55:34Z cassandra-1: nodetool flush ct entradas
+
+##### 2026-11-22T03:55:36Z cassandra-2: nodetool flush ct entradas
+
+##### 2026-11-22T03:55:38Z cassandra-3: nodetool flush ct entradas
+
+##### 2026-11-22T03:55:41Z cassandra-1: nodetool repair --preview --full --skip-paxos -st 999572058792246905 -et 999572058792246906 ct entradas
+[2026-11-22 03:55:39,423] Starting repair command #9 (94c3db60-e628-11f1-acd7-69c56eb63d2a), repairing keyspace ct with repair options (parallelism: parallel, primary range: false, incremental: false, job threads: 1, ColumnFamilies: [entradas], dataCenters: [], hosts: [], previewKind: ALL, # of ranges: 1, pull repair: false, force repair: false, optimise streams: false, ignore unreplicated keyspaces: false, repairPaxos: false, paxosOnly: false)
+[2026-11-22 03:55:41,160] Repair session 94cbf1b0-e628-11f1-acd7-69c56eb63d2a for range [(999572058792246905,999572058792246906]] finished (progress: 57%)
+[2026-11-22 03:55:41,166] Previewed data was in sync
+[2026-11-22 03:55:41,166] Repair preview completed successfully; Previewed data was in sync
+[2026-11-22 03:55:41,166] Repair command #9 finished in 1 second
+[2026-11-22 03:55:41,172] condition satisfied queried for parent session status and discovered repair completed.
+[2026-11-22 03:55:41,173] Repair preview completed successfully; Previewed data was in sync
+
+##### 2026-11-22T03:55:43Z cassandra-1: nodetool repair --preview --full --skip-paxos -st -6900049890886528905 -et -6900049890886528904 ct entradas
+[2026-11-22 03:55:42,663] Starting repair command #10 (96b2da20-e628-11f1-acd7-69c56eb63d2a), repairing keyspace ct with repair options (parallelism: parallel, primary range: false, incremental: false, job threads: 1, ColumnFamilies: [entradas], dataCenters: [], hosts: [], previewKind: ALL, # of ranges: 1, pull repair: false, force repair: false, optimise streams: false, ignore unreplicated keyspaces: false, repairPaxos: false, paxosOnly: false)
+[2026-11-22 03:55:43,308] Repair session 96b6d1c0-e628-11f1-acd7-69c56eb63d2a for range [(-6900049890886528905,-6900049890886528904]] finished (progress: 57%)
+[2026-11-22 03:55:43,315] Previewed data was in sync
+[2026-11-22 03:55:43,315] Repair preview completed successfully; Previewed data was in sync
+[2026-11-22 03:55:43,315] Repair command #10 finished in 0 seconds
+[2026-11-22 03:55:43,319] condition satisfied queried for parent session status and discovered repair completed.
+[2026-11-22 03:55:43,319] Repair preview completed successfully; Previewed data was in sync
+
+##### 2026-11-22T03:55:45Z cassandra-1: nodetool repair --preview --full --skip-paxos -st -2523075060095562970 -et -2523075060095562969 ct entradas
+[2026-11-22 03:55:44,773] Starting repair command #11 (97f433c0-e628-11f1-acd7-69c56eb63d2a), repairing keyspace ct with repair options (parallelism: parallel, primary range: false, incremental: false, job threads: 1, ColumnFamilies: [entradas], dataCenters: [], hosts: [], previewKind: ALL, # of ranges: 1, pull repair: false, force repair: false, optimise streams: false, ignore unreplicated keyspaces: false, repairPaxos: false, paxosOnly: false)
+[2026-11-22 03:55:45,440] Repair session 97f80450-e628-11f1-acd7-69c56eb63d2a for range [(-2523075060095562970,-2523075060095562969]] finished (progress: 57%)
+[2026-11-22 03:55:45,443] Previewed data was in sync
+[2026-11-22 03:55:45,443] Repair preview completed successfully; Previewed data was in sync
+[2026-11-22 03:55:45,444] Repair command #11 finished in 0 seconds
+[2026-11-22 03:55:45,447] condition satisfied queried for parent session status and discovered repair completed.
+[2026-11-22 03:55:45,447] Repair preview completed successfully; Previewed data was in sync
+
+##### 2026-11-22T03:55:48Z cassandra-1: nodetool repair --preview --full --skip-paxos -st -5898157554742163268 -et -5898157554742163267 ct entradas
+[2026-11-22 03:55:47,039] Starting repair command #12 (994da940-e628-11f1-acd7-69c56eb63d2a), repairing keyspace ct with repair options (parallelism: parallel, primary range: false, incremental: false, job threads: 1, ColumnFamilies: [entradas], dataCenters: [], hosts: [], previewKind: ALL, # of ranges: 1, pull repair: false, force repair: false, optimise streams: false, ignore unreplicated keyspaces: false, repairPaxos: false, paxosOnly: false)
+[2026-11-22 03:55:48,012] Repair session 99521610-e628-11f1-acd7-69c56eb63d2a for range [(-5898157554742163268,-5898157554742163267]] finished (progress: 57%)
+[2026-11-22 03:55:48,017] Previewed data was in sync
+[2026-11-22 03:55:48,017] Repair preview completed successfully; Previewed data was in sync
+[2026-11-22 03:55:48,017] Repair command #12 finished in 0 seconds
+[2026-11-22 03:55:48,022] condition satisfied queried for parent session status and discovered repair completed.
+[2026-11-22 03:55:48,022] Repair preview completed successfully; Previewed data was in sync
+
+##### 2026-11-22T03:55:51Z cassandra-1: nodetool repair --preview --full --skip-paxos -st 8489000264856633197 -et 8489000264856633198 ct entradas
+[2026-11-22 03:55:49,697] Starting repair command #13 (9ae427c0-e628-11f1-acd7-69c56eb63d2a), repairing keyspace ct with repair options (parallelism: parallel, primary range: false, incremental: false, job threads: 1, ColumnFamilies: [entradas], dataCenters: [], hosts: [], previewKind: ALL, # of ranges: 1, pull repair: false, force repair: false, optimise streams: false, ignore unreplicated keyspaces: false, repairPaxos: false, paxosOnly: false)
+[2026-11-22 03:55:50,812] Repair session 9ae89490-e628-11f1-acd7-69c56eb63d2a for range [(8489000264856633197,8489000264856633198]] finished (progress: 57%)
+[2026-11-22 03:55:50,821] Previewed data was in sync
+[2026-11-22 03:55:50,821] Repair preview completed successfully; Previewed data was in sync
+[2026-11-22 03:55:50,821] Repair command #13 finished in 1 second
+[2026-11-22 03:55:50,830] condition satisfied queried for parent session status and discovered repair completed.
+[2026-11-22 03:55:50,830] Repair preview completed successfully; Previewed data was in sync
+
+##### 2026-11-22T03:55:53Z cassandra-1: nodetool repair --preview --full --skip-paxos -st -3531128742706005489 -et -3531128742706005488 ct entradas
+[2026-11-22 03:55:52,401] Starting repair command #14 (9c80c0c0-e628-11f1-acd7-69c56eb63d2a), repairing keyspace ct with repair options (parallelism: parallel, primary range: false, incremental: false, job threads: 1, ColumnFamilies: [entradas], dataCenters: [], hosts: [], previewKind: ALL, # of ranges: 1, pull repair: false, force repair: false, optimise streams: false, ignore unreplicated keyspaces: false, repairPaxos: false, paxosOnly: false)
+[2026-11-22 03:55:53,228] Repair session 9c84b860-e628-11f1-acd7-69c56eb63d2a for range [(-3531128742706005489,-3531128742706005488]] finished (progress: 57%)
+[2026-11-22 03:55:53,228] Previewed data was in sync
+[2026-11-22 03:55:53,228] Repair preview completed successfully; Previewed data was in sync
+[2026-11-22 03:55:53,228] Repair command #14 finished in 0 seconds
+[2026-11-22 03:55:53,232] condition satisfied queried for parent session status and discovered repair completed.
+[2026-11-22 03:55:53,232] Repair preview completed successfully; Previewed data was in sync
+
+##### 2026-11-22T03:55:55Z cassandra-1: nodetool repair --preview --full --skip-paxos -st -8412969322697222207 -et -8412969322697222206 ct entradas
+[2026-11-22 03:55:54,677] Starting repair command #15 (9ddc0b00-e628-11f1-acd7-69c56eb63d2a), repairing keyspace ct with repair options (parallelism: parallel, primary range: false, incremental: false, job threads: 1, ColumnFamilies: [entradas], dataCenters: [], hosts: [], previewKind: ALL, # of ranges: 1, pull repair: false, force repair: false, optimise streams: false, ignore unreplicated keyspaces: false, repairPaxos: false, paxosOnly: false)
+[2026-11-22 03:55:55,302] Repair session 9de050c0-e628-11f1-acd7-69c56eb63d2a for range [(-8412969322697222207,-8412969322697222206]] finished (progress: 57%)
+[2026-11-22 03:55:55,302] Previewed data was in sync
+[2026-11-22 03:55:55,303] Repair preview completed successfully; Previewed data was in sync
+[2026-11-22 03:55:55,303] Repair command #15 finished in 0 seconds
+[2026-11-22 03:55:55,306] condition satisfied queried for parent session status and discovered repair completed.
+[2026-11-22 03:55:55,306] Repair preview completed successfully; Previewed data was in sync
+
+##### 2026-11-22T03:55:57Z cassandra-1: nodetool repair --preview --full --skip-paxos -st 5053504137039099123 -et 5053504137039099124 ct entradas
+[2026-11-22 03:55:56,761] Starting repair command #16 (9f19bb20-e628-11f1-acd7-69c56eb63d2a), repairing keyspace ct with repair options (parallelism: parallel, primary range: false, incremental: false, job threads: 1, ColumnFamilies: [entradas], dataCenters: [], hosts: [], previewKind: ALL, # of ranges: 1, pull repair: false, force repair: false, optimise streams: false, ignore unreplicated keyspaces: false, repairPaxos: false, paxosOnly: false)
+[2026-11-22 03:55:57,495] Repair session 9f1e7610-e628-11f1-acd7-69c56eb63d2a for range [(5053504137039099123,5053504137039099124]] finished (progress: 57%)
+[2026-11-22 03:55:57,500] Previewed data was in sync
+[2026-11-22 03:55:57,501] Repair preview completed successfully; Previewed data was in sync
+[2026-11-22 03:55:57,501] Repair command #16 finished in 0 seconds
+[2026-11-22 03:55:57,504] condition satisfied queried for parent session status and discovered repair completed.
+[2026-11-22 03:55:57,504] Repair preview completed successfully; Previewed data was in sync
+
+##### 2026-11-22T03:56:00Z cassandra-1: nodetool repair --preview --full --skip-paxos -st 3881206177632237853 -et 3881206177632237854 ct entradas
+[2026-11-22 03:55:59,136] Starting repair command #17 (a083d270-e628-11f1-acd7-69c56eb63d2a), repairing keyspace ct with repair options (parallelism: parallel, primary range: false, incremental: false, job threads: 1, ColumnFamilies: [entradas], dataCenters: [], hosts: [], previewKind: ALL, # of ranges: 1, pull repair: false, force repair: false, optimise streams: false, ignore unreplicated keyspaces: false, repairPaxos: false, paxosOnly: false)
+[2026-11-22 03:56:00,395] Repair session a087ca10-e628-11f1-acd7-69c56eb63d2a for range [(3881206177632237853,3881206177632237854]] finished (progress: 57%)
+[2026-11-22 03:56:00,396] Previewed data was in sync
+[2026-11-22 03:56:00,405] Repair preview completed successfully; Previewed data was in sync
+[2026-11-22 03:56:00,406] Repair command #17 finished in 1 second
+[2026-11-22 03:56:00,411] condition satisfied queried for parent session status and discovered repair completed.
+[2026-11-22 03:56:00,411] Repair preview completed successfully; Previewed data was in sync
+
+##### 2026-11-22T03:56:03Z cassandra-1: nodetool repair --preview --full --skip-paxos -st 5793770208714640754 -et 5793770208714640755 ct entradas
+[2026-11-22 03:56:02,012] Starting repair command #18 (a23a8320-e628-11f1-acd7-69c56eb63d2a), repairing keyspace ct with repair options (parallelism: parallel, primary range: false, incremental: false, job threads: 1, ColumnFamilies: [entradas], dataCenters: [], hosts: [], previewKind: ALL, # of ranges: 1, pull repair: false, force repair: false, optimise streams: false, ignore unreplicated keyspaces: false, repairPaxos: false, paxosOnly: false)
+[2026-11-22 03:56:03,035] Repair session a23f1700-e628-11f1-acd7-69c56eb63d2a for range [(5793770208714640754,5793770208714640755]] finished (progress: 57%)
+[2026-11-22 03:56:03,036] Previewed data was in sync
+[2026-11-22 03:56:03,048] Repair preview completed successfully; Previewed data was in sync
+[2026-11-22 03:56:03,048] Repair command #18 finished in 1 second
+[2026-11-22 03:56:03,054] condition satisfied queried for parent session status and discovered repair completed.
+[2026-11-22 03:56:03,054] Repair preview completed successfully; Previewed data was in sync
+
+##### cassandra-1: líneas de gossip y hints sobre 10.77.0.12
+INFO  [GossipStage:1] 2026-11-22T03:36:34,065 Gossiper.java:1508 - InetAddress /10.77.0.12:7000 is now DOWN
+INFO  [GossipStage:1] 2026-11-22T03:46:59,339 Gossiper.java:1492 - InetAddress /10.77.0.12:7000 is now UP
+INFO  [HintsDispatcher:1] 2026-11-22T03:47:09,712 HintsDispatchExecutor.java:300 - Finished hinted handoff of file c6f84aa7-dab3-40fe-adf3-4b14e9788438-1795318583242-2.hints to endpoint /10.77.0.12:7000: c6f84aa7-dab3-40fe-adf3-4b14e9788438
+INFO  [HintsDispatcher:1] 2026-11-22T03:50:56,668 HintsDispatchExecutor.java:300 - Finished hinted handoff of file c6f84aa7-dab3-40fe-adf3-4b14e9788438-1795318593241-2.hints to endpoint /10.77.0.12:7000: c6f84aa7-dab3-40fe-adf3-4b14e9788438
+##### cassandra-3: líneas de gossip y hints sobre 10.77.0.12
+INFO  [GossipStage:1] 2026-11-22T03:36:34,642 Gossiper.java:1508 - InetAddress /10.77.0.12:7000 is now DOWN
+INFO  [GossipStage:1] 2026-11-22T03:46:58,965 Gossiper.java:1492 - InetAddress /10.77.0.12:7000 is now UP
+INFO  [HintsDispatcher:1] 2026-11-22T03:47:09,852 HintsDispatchExecutor.java:300 - Finished hinted handoff of file c6f84aa7-dab3-40fe-adf3-4b14e9788438-1795318587233-2.hints to endpoint /10.77.0.12:7000: c6f84aa7-dab3-40fe-adf3-4b14e9788438
+INFO  [HintsDispatcher:1] 2026-11-22T03:48:18,956 HintsDispatchExecutor.java:300 - Finished hinted handoff of file c6f84aa7-dab3-40fe-adf3-4b14e9788438-1795318597232-2.hints to endpoint /10.77.0.12:7000: c6f84aa7-dab3-40fe-adf3-4b14e9788438
