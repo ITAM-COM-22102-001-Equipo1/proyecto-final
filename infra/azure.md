@@ -171,6 +171,14 @@ docker compose --profile analisis up -d --wait neo4j                         # d
 ~/.local/bin/uv run python pruebas/carga/resumir_capacidad.py pruebas/resultados/<inicio>-capacidad
 ```
 
+### Sharding visible (D13)
+
+Keyspace `demo` con RF 2 y 10,000 dominios reales de `ct.por_dominio`, más `status`, `ring`, `describering`, `tablestats` y `getendpoints`. La tabla caduca en 24 h, así que se vuelve a correr antes de mostrarlo (vacía la tabla y la llena de nuevo en menos de un minuto):
+
+```bash
+~/.local/bin/uv run --env-file .env python infra/demo_sharding.py   # escribe pruebas/resultados/<inicio>-sharding.md
+```
+
 ## 6. Apagar y borrar
 
 - **Detener la VM sin perder datos:** `az vm deallocate -g huella-rg -n huella-vm`. Deja de cobrar la VM, pero el disco (~US$0.64/día) y la IP (~US$0.12/día) siguen cobrando.
