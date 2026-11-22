@@ -15,7 +15,7 @@ muestrear_capacidad.sh) y escribe <base>-resumen.md. Se aprueba si:
 import csv
 import statistics
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 ANON_MAX = int(1.9 * 2**30)
@@ -31,9 +31,13 @@ NOTA_LAG = (
     "comparaba el lag del último minuto contra el del minuto 10. En la primera compuerta en Azure "
     "(2026-11-21-2146Z) no pasó con elephant2027h1 aunque el consumidor iba al día: ese log publica a saltos "
     "(un checkpoint cada ~2 min con decenas de miles de entradas) y el consumidor los drena en segundos, así que su "
-    "lag es un serrucho y comparar dos instantes depende de dónde cae la muestra. El mínimo de cada ventana de "
-    "10 minutos sí distingue a un consumidor que se atrasa (su lag nunca vuelve a bajar) de uno que va al día. "
-    "La columna Detalle conserva el resultado del criterio original."
+    "lag es un serrucho y comparar dos instantes depende de dónde cae la muestra. El criterio nuevo compara el "
+    "mínimo de los primeros y de los últimos 10 minutos. **Límite conocido** (revisión del 21-nov): el consumidor "
+    "solo vuelve a leer el tamaño del log cuando terminó lo anterior, así que su lag regresa a 0 al final de cada "
+    "ciclo aunque se atrase, y el mínimo puede no verlo. Lo que sí lo distingue es la fracción del tiempo que pasa "
+    "drenando (tabla de saltos): cerca de 1 significa que casi no descansa, porque va al límite de su capacidad o "
+    "se atrasa. La columna Detalle conserva el "
+    "resultado del criterio original."
 )
 
 
@@ -104,8 +108,10 @@ def _criterio_lag(log_id: str, serie: list[tuple[int, int | None]]) -> tuple[str
         return nombre, False, f"serie corta: {len(serie)} minutos (hacen falta {2 * VENTANA_LAG})"
     inicio = [v for _, v in serie[:VENTANA_LAG] if v is not None]
     fin = [v for _, v in serie[-VENTANA_LAG:] if v is not None]
+    vacias = (f"muestras vacías: {VENTANA_LAG - len(inicio)} de {VENTANA_LAG} al inicio, "
+              f"{VENTANA_LAG - len(fin)} de {VENTANA_LAG} al final")
     if not inicio or not fin:
-        return nombre, False, "sin datos de lag en la ventana inicial o en la final"
+        return nombre, False, f"sin datos de lag en la ventana inicial o en la final ({vacias})"
     ok = min(fin) <= min(inicio) + LAG_MARGEN
 
     validos = [(m, v) for m, v in serie if v is not None]
@@ -114,40 +120,64 @@ def _criterio_lag(log_id: str, serie: list[tuple[int, int | None]]) -> tuple[str
     original = en_10 is not None and final <= en_10 + LAG_MARGEN
     return nombre, ok, (
         f"mínimo en los minutos 1-10: {min(inicio)}; mínimo en los últimos 10: {min(fin)}; "
-        f"máximo: {max(v for _, v in validos)}. Criterio original (final <= minuto 10 + 1,000): "
+        f"máximo: {max(v for _, v in validos)}; {vacias}. Criterio original (final <= minuto 10 + 1,000): "
         f"minuto 10: {en_10}, final: {final}, {'pasaba' if original else 'no pasaba'}"
     )
 
 
-def saltos_y_drenado(bloques: list[dict]) -> dict[str, dict]:
-    """Por log: cuántas veces cambió tree_size (saltos) y cuántos se drenaron antes del siguiente.
+def saltos_y_drenado(bloques: list[dict], logs: tuple[str, ...] = LOGS, desde: datetime | None = None,
+                     hasta: datetime | None = None) -> dict[str, dict]:
+    """Por log: saltos de tree_size, cuánto tarda el consumidor en drenarlos y qué fracción del tiempo drena.
 
-    Un salto se drena cuando el lag baja a UMBRAL_DRENADO o menos; los segundos se cuentan desde el primer
-    bloque que ve el nuevo tamaño. Las filas vienen de las líneas "bloque" de cada consumidor, en orden."""
+    Un salto es un cambio de tree_size entre dos líneas "bloque" seguidas. Se drena cuando el lag baja a
+    UMBRAL_DRENADO o menos; los segundos se cuentan desde el primer bloque que ve el nuevo tamaño. El consumidor
+    solo vuelve a leer tree_size cuando terminó lo anterior, así que todo salto anterior al último ya se drenó:
+    lo que distingue a un consumidor que va al día de uno que se atrasa es fraccion_drenando (tiempo drenando
+    entre duración de la ventana; cerca de 1 = casi no descansa: va al límite o se atrasa). Con `desde` y
+    `hasta`, la ventana es la de la corrida: un drenado sin terminar cuenta hasta `hasta` y silencio_final_s dice
+    cuánto lleva el consumidor sin escribir líneas (un consumidor colgado deja de escribirlas). Los logs de `logs`
+    sin líneas salen con filas 0."""
     resultado = {}
-    for log_id in sorted({b["log_id"] for b in bloques}):
+    for log_id in sorted({*logs, *(b["log_id"] for b in bloques)}):
         filas = [b for b in bloques if b["log_id"] == log_id]
         saltos: list[datetime] = []
         tamanos: list[int] = []
         drenados: list[float] = []
-        pendiente = None   # hora del salto que todavía no se drena
+        ocupado = 0.0
+        pendiente = None   # hora en que empezó el drenado que todavía no termina
         for previa, b in zip([None, *filas], filas):
             hora, tree_size, lag = datetime.fromisoformat(b["ts"]), int(b["tree_size"]), int(b["lag"])
+            if previa is None and lag > UMBRAL_DRENADO:
+                pendiente = hora                      # la ventana empezó a media ráfaga
             if previa is not None and tree_size != int(previa["tree_size"]):
                 saltos.append(hora)
                 tamanos.append(tree_size - int(previa["tree_size"]))
-                pendiente = hora
+                if pendiente is None:
+                    pendiente = hora
             if pendiente is not None and lag <= UMBRAL_DRENADO:
-                drenados.append((hora - pendiente).total_seconds())
+                segundos = (hora - pendiente).total_seconds()
+                if saltos and saltos[-1] >= pendiente:
+                    drenados.append((hora - saltos[-1]).total_seconds())
+                ocupado += segundos
                 pendiente = None
+        en_curso = pendiente is not None
+        ultima = datetime.fromisoformat(filas[-1]["ts"]) if filas else None
+        final = hasta or ultima
+        if en_curso:
+            ocupado += (final - pendiente).total_seconds()
+        inicial = desde or (datetime.fromisoformat(filas[0]["ts"]) if filas else None)
+        duracion = (final - inicial).total_seconds() if final and inicial else 0.0
         entre = [(b - a).total_seconds() for a, b in zip(saltos, saltos[1:])]
         resultado[log_id] = {
+            "filas": len(filas),
             "saltos": len(saltos),
-            "drenados": len(drenados),
+            "en_curso": en_curso,
             "drenado_mediana_s": statistics.median(drenados) if drenados else None,
             "drenado_max_s": max(drenados) if drenados else None,
             "entre_saltos_mediana_s": statistics.median(entre) if entre else None,
             "entradas_por_salto_mediana": statistics.median(tamanos) if tamanos else None,
+            "fraccion_drenando": round(ocupado / duracion, 3) if duracion else None,
+            "silencio_final_s": (hasta - ultima).total_seconds() if hasta and ultima else None,
         }
     return resultado
 
@@ -177,20 +207,27 @@ def main(argv: list[str]) -> None:
     ruta_bloques = Path(f"{base}-bloques.csv")
     if ruta_bloques.exists():
         with open(ruta_bloques, newline="") as f:
-            por_log = saltos_y_drenado(list(csv.DictReader(f)))
+            desde = datetime.fromisoformat(host[0]["ts"].replace("Z", "+00:00"))
+            hasta = datetime.fromisoformat(host[-1]["ts"].replace("Z", "+00:00")) + timedelta(seconds=60)
+            por_log = saltos_y_drenado(list(csv.DictReader(f)), desde=desde, hasta=hasta)
         lineas += [
             "",
             "## Saltos del log y drenado",
             "",
             f"De `{ruta_bloques.name}` (las líneas \"bloque\" de cada consumidor). Un salto es un cambio de "
             f"`tree_size`; se drena cuando el lag baja a {UMBRAL_DRENADO} o menos (un tile). Los segundos se "
-            "cuentan desde el primer bloque que ve el nuevo tamaño.",
+            "cuentan desde el primer bloque que ve el nuevo tamaño. La fracción del tiempo drenando es informativa "
+            "(no decide el veredicto): cerca de 1 significa que el consumidor casi no descansa, porque va al límite "
+            "o se atrasa. El silencio al terminar es cuánto llevaba sin escribir líneas; un consumidor al día no "
+            "pasa del mayor hueco entre checkpoints (~3 min en elephant).",
             "",
-            "| Log | Saltos | Drenados antes del siguiente | Drenado: mediana / máximo (s) | Entre saltos: mediana (s) "
-            "| Entradas por salto: mediana |",
-            "|---|---|---|---|---|---|",
-            *[f"| {log_id} | {r['saltos']} | {r['drenados']} | {r['drenado_mediana_s']} / {r['drenado_max_s']} "
-              f"| {r['entre_saltos_mediana_s']} | {r['entradas_por_salto_mediana']} |" for log_id, r in por_log.items()],
+            "| Log | Líneas | Saltos | Drenado: mediana / máximo (s) | Entre saltos: mediana (s) "
+            "| Entradas por salto: mediana | Fracción del tiempo drenando | Silencio al terminar (s) |",
+            "|---|---|---|---|---|---|---|---|",
+            *[f"| {log_id} | {r['filas']} | {r['saltos']}{' (drenando al terminar)' if r['en_curso'] else ''} "
+              f"| {r['drenado_mediana_s']} / {r['drenado_max_s']} | {r['entre_saltos_mediana_s']} "
+              f"| {r['entradas_por_salto_mediana']} | {r['fraccion_drenando']} | {r['silencio_final_s']} |"
+              for log_id, r in por_log.items()],
         ]
     Path(f"{base}-resumen.md").write_text("\n".join(lineas) + "\n")
     print("\n".join(lineas))

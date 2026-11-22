@@ -5,7 +5,8 @@
 # Cada minuto escribe una fila por contenedor y una del host en pruebas/resultados/<inicio>-capacidad-*.csv.
 # En paralelo registra los eventos oom de Docker: con restart: unless-stopped, OOMKilled vuelve a false
 # después del reinicio, así que un OOM real solo se ve en docker events, en memory.events y en RestartCount.
-# Con --neo4j corre infra/neo4j/carga_wcc.cypher en los minutos 20 y 40 (el grafo sintético ya cargado).
+# Con --neo4j corre infra/neo4j/carga_wcc.cypher en los minutos 20 y 40; antes hay que cargar
+# infra/neo4j/carga_sintetica.cypher en escritura y, al terminar, borrarlo con borrar_sintetica.cypher.
 # Al final guarda en <base>-bloques.csv las líneas "bloque" de cada consumidor durante la corrida: con ellas
 # el resumen cuenta los saltos de cada log y cuánto tarda el consumidor en drenarlos.
 # Al terminar: uv run python pruebas/carga/resumir_capacidad.py pruebas/resultados/<inicio>-capacidad
@@ -25,8 +26,9 @@ docker events --filter event=oom --format '{{.Time}} {{.Actor.Attributes.name}}'
 pid_eventos=$!
 trap 'kill "$pid_eventos" 2>/dev/null' EXIT
 
-ultimo_lag() {  # último lag que reportó el consumidor en una línea "bloque"; vacío si no hay
-  docker logs --tail 200 "huella-consumidor-$1-1" 2>/dev/null | grep '"evento": "bloque"' | tail -1 \
+ultimo_lag() {  # último lag de una línea "bloque" de los últimos 5 min; vacío si no hay (consumidor atorado)
+  # 5 min > el mayor hueco entre checkpoints de elephant medido (184 s): un consumidor al día siempre tiene líneas.
+  docker logs --since 5m --tail 200 "huella-consumidor-$1-1" 2>/dev/null | grep '"evento": "bloque"' | tail -1 \
     | grep -o '"lag": [0-9]*' | grep -o '[0-9]*$'
 }
 

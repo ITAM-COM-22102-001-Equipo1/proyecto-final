@@ -1,4 +1,7 @@
-from pruebas.carga.resumir_capacidad import evaluar, saltos_y_drenado
+import math
+from datetime import datetime, timedelta, timezone
+
+from pruebas.carga.resumir_capacidad import _criterio_lag, evaluar, saltos_y_drenado
 
 GIB = 2**30
 
@@ -58,30 +61,102 @@ def test_lag_sin_datos_no_pasa():
     assert not ok
 
 
+INICIO = datetime(2026, 11, 21, 21, 0, tzinfo=timezone.utc)
+
+
 def bloque(segundo, tree_size, next_index, log_id="elephant2027h1"):
-    return {"ts": f"2026-11-21T21:{segundo // 60:02d}:{segundo % 60:02d}+00:00", "log_id": log_id,
+    return {"ts": (INICIO + timedelta(seconds=segundo)).isoformat(), "log_id": log_id,
             "next_index": str(next_index), "tree_size": str(tree_size), "lag": str(tree_size - next_index)}
 
 
-def test_saltos_y_drenado_cuenta_saltos_drenados_y_segundos():
+def test_saltos_y_drenado_cuenta_saltos_segundos_y_fraccion_drenando():
     bloques = [
         bloque(0, 1_000, 1_000),                                            # al día
         bloque(10, 27_000, 1_256), bloque(20, 27_000, 14_000), bloque(36, 27_000, 27_000),  # salto 1: 26 s
         bloque(130, 53_000, 27_256), bloque(170, 53_000, 52_900),           # salto 2: 40 s (lag 100 < 256)
-        bloque(250, 80_000, 53_256), bloque(255, 80_000, 60_000),           # salto 3: no termina
+        bloque(250, 80_000, 53_256), bloque(255, 80_000, 60_000),           # salto 3: en curso al terminar
     ]
     r = saltos_y_drenado(bloques)["elephant2027h1"]
     assert r["saltos"] == 3
-    assert r["drenados"] == 2
+    assert r["en_curso"] is True                    # el último salto no cuenta como "no drenado"
     assert r["drenado_mediana_s"] == 33.0
     assert r["drenado_max_s"] == 40.0
     assert r["entre_saltos_mediana_s"] == 120.0
     assert r["entradas_por_salto_mediana"] == 26_000
+    assert r["fraccion_drenando"] == round((26 + 40 + 5) / 255, 3)   # el salto en curso suma sus 5 s
 
 
-def test_saltos_y_drenado_separa_por_log():
+def simular_consumidor(tasa, segundos=3600, cada=120, por_checkpoint=26_000):
+    """Lógica de refresco del Worker (ingesta/consumidor.py): solo vuelve a leer tree_size cuando ya alcanzó el
+    tamaño anterior, en bloques de 256. El log publica `por_checkpoint` entradas cada `cada` segundos (como
+    elephant). Devuelve las líneas "bloque" y el atraso real contra el log al terminar."""
+    publicado = lambda s_: por_checkpoint * (math.floor(s_ / cada) + 1)
+    bloques, ahora, leido = [], 0.0, 0
+    visto = publicado(0)
+    while ahora < segundos:
+        if leido >= visto:
+            if publicado(ahora) == visto:
+                ahora = (math.floor(ahora / cada) + 1) * cada      # espera el siguiente checkpoint
+                continue
+            visto = publicado(ahora)
+        n = min(256, visto - leido)
+        ahora += n / tasa
+        leido += n
+        bloques.append({**bloque(ahora, visto, leido), "_s": ahora})
+    return bloques, publicado(segundos) - leido
+
+
+def lag_por_minuto(bloques):
+    """Lo que vería ultimo_lag de muestrear_capacidad.sh: la última línea de los 5 minutos previos a cada muestra."""
+    serie = []
+    for m in range(1, 61):
+        corte = m * 60 - 8
+        previas = [b for b in bloques if corte - 300 <= b["_s"] <= corte]
+        serie.append((m, int(previas[-1]["lag"]) if previas else None))
+    return serie
+
+
+def test_consumidor_sano_pasa_y_drena_una_fraccion_chica_del_tiempo():
+    bloques, atraso = simular_consumidor(tasa=1_000)
+    _, ok, _ = _criterio_lag("elephant2027h1", lag_por_minuto(bloques))
+    assert ok
+    assert saltos_y_drenado(bloques)["elephant2027h1"]["fraccion_drenando"] < 0.3   # la corrida real dio 0.219
+    assert atraso <= 26_000
+
+
+def test_consumidor_lento_aprueba_el_lag_minimo_pero_la_fraccion_drenando_lo_delata():
+    # A 200 entradas/s contra 217/s del log, el lag de las líneas "bloque" vuelve a bajar en cada ciclo (se mide
+    # contra un tree_size viejo) y el criterio del mínimo aprueba aunque el atraso real crece sin parar.
+    bloques, atraso = simular_consumidor(tasa=200)
+    _, ok, _ = _criterio_lag("elephant2027h1", lag_por_minuto(bloques))
+    assert ok                                                          # el límite conocido del criterio
+    assert atraso > 50_000
+    assert saltos_y_drenado(bloques)["elephant2027h1"]["fraccion_drenando"] > 0.95
+
+
+def test_consumidor_colgado_a_media_rafaga_cuenta_hasta_el_final_de_la_ventana():
+    # Deja de escribir líneas a los 1,000 s con lag alto: el tiempo colgado cuenta como ocupado y se ve el silencio.
+    bloques = [b for b in simular_consumidor(tasa=1_000)[0] if b["_s"] <= 1_000]
+    bloques.append(bloque(1_001, int(bloques[-1]["tree_size"]) + 26_000, int(bloques[-1]["next_index"])))
+    r = saltos_y_drenado(bloques, desde=INICIO, hasta=INICIO + timedelta(seconds=3_600))["elephant2027h1"]
+    assert r["en_curso"] is True
+    assert r["silencio_final_s"] == 2_599.0
+    assert r["fraccion_drenando"] > 0.7
+
+
+def test_criterio_lag_cuenta_las_muestras_vacias():
+    serie = [(m, 0) for m in range(1, 51)] + [(m, None) for m in range(51, 61)]
+    serie[50] = (51, 0)
+    _, ok, detalle = _criterio_lag("elephant2027h1", serie)
+    assert ok
+    assert "muestras vacías: 0 de 10 al inicio, 9 de 10 al final" in detalle
+
+
+def test_saltos_y_drenado_separa_por_log_y_lista_los_logs_sin_lineas():
     bloques = [bloque(0, 100, 100), bloque(5, 400, 300),
                bloque(0, 5_000, 5_000, "parcelyard2027h1"), bloque(1, 5_100, 5_100, "parcelyard2027h1")]
     r = saltos_y_drenado(bloques)
-    assert r["elephant2027h1"]["saltos"] == 1 and r["elephant2027h1"]["drenados"] == 1
-    assert r["parcelyard2027h1"]["saltos"] == 1 and r["parcelyard2027h1"]["drenados"] == 1
+    assert r["elephant2027h1"]["saltos"] == 1 and r["elephant2027h1"]["en_curso"] is False
+    assert r["parcelyard2027h1"]["saltos"] == 1
+    solo_uno = saltos_y_drenado([b for b in bloques if b["log_id"] == "parcelyard2027h1"])
+    assert solo_uno["elephant2027h1"]["filas"] == 0    # un consumidor sin líneas "bloque" no desaparece de la tabla
