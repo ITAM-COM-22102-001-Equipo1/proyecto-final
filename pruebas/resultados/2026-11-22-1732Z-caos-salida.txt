@@ -1,0 +1,64 @@
+=== elephant2027h1
+A = 1040051343; esperando 120 s de ingesta normal…
+Esperando a que el consumidor esté drenando (≥ 1024 entradas pendientes)…
+docker exec: código 0; stderr: ''
+Disparo: lag en la línea = 10724; K = 1040069632; tree_size = 1040080356; pendientes al morir = 10724; docker exec = 64 ms; lectura de K = 71 ms; bloques tras el disparo = 0 (último next_index = -); avisos tras el disparo = 0 → a mitad de un bloque: sí
+SIGKILL enviado; RestartCount antes = 0
+Reiniciado solo (RestartCount = 1); esperando 120 s…
+# Prueba de caos: elephant2027h1 (2026-11-22, 17:36 UTC)
+
+SIGKILL al proceso del consumidor desde dentro del contenedor, a mitad de un bloque, sin intervención manual.
+Clúster con 3 nodo(s) de Cassandra. El disparo esperó una línea "bloque" con al menos 1024 entradas
+pendientes, mató en ese instante y leyó el checkpoint (K) con una sesión ya abierta. La corrida es válida
+si al morir quedaba un bloque completo por escribir (tree_size − K ≥ 256), el consumidor no registró
+avisos ni errores después de la línea del disparo y K se leyó a más tardar 1 s después de esa línea.
+
+| Medida | Valor |
+|---|---|
+| Checkpoint antes (A) | 1040051343 |
+| Entradas pendientes en la línea del disparo | 10724 |
+| Milisegundos de esa línea al regreso de `docker exec` / a la lectura de K | 64 / 71 |
+| Bloques confirmados entre el disparo y la muerte (último next_index) | 0 (-) |
+| Avisos o errores del consumidor entre el disparo y la muerte | 0 |
+| Checkpoint al matar (K) | 1040069632 |
+| Pendientes al morir (tree_size − K) | 10724 |
+| A mitad de un bloque | sí |
+| Checkpoint 120 s después del reinicio (B) | 1040088832 |
+| RestartCount antes → después | 0 → 1 |
+| Entradas verificadas en [A, B) | 37489 |
+| Huecos | 0 |
+
+Resultado: **aprobada**: murió a mitad de un bloque, se reinició solo, avanzó y no perdió entradas.
+código: 0
+=== parcelyard2027h1
+A = 970685440; esperando 120 s de ingesta normal…
+Esperando a que el consumidor esté drenando (≥ 1024 entradas pendientes)…
+docker exec: código 0; stderr: ''
+Disparo: lag en la línea = 1322; K = 970712576; tree_size = 970713898; pendientes al morir = 1322; docker exec = 64 ms; lectura de K = 69 ms; bloques tras el disparo = 0 (último next_index = -); avisos tras el disparo = 0 → a mitad de un bloque: sí
+SIGKILL enviado; RestartCount antes = 0
+Reiniciado solo (RestartCount = 1); esperando 120 s…
+# Prueba de caos: parcelyard2027h1 (2026-11-22, 17:40 UTC)
+
+SIGKILL al proceso del consumidor desde dentro del contenedor, a mitad de un bloque, sin intervención manual.
+Clúster con 3 nodo(s) de Cassandra. El disparo esperó una línea "bloque" con al menos 1024 entradas
+pendientes, mató en ese instante y leyó el checkpoint (K) con una sesión ya abierta. La corrida es válida
+si al morir quedaba un bloque completo por escribir (tree_size − K ≥ 256), el consumidor no registró
+avisos ni errores después de la línea del disparo y K se leyó a más tardar 1 s después de esa línea.
+
+| Medida | Valor |
+|---|---|
+| Checkpoint antes (A) | 970685440 |
+| Entradas pendientes en la línea del disparo | 1322 |
+| Milisegundos de esa línea al regreso de `docker exec` / a la lectura de K | 64 / 69 |
+| Bloques confirmados entre el disparo y la muerte (último next_index) | 0 (-) |
+| Avisos o errores del consumidor entre el disparo y la muerte | 0 |
+| Checkpoint al matar (K) | 970712576 |
+| Pendientes al morir (tree_size − K) | 1322 |
+| A mitad de un bloque | sí |
+| Checkpoint 120 s después del reinicio (B) | 970737664 |
+| RestartCount antes → después | 0 → 1 |
+| Entradas verificadas en [A, B) | 52224 |
+| Huecos | 0 |
+
+Resultado: **aprobada**: murió a mitad de un bloque, se reinició solo, avanzó y no perdió entradas.
+código: 0
