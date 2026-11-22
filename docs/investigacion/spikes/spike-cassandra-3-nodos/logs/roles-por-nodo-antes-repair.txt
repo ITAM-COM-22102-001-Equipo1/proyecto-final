@@ -1,0 +1,6 @@
+== spike-c3-cassandra-1: claves en system_auth.roles (sstables locales tras flush)
+[ [ "cassandra" ]][ [ "admin_huella" ]]
+== spike-c3-cassandra-2: claves en system_auth.roles (sstables locales tras flush)
+[ [ "admin_huella" ]]
+== spike-c3-cassandra-3: claves en system_auth.roles (sstables locales tras flush)
+[ [ "admin_huella" ]]

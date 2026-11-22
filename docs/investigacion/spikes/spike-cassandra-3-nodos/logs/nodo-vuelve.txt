@@ -1,0 +1,18 @@
+--- docker start cassandra-3 17:39:40
+healthy tras 17 s; ip=172.25.0.4
+dir de hints de cassandra-1 vacio tras 74 s (archivos=0)
+INFO  [HintsDispatcher:1] 2026-11-15T23:37:47,898 HintsStore.java:232 - Deleted hint file 136a631c-a709-4e02-9e6e-87c7e44fc135-1794785847707-2.hints
+INFO  [HintsDispatcher:1] 2026-11-15T23:37:47,900 HintsDispatchExecutor.java:300 - Finished hinted handoff of file 136a631c-a709-4e02-9e6e-87c7e44fc135-1794785847707-2.hints to endpoint /172.25.0.4:7000: 136a631c-a709-4e
+INFO  [HintsDispatcher:2] 2026-11-15T23:38:37,874 HintsStore.java:232 - Deleted hint file ce87caf8-8c40-49a1-99e6-09d7209c6d2c-1794785897863-2.hints
+INFO  [HintsDispatcher:2] 2026-11-15T23:38:37,874 HintsDispatchExecutor.java:300 - Finished hinted handoff of file ce87caf8-8c40-49a1-99e6-09d7209c6d2c-1794785897863-2.hints to endpoint /172.25.0.3:7000: ce87caf8-8c40-49
+INFO  [HintsDispatcher:3] 2026-11-15T23:40:54,263 HintsStore.java:232 - Deleted hint file 136a631c-a709-4e02-9e6e-87c7e44fc135-1794785887673-2.hints
+INFO  [HintsDispatcher:3] 2026-11-15T23:40:54,276 HintsDispatchExecutor.java:300 - Finished hinted handoff of file 136a631c-a709-4e02-9e6e-87c7e44fc135-1794785887673-2.hints to endpoint /172.25.0.4:7000: 136a631c-a709-4e
+INFO  [PerDiskMemtableFlushWriter_0:2] 2026-11-15T23:39:46,347 Flushing.java:179 - Completed flushing /var/lib/cassandra/data/system/local-7ad54392bcdd35a684174e047860b377/nb-13-big-Data.db (29B) for 
+INFO  [PerDiskMemtableFlushWriter_0:1] 2026-11-15T23:40:25,175 Flushing.java:179 - Completed flushing /var/lib/cassandra/data/ct/entradas-4363ee70e14d11f1bf1c5b7d1f028454/nb-3-big-Data.db (9.304MiB) f
+INFO  [PerDiskMemtableFlushWriter_0:3] 2026-11-15T23:40:52,297 Flushing.java:179 - Completed flushing /var/lib/cassandra/data/ct/entradas-4363ee70e14d11f1bf1c5b7d1f028454/nb-4-big-Data.db (9.308MiB) f
+nodo1 local_write_count=60000
+nodo2 local_write_count=60001
+nodo3 local_write_count=40740
+UN  172.25.0.2  8.74 MiB  16      100.0%            749af90f-1d8c-4599-b1fd-a79ed6cac1cd  rack1
+UN  172.25.0.4  6.01 MiB  16      100.0%            136a631c-a709-4e02-9e6e-87c7e44fc135  rack1
+UN  172.25.0.3  8.2 MiB   16      100.0%            ce87caf8-8c40-49a1-99e6-09d7209c6d2c  rack1

@@ -218,3 +218,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Proyecto: llaves, datos privados y descargas nunca se versionan
+.env.*
+!.env.example
+*.key
+*.pem
+id_*
+datos/privado/
+datos/descargas/

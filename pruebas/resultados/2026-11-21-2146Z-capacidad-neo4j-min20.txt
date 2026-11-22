@@ -1,0 +1,14 @@
+nodeCount, relationshipCount, projectMillis
+50000, 200000, 1099
+componentCount, mayor, mediana, preProcessingMillis, computeMillis
+2058, 50, 2, 2, 109
+componentes, mayor, menor
+2058, 50, 1
+componentCount, nodePropertiesWritten, computeMillis, mutateMillis
+2058, 50000, 33, 1
+componentes_desde_mutate, mayor
+2058, 50
+memoryUsage, sizeInBytes
+"8187 KiB", 8383592
+requiredMemory
+"390 KiB"

@@ -1,0 +1,19 @@
+--- v2 (IP fija, semilla 10.77.0.11): docker stop cassandra-1 18:06:39
+real	0m1.478s
+exit=137
+--- docker restart cassandra-3 con la semilla caida
+spike-c3-cassandra-3 running/healthy tras 22 s ip=10.77.0.13 reinicios=0
+2026-11-16T00:06:43,222 Config.java:1371 - Node configuration:[allocate_tokens_for_keyspace=null; allocate_tokens_for_local_replication_factor=3; allow_extra_insecure_udfs=false; a
+2026-11-16T00:06:53,192 Gossiper.java:2333 - Received an ack from /10.77.0.12:7000, who isn't a seed. Ensure your seed list includes a live node. Exiting shadow round
+2026-11-16T00:07:02,526 CassandraDaemon.java:744 - Startup complete
+--- docker compose up --force-recreate --no-deps cassandra-3 (contenedor NUEVO) con la semilla caida
+spike-c3-cassandra-3 running/healthy tras 19 s ip=10.77.0.13 reinicios=0
+DN  10.77.0.11  24.84 MiB  16      100.0%            a62d8334-6a83-46d1-bba5-a69e39c3d172  rack1
+UN  10.77.0.13  26.76 MiB  16      100.0%            7c96b05b-ae15-42f0-a885-3103493a6171  rack1
+UN  10.77.0.12  24.97 MiB  16      100.0%            9ae4da67-a3ce-4808-b94a-cf3eae35ec49  rack1
+{"etiqueta": "v2-semilla-caida", "modo": "escribir", "cl": "LOCAL_QUORUM", "hosts": "cassandra-1,cassandra-2,cassandra-3", "conexion_s": 0.59, "hosts_vistos": ["10.77.0.11:UP", "10.77.0.12:UP", "10.77.0.13:UP"], "filas": 5120, "ok": 5120, "fallidas": 0, "fallas_por_tipo": {}, "segundos": 2.12, "filas_por_s": 2419, "bloque256_ms"
+--- docker start cassandra-1
+spike-c3-cassandra-1 running/healthy tras 23 s ip=10.77.0.11 reinicios=0
+UN  10.77.0.11  26.68 MiB  16      100.0%            a62d8334-6a83-46d1-bba5-a69e39c3d172  rack1
+UN  10.77.0.13  26.76 MiB  16      100.0%            7c96b05b-ae15-42f0-a885-3103493a6171  rack1
+UN  10.77.0.12  24.97 MiB  16      100.0%            9ae4da67-a3ce-4808-b94a-cf3eae35ec49  rack1

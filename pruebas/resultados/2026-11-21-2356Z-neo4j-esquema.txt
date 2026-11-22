@@ -1,0 +1,51 @@
+## 2026-11-21T23:56:31Z Neo4j en ESCRITURA (NEO4J_SOLO_LECTURA vacío)
+ Container huella-neo4j-1 Waiting 
+ Container huella-neo4j-1 Healthy 
+access
+"read-write"
+
+## infra/neo4j/borrar_sintetica.cypher
+nodos_dom
+0
+   (salida: 0)
+
+## infra/neo4j/esquema.cypher
+name, type, labelsOrTypes, properties
+"ca_nombre", "UNIQUENESS", ["CA"], ["nombre"]
+"certificado_tbs_sha256", "UNIQUENESS", ["Certificado"], ["tbs_sha256"]
+"contrato_id", "UNIQUENESS", ["Contrato"], ["id"]
+"dependencia_clave", "UNIQUENESS", ["Dependencia"], ["clave"]
+"dominio_nombre", "UNIQUENESS", ["Dominio"], ["nombre"]
+"marca_nombre", "UNIQUENESS", ["Marca"], ["nombre"]
+"proveedor_rfc", "UNIQUENESS", ["Proveedor"], ["rfc"]
+   (salida: 0)
+
+## infra/neo4j/fixture_acceso.cypher
+nodos, relaciones
+5, 3
+   (salida: 0)
+
+## infra/neo4j/verificar_gds.cypher
+gds_version
+"2.13.15"
+graphName, nodeCount, relationshipCount
+"verif_gds", 5, 6
+id, componentId
+1, 0
+2, 0
+3, 0
+4, 3
+5, 3
+componentes, resultado
+2, "OK"
+proyeccion_borrada
+"verif_gds"
+   (salida: 0)
+
+## 2026-11-21T23:57:42Z Neo4j de vuelta en SOLO LECTURA
+ Container huella-neo4j-1 Waiting 
+ Container huella-neo4j-1 Healthy 
+access
+"read-only"
+etiquetas, nodos
+["PruebaAcceso"], 5

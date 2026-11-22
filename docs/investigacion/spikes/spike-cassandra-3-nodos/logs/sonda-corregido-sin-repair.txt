@@ -1,0 +1,1 @@
+TOTAL ok/falla por coordinador: {'cassandra-1': '4/0', 'cassandra-2': '4/0', 'cassandra-3': '4/0'}

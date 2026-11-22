@@ -1,0 +1,13 @@
+# Logs de Certificate Transparency que se leen. Shards 2027h1: reciben certificados que vencen en el primer semestre de 2027.
+logs:
+  - id: elephant2027h1
+    tipo: rfc6962
+    url: https://elephant2027h1.ct.sectigo.com/
+  - id: parcelyard2027h1
+    tipo: tiled
+    url: https://storage.googleapis.com/parcelyard2027h1.prod.certificate.transparency.goog/
+  # Respaldo si Elephant deja de responder o pasa a solo lectura (D14; Sectigo, tiled, ~161 ev/s).
+  # El 16-nov se leyó un tile con TiledLog sin errores. Pasos del cambio: spec §5.1.
+  # - id: monument2027h1
+  #   tipo: tiled
+  #   url: https://monument2027h1.mon.ct.sectigo.com/

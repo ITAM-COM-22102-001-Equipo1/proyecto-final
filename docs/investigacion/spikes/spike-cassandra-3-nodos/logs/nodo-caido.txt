@@ -1,0 +1,36 @@
+nodo1 local_write_count=20000
+nodo2 local_write_count=20000
+nodo3 local_write_count=20004
+--- docker stop cassandra-3 17:38:01
+spike-c3-cassandra-3  real	0m1.385s user	0m0.014s sys	0m0.016s 
+exit=137 oom=false
+INFO  [StorageServiceShutdownHook] 2026-11-15T23:38:01,913 Gossiper.java:2289 - Announcing shutdown
+INFO  [StorageServiceShutdownHook] 2026-11-15T23:38:01,915 StorageService.java:3320 - Node /172.25.0.4:7000 state jump to shutdown
+INFO  [StorageServiceShutdownHook] 2026-11-15T23:38:01,928 StorageService.java:3320 - Node /172.25.0.4:7000 state jump to shutdown
+INFO  [Messaging-EventLoop-3-8] 2026-11-15T23:38:02,126 InboundConnectionInitiator.java:510 - /172.25.0.3:7000(/172.25.0.3:48710)->/172.25.0.4:7000-URGENT_MESSA
+INFO  [Messaging-EventLoop-3-1] 2026-11-15T23:38:02,127 InboundConnectionInitiator.java:510 - /172.25.0.2:7000(/172.25.0.2:53498)->/172.25.0.4:7000-URGENT_MESSA
+INFO  [GossipStage:1] 2026-11-15T23:38:02,127 FailureDetector.java:505 - Overriding cassandra.fd_max_interval_ms from 2000000000ms to 2000ms
+UN  172.25.0.2  3.05 MiB    16      100.0%            749af90f-1d8c-4599-b1fd-a79ed6cac1cd  rack1
+DN  172.25.0.4  132.75 KiB  16      100.0%            136a631c-a709-4e02-9e6e-87c7e44fc135  rack1
+UN  172.25.0.3  132.69 KiB  16      100.0%            ce87caf8-8c40-49a1-99e6-09d7209c6d2c  rack1
+--- carga 2: 20000 filas LOCAL_QUORUM con cassandra-3 caido 17:38:04
+{"etiqueta": "carga2-nodo3-caido", "modo": "escribir", "cl": "LOCAL_QUORUM", "hosts": "cassandra-1", "conexion_s": 0.75, "hosts_vistos": ["172.25.0.2:UP", "172.25.0.3:UP", "172.25.0.4:UP"], "filas": 20000, "ok": 19991, "fallidas": 9, "fallas_por_tipo": {"WriteTimeout: Error from server: code=1100 [Coordinator node timed out waiting for replica nodes' responses] message=\"Operation timed out - received only 1 responses.\" info={": 9}, "segundos": 9.97, "filas_por_s": 2006, "bloque256_ms": {"p50": 40.8, "p95": 465.0, "max": 2066.7}}
+--- carga 3: 2560 filas con ALL 17:38:15
+{"etiqueta": "carga3-ALL", "modo": "escribir", "cl": "ALL", "hosts": "cassandra-1", "conexion_s": 3.31, "hosts_vistos": ["172.25.0.2:UP", "172.25.0.3:UP", "172.25.0.4:DOWN"], "filas": 2560, "ok": 0, "fallidas": 2560, "fallas_por_tipo": {"Unavailable: Error from server: code=1000 [Unavailable exception] message=\"Cannot achieve consistency level ALL\" info={'consistency': 'ALL', 'required_replicas': 3, 'alive_r": 2560}, "segundos": 1.08, "filas_por_s": 2372, "bloque256_ms": {"p50": 46.6, "p95": 243.3, "max": 340.0}}
+--- carga 2b: otras 20000 filas LOCAL_QUORUM, cassandra-3 sigue caido 17:38:54
+{"etiqueta": "carga2b-nodo3-caido", "modo": "escribir", "cl": "LOCAL_QUORUM", "hosts": "cassandra-1", "conexion_s": 0.34, "hosts_vistos": ["172.25.0.2:UP", "172.25.0.3:UP", "172.25.0.4:UP"], "filas": 20000, "ok": 20000, "fallidas": 0, "fallas_por_tipo": {}, "segundos": 5.55, "filas_por_s": 3601, "bloque256_ms": {"p50": 34.0, "p95": 99.8, "max": 1406.4}}
+--- hints 17:39:02
+[spike-c3-cassandra-1] listpendinghints:
+This node does not have any pending hints
+[spike-c3-cassandra-1] hints dir: 26M archivos=       1
+Pool Name                      Active Pending Completed Blocked All time blocked
+HintsDispatcher                0      0       2         0       0               
+[spike-c3-cassandra-2] listpendinghints:
+This node does not have any pending hints
+[spike-c3-cassandra-2] hints dir: 4.0K archivos=       0
+Pool Name                      Active Pending Completed Blocked All time blocked
+HintsDispatcher                0      0       0         0       0               
+Hinted handoff is running
+--- conteo LOCAL_QUORUM y ALL con nodo caido
+{"etiqueta": "conteo-LQ-caido", "modo": "contar", "cl": "LOCAL_QUORUM", "hosts": "cassandra-1", "conexion_s": 0.64, "hosts_vistos": ["172.25.0.2:UP", "172.25.0.3:UP", "172.25.0.4:UP"], "filas_contadas": 60000, "esperado": 62560, "segundos": 0.96}
+{"etiqueta": "conteo-ALL-caido", "modo": "contar", "cl": "ALL", "hosts": "cassandra-1", "conexion_s": 0.36, "hosts_vistos": ["172.25.0.2:UP", "172.25.0.3:UP", "172.25.0.4:UP"], "error": "Unavailable: Error from server: code=1000 [Unavailable exception] message=\"Cannot achieve consistency level ALL\" info={'consistency': 'ALL', 'required_replicas': 3, 'alive_replicas': 2}"}

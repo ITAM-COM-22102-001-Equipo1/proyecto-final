@@ -1,0 +1,85 @@
+# Spike 15-nov-2026, version 2 (la que funciono): cluster de 3 nodos de la Tarea 7 (Plan 1).
+# Cambios contra la v1 (compose-v1-semilla-por-nombre.yml), ambos por fallas observadas:
+#  - IPs fijas por nodo: al recrear un nodo con otro detenido, Docker le dio la IP del detenido y Cassandra
+#    se nego a arrancar ("A node with address /172.25.0.2:7000 already exists, cancelling join").
+#  - Semilla por IP: con CASSANDRA_SEEDS=cassandra-1 y cassandra-1 detenido, Docker no resuelve el nombre y
+#    los otros nodos no pueden reiniciar ("The seed provider lists no seeds").
+# Diferencias deliberadas con la Tarea 7: MAX_HEAP_SIZE 512M / mem_limit 1g (prod: 1200M / 2g), puerto 19042.
+name: spike-c3
+
+x-cassandra: &cassandra
+  image: spike-c3-cassandra:5.0.9
+  pull_policy: never            # la imagen la construye cassandra-1; evita el 'pull access denied' de los otros dos
+  mem_limit: 1g
+  environment: &cass-env
+    CASSANDRA_SEEDS: "10.77.0.11"
+    MAX_HEAP_SIZE: 512M
+  healthcheck:
+    # Sin credenciales: el puerto CQL abre solo cuando el nodo termino de unirse al anillo
+    test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/9042' || exit 1"]
+    interval: 15s
+    timeout: 5s
+    retries: 4
+    start_period: 300s
+    start_interval: 3s
+  restart: unless-stopped
+
+services:
+  cassandra-1:
+    <<: *cassandra
+    build: ./cassandra            # solo aqui: con build en los 3 y la misma etiqueta, `up --build` falla ('already exists')
+    pull_policy: build
+    container_name: spike-c3-cassandra-1
+    hostname: cassandra-1
+    ports:
+      - "127.0.0.1:19042:9042"
+    networks:
+      ct: {ipv4_address: 10.77.0.11}
+    volumes:
+      - datos1:/var/lib/cassandra
+  cassandra-2:
+    <<: *cassandra
+    container_name: spike-c3-cassandra-2
+    hostname: cassandra-2
+    environment:
+      <<: *cass-env
+      JVM_EXTRA_OPTS: "-XX:NativeMemoryTracking=summary"   # solo para medir el desglose de memoria
+    networks:
+      ct: {ipv4_address: 10.77.0.12}
+    volumes:
+      - datos2:/var/lib/cassandra
+    depends_on:
+      cassandra-1: {condition: service_healthy}
+  cassandra-3:
+    <<: *cassandra
+    container_name: spike-c3-cassandra-3
+    hostname: cassandra-3
+    networks:
+      ct: {ipv4_address: 10.77.0.13}
+    volumes:
+      - datos3:/var/lib/cassandra
+    depends_on:
+      cassandra-2: {condition: service_healthy}
+  cliente:
+    build: ./cliente
+    image: spike-c3-cliente:latest
+    container_name: spike-c3-cliente
+    profiles: ["cliente"]
+    entrypoint: ["sleep", "infinity"]
+    mem_limit: 512m
+    networks:
+      ct: {ipv4_address: 10.77.0.50}
+    volumes:
+      - ./scripts:/scripts:ro
+      - ./cql:/cql:ro
+
+networks:
+  ct:
+    ipam:
+      config:
+        - subnet: 10.77.0.0/24
+
+volumes:
+  datos1:
+  datos2:
+  datos3:

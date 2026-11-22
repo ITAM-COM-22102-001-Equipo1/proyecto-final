@@ -1,0 +1,64 @@
+com.sun.management:type=DiagnosticCommand
+
+Native Memory Tracking:
+
+(Omitting categories weighting less than 1MB)
+
+Total: reserved=2248MB, committed=978MB
+       malloc: 268MB #369388
+       mmap:   reserved=1981MB, committed=711MB
+
+-                 Java Heap (reserved=512MB, committed=512MB)
+                            (mmap: reserved=512MB, committed=512MB) 
+ 
+-                     Class (reserved=1025MB, committed=9MB)
+                            (classes #12685)
+                            (  instance classes #11876, array classes #809)
+                            (malloc=1MB #28127) (at peak) 
+                            (mmap: reserved=1024MB, committed=7MB) 
+                            (  Metadata:   )
+                            (    reserved=64MB, committed=50MB)
+                            (    used=50MB)
+                            (    waste=0MB =0.69%)
+                            (  Class space:)
+                            (    reserved=1024MB, committed=7MB)
+                            (    used=7MB)
+                            (    waste=0MB =3.84%)
+ 
+-                    Thread (reserved=72MB, committed=52MB)
+                            (thread #120)
+                            (stack: reserved=72MB, committed=52MB)
+ 
+-                      Code (reserved=244MB, committed=29MB)
+                            (malloc=2MB #11349) (peak=2MB #11348) 
+                            (mmap: reserved=242MB, committed=28MB) 
+ 
+-                        GC (reserved=68MB, committed=68MB)
+                            (malloc=17MB #9416) (peak=17MB #9695) 
+                            (mmap: reserved=51MB, committed=51MB) 
+ 
+-                  Compiler (reserved=1MB, committed=1MB)
+ 
+-                  Internal (reserved=1MB, committed=1MB)
+                            (malloc=1MB #13621) (peak=1MB #13620) 
+ 
+-                     Other (reserved=227MB, committed=227MB)
+                            (malloc=227MB #107) (peak=229MB #115) 
+ 
+-                    Symbol (reserved=12MB, committed=12MB)
+                            (malloc=11MB #300297) (at peak) 
+                            (arena=1MB #1) (at peak)
+ 
+-    Native Memory Tracking (reserved=6MB, committed=6MB)
+                            (tracking overhead=6MB)
+ 
+-        Shared class space (reserved=16MB, committed=10MB)
+                            (mmap: reserved=16MB, committed=10MB) 
+ 
+-               Arena Chunk (reserved=1MB, committed=1MB)
+                            (malloc=1MB #325) (peak=26MB #868) 
+ 
+-                 Metaspace (reserved=64MB, committed=51MB)
+                            (mmap: reserved=64MB, committed=50MB) 
+ 
+

@@ -1,0 +1,8 @@
+--- sonda admin_huella ANTES del repair 17:33:42
+ronda 1: cassandra-1=OK  cassandra-2=OK  cassandra-3=OK
+ronda 2: cassandra-1=FALLA(Failed to authenticate to 172.25.0.2:9042: Error from server: code=010)  cassandra-2=OK  cassandra-3=OK
+ronda 3: cassandra-1=OK  cassandra-2=OK  cassandra-3=OK
+ronda 4: cassandra-1=OK  cassandra-2=OK  cassandra-3=OK
+ronda 5: cassandra-1=OK  cassandra-2=OK  cassandra-3=OK
+ronda 6: cassandra-1=OK  cassandra-2=OK  cassandra-3=OK
+TOTAL ok/falla por coordinador: {'cassandra-1': '5/1', 'cassandra-2': '6/0', 'cassandra-3': '6/0'}

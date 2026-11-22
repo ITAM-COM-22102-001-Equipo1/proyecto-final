@@ -1,0 +1,1 @@
+{"etiqueta": "carga1-3nodos", "modo": "escribir", "cl": "LOCAL_QUORUM", "hosts": "cassandra-1", "conexion_s": 0.38, "hosts_vistos": ["172.25.0.2:UP", "172.25.0.3:UP", "172.25.0.4:UP"], "filas": 20000, "ok": 20000, "fallidas": 0, "fallas_por_tipo": {}, "segundos": 11.11, "filas_por_s": 1800, "bloque256_ms": {"p50": 66.0, "p95": 287.4, "max": 1910.8}}

@@ -1,0 +1,14 @@
+inicio 18:16:30
+arranque: running/healthy tras 62 s
+-Xms1200M -Xmx1200M MaxDirectMemorySize=979M 
+init rc=0 ([   7.7s] OK ( 0.01s) GRANT ALL PERMISSIONS ON KEYSPACE ct T)
+reposo: 18:18:10	cur=1876 anon=1799 anon_thp=1218 file=67 swap=0 max 0 oom_kill 0 
+--- carga sostenida 1500/s x 180 s 18:18:11
+{"etiqueta": "prod1-1500", "modo": "escribir", "cl": "LOCAL_QUORUM", "hosts": "spike-c3-prod1", "conexion_s": 0.22, "hosts_vistos": ["172.25.0.2:UP"], "filas": 270000, "ok": 270000, "fallidas": 0, "fallas_por_tipo": {}, "segundos": 180.05, "filas_por_s": 1500, "bloque256_ms": {"p50": 38.2, "p95": 89.8, "max": 441.6}}
+--- rafaga a velocidad maxima 150000 filas 18:21:13
+{"etiqueta": "prod1-rafaga", "modo": "escribir", "cl": "LOCAL_QUORUM", "hosts": "spike-c3-prod1", "conexion_s": 0.22, "hosts_vistos": ["172.25.0.2:UP"], "filas": 150000, "ok": 150000, "fallidas": 0, "fallas_por_tipo": {}, "segundos": 15.56, "filas_por_s": 9643, "bloque256_ms": {"p50": 17.5, "p95": 82.1, "max": 703.7}}
+--- flush + compactacion 18:21:30
+fin 18:21:43: estado=running OOMKilled=false exit=0
+RESUMEN muestras=100 anon_max=1903MiB cur_max=2047MiB anon_thp_max=1226MiB
+ultima muestra: 18:21:42	cur=1944 anon=1821 anon_thp=1226 file=105 swap=0 max 2616 oom_kill 0 
+eventos docker: 

@@ -1,0 +1,3 @@
+nodo1 SSTable count=2; nodo1 Old SSTable count=0; nodo1 Space used (live)=28537355; nodo1 Number of partitions (estimate)=4; 
+nodo2 SSTable count=1; nodo2 Old SSTable count=0; nodo2 Space used (live)=28531308; nodo2 Number of partitions (estimate)=4; 
+nodo3 SSTable count=2; nodo3 Old SSTable count=0; nodo3 Space used (live)=28537355; nodo3 Number of partitions (estimate)=4; 

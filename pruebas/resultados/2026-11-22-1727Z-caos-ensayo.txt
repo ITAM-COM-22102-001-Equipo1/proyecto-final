@@ -1,0 +1,14 @@
+=== elephant2027h1
+A = 1039993993; esperando 120 s de ingesta normal…
+Esperando a que el consumidor esté drenando (≥ 1024 entradas pendientes)…
+docker exec: código 0; stderr: ''
+Disparo: lag en la línea = 19376; K = 1040001792; tree_size = 1040021168; pendientes al morir = 19376; docker exec = 70 ms; lectura de K = 75 ms; bloques tras el disparo = 2 (último next_index = 1040002304); avisos tras el disparo = 0 → a mitad de un bloque: sí
+Ensayo: no se mató nada (RestartCount = 0, running = true)
+código: 0
+=== parcelyard2027h1
+A = 970594304; esperando 120 s de ingesta normal…
+Esperando a que el consumidor esté drenando (≥ 1024 entradas pendientes)…
+docker exec: código 0; stderr: ''
+Disparo: lag en la línea = 1780; K = 970622976; tree_size = 970624756; pendientes al morir = 1780; docker exec = 84 ms; lectura de K = 88 ms; bloques tras el disparo = 6 (último next_index = 970624512); avisos tras el disparo = 0 → a mitad de un bloque: sí
+Ensayo: no se mató nada (RestartCount = 0, running = true)
+código: 0

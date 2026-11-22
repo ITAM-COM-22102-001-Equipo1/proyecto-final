@@ -32,7 +32,7 @@ Eso sirve al proyecto porque un sitio que se hace pasar por el SAT, por un banco
 |---|---|
 | Datos reales | Certificados emitidos por CAs reales, leídos de logs en producción |
 | Al menos 10 atributos por evento | 17 atributos (sección 4.3) |
-| Al menos 1 evento por segundo en promedio | ~465 eventos/s entre los dos logs (sección 5) |
+| Al menos 1 evento por segundo en promedio | 472.5 eventos/s en la tarde y 496.1 en la madrugada entre los dos logs, en dos mediciones de 60 minutos (sección 5) |
 
 **Logs elegidos.** Son dos shards 2027h1: reciben los certificados que vencen en el primer semestre de 2027.
 
@@ -50,6 +50,7 @@ Wyvern se descartó porque es más lento que lo que crece. El cambio de un log a
 - RFC 6962, *Certificate Transparency*: https://www.rfc-editor.org/rfc/rfc6962
 - static-ct-api, la API de los logs *tiled*: https://c2sp.org/static-ct-api
 - Política de CT de Chrome: https://googlechrome.github.io/CertificateTransparency/ct_policy.html
+- Política de logs de Chrome (obligaciones de los operadores): https://googlechrome.github.io/CertificateTransparency/log_policy.html
 - Elephant2027h1: https://elephant2027h1.ct.sectigo.com/ (cabeza firmada en `ct/v1/get-sth`)
 - ParcelYard2027h1: https://storage.googleapis.com/parcelyard2027h1.prod.certificate.transparency.goog/ (cabeza firmada en `checkpoint`)
 - Monument2027h1 (respaldo): https://monument2027h1.mon.ct.sectigo.com/
@@ -67,7 +68,7 @@ El mismo certificado suele aparecer varias veces: como precertificado y como cer
 
 - **Operadores de los logs.** Sectigo opera Elephant y Monument; Google opera ParcelYard. Cada operador firma cada entrada (SCT) y la cabeza del árbol (STH en RFC 6962, *checkpoint* en los logs *tiled*), así que cualquiera puede comprobar que el log no se alteró (Laurie et al., 2013).
 - **Autores del contenido.** Las CAs emiten los certificados a petición de quien controla cada dominio. En un tile de muestra de ParcelYard (256 entradas del 15-nov-2026) los emisores fueron Let's Encrypt (129), Google Trust Services (97), GoDaddy (19), Sectigo (2) y otros (9).
-- **Términos de uso.** Los logs son públicos por diseño, para que cualquiera los audite. *Pendiente: verificar si Sectigo o Google publican términos específicos para leerlos.* El consumidor se identifica con un `User-Agent` descriptivo y, ante HTTP 429 o 5xx, reintenta con espera exponencial.
+- **Términos de uso.** Los logs son públicos por diseño, para que cualquiera los audite (Laurie et al., 2013). Ni Sectigo ni Google publican términos específicos para leerlos (revisado el 17-nov-2026), y los términos generales del sitio web de Sectigo no mencionan los logs. A los dos les aplica la política de logs de Chrome: un log incluido no puede poner condiciones para obtener ni compartir sus datos, y sus límites de tasa deben dejar que un cliente bien portado lea más rápido de lo que crece el log (Google, s. f.-c). Sectigo publicó sus límites en julio de 2025: ninguno por IP y 3,000 peticiones por segundo por shard (Sectigo, 2025). Google no publica sus cuotas. El consumidor lee en serie, se identifica con un `User-Agent` descriptivo y, ante HTTP 429 o 5xx, reintenta con espera exponencial.
 - **Lo que el proyecto no hace.** No redistribuye certificados ni publica dominios: guarda metadatos y publica solo agregados (sección 6).
 
 ### 4.3 Diccionario de datos
@@ -150,13 +151,31 @@ Con ellos se construyen los eventos por segundo de cada log (sección 5), los ce
 
 La tasa se calcula con la hora firmada de cada cabeza del log, en ventanas de al menos 120 segundos entre cabezas distintas ([`pruebas/carga/medir_tasa.py`](pruebas/carga/medir_tasa.py)). El reloj local no sirve: Elephant publica una cabeza nueva cada ~2 minutos y daría ventanas de 0 eventos.
 
-| Log | Corrida de prueba (16-nov, 5 min) | Medición oficial de mediodía (17-nov, 60 min) | Medición oficial de madrugada (60 min) |
+| Log | Corrida de prueba (16-nov, 5 min) | Medición oficial de la tarde (17-nov, 60 min) | Medición oficial de madrugada (18-nov, 60 min) |
 |---|---|---|---|
-| elephant2027h1 | 188.3 eventos/s | *en curso* | *pendiente* |
-| parcelyard2027h1 | 276.9 eventos/s | *en curso* | *pendiente* |
-| **Total** | **465.2 eventos/s** | | |
+| elephant2027h1 | 188.3 eventos/s | 226.0 eventos/s | 239.2 eventos/s |
+| parcelyard2027h1 | 276.9 eventos/s | 246.5 eventos/s | 256.9 eventos/s |
+| **Total** | **465.2 eventos/s** | **472.5 eventos/s** | **496.1 eventos/s** |
 
-Las mediciones oficiales reportan media, mediana, p95 y mínimo por log, y sus CSV quedan en `pruebas/resultados/`. El mínimo de la rúbrica es 1 evento por segundo en promedio.
+Cada celda es la media de las ventanas de ese log, y el total es la suma de las medias.
+
+La medición de la tarde fue el martes 17 de noviembre de 16:23 a 17:26, hora del centro de México (22:23 a 23:26 UTC). Llegaron las 121 lecturas esperadas de cada log, sin ninguna fallida ([resumen](pruebas/resultados/2026-11-17-2223Z-tasa-resumen.md)). En eventos por segundo:
+
+| Log | Media | Mediana | p95 | Mínimo | Ventanas |
+|---|---|---|---|---|---|
+| elephant2027h1 | 226.0 | 223.2 | 268.6 | 183.4 | 24 |
+| parcelyard2027h1 | 246.5 | 246.0 | 284.0 | 210.2 | 30 |
+
+La medición de madrugada fue el miércoles 18 de noviembre de 03:00 a 04:02, hora del centro de México (09:00 a 10:02 UTC). También llegaron las 121 lecturas de cada log ([resumen](pruebas/resultados/2026-11-18-0900Z-tasa-resumen.md)):
+
+| Log | Media | Mediana | p95 | Mínimo | Ventanas |
+|---|---|---|---|---|---|
+| elephant2027h1 | 239.2 | 237.4 | 275.5 | 192.3 | 30 |
+| parcelyard2027h1 | 256.9 | 254.2 | 282.9 | 229.6 | 30 |
+
+La madrugada en México no fue la hora más tranquila: el total salió 5 % arriba del de la tarde. Los logs reciben certificados de todo el mundo, y las 09:00 UTC son media mañana en Europa.
+
+El mínimo de la rúbrica es 1 evento por segundo en promedio, y hasta la ventana más lenta de las dos mediciones (183.4 eventos/s, en Elephant, en la tarde) lo rebasa por mucho. Las lecturas crudas y las ventanas de cada medición están en CSV en [`pruebas/resultados/`](pruebas/resultados/).
 
 ## 6. Publicación en Datos México
 
@@ -180,10 +199,13 @@ flowchart LR
   A --> T[Tablero en<br>datosmexico.org]
 ```
 
-- **Ingesta.** Cassandra 5.0.9 con 3 nodos y factor de replicación 3. Lee y escribe con `LOCAL_QUORUM`, así que aguanta un nodo caído. La tabla `entradas` vive 24 horas (TTL) y compacta por ventanas de una hora (TWCS).
-- **Sin pérdida.** Cada consumidor guarda su avance solo después de que Cassandra confirmó las escrituras, y un verificador detecta huecos en los índices. La prueba de caos en desarrollo dio 0 huecos en los dos logs ([resultados](pruebas/resultados/)).
-- **Control de accesos.** Roles separados en Cassandra (`ingestor`, `analista` y `ct_admin`, más un administrador). Neo4j Community no tiene roles, así que queda en solo lectura a nivel servidor y solo el job de carga lo abre.
-- **Procesamiento (OLAP).** Neo4j Community 5.26 con GDS, prendido solo cuando se analiza.
+- **Ingesta.** Cassandra 5.0.9 con 3 nodos y factor de replicación 3. Lee y escribe con `LOCAL_QUORUM`, así que aguanta un nodo caído. La tabla `entradas` vive 24 horas (TTL) y compacta por ventanas de una hora (TWCS). En `por_dominio`, la partición más grande midió como mucho 7.0 MB en una hora, en producción; en un día serían unos 170 MB, repartidos en 24 ventanas. Cassandra procesa cada ventana por separado, y el umbral que fijamos para ese pedazo es de ~100 MB. La primera página del dominio más caliente se lee en ~7 ms y su partición completa (~345,000 filas) en menos de 6 s ([medición](pruebas/resultados/2026-11-22-1816Z-particion-por-dominio.md); en dev había dado 14.5 MB por hora, [medición](pruebas/resultados/2026-11-18-particion-por-dominio.md)).
+- **Producción.** Una VM de Azure for Students (`Standard_B4ps_v2`: 4 vCPU ARM64 y 16 GB) corre todo en Docker Compose: los 3 nodos, los dos consumidores, el verificador y Neo4j bajo demanda. La ingesta real corre desde el 21-nov. La compuerta de capacidad pasó con una hora de ingesta y Neo4j prendidos: sin OOM ni reinicios, p95 de CPU de 37 % y al menos 9.1 GB de memoria libre ([resultado](pruebas/resultados/2026-11-21-2146Z-capacidad-resumen.md)). La guía para crearla y operarla está en `infra/azure.md`.
+- **Sharding.** Con RF 3 en 3 nodos, cada nodo guarda todo y el reparto no se ve. Para mostrarlo, un keyspace `demo` con RF 2 y 10,000 dominios reales: cada dominio vive en exactamente 2 nodos y cada nodo guarda la parte del anillo que le toca (59 a 76 %). El anillo y `nodetool status` dan lo mismo (64.7 / 59.3 / 76.0 %), y lo que quedó en el disco de cada nodo coincide dentro del 1 % que se equivoca el estimador de `tablestats` ([resultado](pruebas/resultados/2026-11-22-0049Z-sharding.md)).
+- **Alta disponibilidad.** Con la ingesta real corriendo, se mató un nodo con SIGKILL y se dejó caído 10 minutos. La ingesta no se detuvo (292,617 entradas confirmadas con el nodo caído) y no hubo un solo error. Al volver, los otros dos nodos le entregaron 152 MiB de hints en unos 4 minutos, y las particiones escritas quedaron iguales en las 3 réplicas: 0 faltantes y 655,360 de 655,360 índices leídos en `ALL` ([resultado](pruebas/resultados/2026-11-22-0335Z-caida-nodo.md)).
+- **Sin pérdida.** Cada consumidor guarda su avance solo después de que Cassandra confirmó las escrituras, y un verificador detecta huecos en los índices. La prueba de caos (matar al consumidor con SIGKILL a mitad de un bloque) dio 0 huecos en los dos logs, primero en desarrollo y después en producción, donde Docker lo reinició solo y retomó desde su checkpoint ([elephant](pruebas/resultados/2026-11-22-1732Z-caos-elephant2027h1.md), [parcelyard](pruebas/resultados/2026-11-22-1736Z-caos-parcelyard2027h1.md)). En producción, el verificador lleva 155 buckets (~10.1 millones de entradas) sin un solo faltante ([conteo](pruebas/resultados/2026-11-22-0406Z-conteos-bucket.csv)).
+- **Control de accesos.** Roles separados en Cassandra (`ingestor`, `analista` y `ct_admin`, más un administrador). Neo4j Community no tiene roles (`SHOW ROLES` responde "Unsupported administration command"), así que el control es del servidor: contraseña obligatoria y la base en solo lectura, que solo se abre al reiniciar Neo4j para cargar. En solo lectura fallan `CREATE`, `MERGE`, `SET`, `DELETE`, `CREATE INDEX` y `gds.wcc.write`, y GDS sí corre en modos `stream` y `mutate`, que trabajan en memoria. Lo prueban 11 tests contra el Neo4j de producción ([resultado](pruebas/resultados/2026-11-22-0018Z-neo4j-acceso.txt)).
+- **Procesamiento (OLAP).** Neo4j Community 5.26 con GDS 2.13.15 (el jar va fijado por checksum en la imagen), prendido solo cuando se analiza.
 - **Detalle.** Diagramas, tablas, roles y la justificación con el teorema CAP: `docs/arquitectura.md` (en preparación).
 
 **Cómo probarlo en una Mac**
@@ -192,7 +214,8 @@ flowchart LR
 infra/generar_env.sh                                              # crea .env con contraseñas aleatorias
 uv run pytest                                                     # pruebas unitarias
 docker compose up -d --build --wait --wait-timeout 300 cassandra  # Cassandra de desarrollo
-uv run --env-file .env pytest -m 'integration or not integration'  # suite completa
+uv run --env-file .env python infra/init_db.py --rf 1 --ttl 7200 --gc-grace 3600  # roles, keyspace y tablas (solo en la Mac)
+uv run --env-file .env pytest -m 'not neo4j'                        # suite completa (Neo4j se prueba en la VM)
 ```
 
 ## 8. Limitaciones conocidas
@@ -203,6 +226,7 @@ uv run --env-file .env pytest -m 'integration or not integration'  # suite compl
 - **Las últimas 24 horas pueden estar incompletas**, por el plazo que tienen los logs para incorporar un certificado.
 - **Una señal no es un fraude.** CT dice que existe un certificado, no qué contiene el sitio, y los sitios nunca se visitan.
 - **Tres nodos en un solo servidor.** Demuestran replicación y sharding, no tolerancia a la caída del servidor físico.
+- **Neo4j Community no separa permisos.** Cualquier usuario autenticado puede administrar usuarios, así que solo existe `neo4j`, su contraseña vive en el `.env` de la VM y el puerto solo escucha en la propia VM. Enterprise daría roles de solo lectura por usuario.
 
 ## Referencias
 
@@ -214,6 +238,10 @@ Google. (s. f.-a). *Certificate Transparency log list (v3)*. https://www.gstatic
 
 Google. (s. f.-b). *Chrome Certificate Transparency Policy*. https://googlechrome.github.io/CertificateTransparency/ct_policy.html
 
+Google. (s. f.-c). *Certificate Transparency Log Policy*. https://googlechrome.github.io/CertificateTransparency/log_policy.html
+
 Laurie, B., Langley, A. y Kasper, E. (2013). *Certificate Transparency* (RFC 6962). Internet Engineering Task Force. https://www.rfc-editor.org/rfc/rfc6962
 
 Nowak, M., Mazurczyk, W. y Syta, E. (2026). *Phishing in the noise: Analysis of CT-based phishing detection performance on free hosting platforms* (Cryptology ePrint Archive, Paper 2026/1501). https://eprint.iacr.org/2026/1501
+
+Sectigo. (2025, 9 de julio). *Improving Sectigo's RFC6962 logs and introducing CF_CTile* [Publicación en foro]. Grupo ct-policy de Chromium. https://groups.google.com/a/chromium.org/g/ct-policy/c/-N1YTYNeVl4

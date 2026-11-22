@@ -1,0 +1,9 @@
+--- stop de los 3 nodos en paralelo y start de los 3 a la vez (simula reinicio de la VM; Docker ignora depends_on) 18:09:00
+healthy=3/3 tras 26 s
+cassandra-1 ip=10.77.0.11 reinicios=0 startup=2
+cassandra-2 ip=10.77.0.12 reinicios=0 startup=1
+cassandra-3 ip=10.77.0.13 reinicios=0 startup=2
+UN  10.77.0.11  27.48 MiB  16      100.0%            a62d8334-6a83-46d1-bba5-a69e39c3d172  rack1
+UN  10.77.0.13  27.61 MiB  16      100.0%            7c96b05b-ae15-42f0-a885-3103493a6171  rack1
+UN  10.77.0.12  27.44 MiB  16      100.0%            9ae4da67-a3ce-4808-b94a-cf3eae35ec49  rack1
+{"etiqueta": "conteo-tras-reinicio", "modo": "contar", "cl": "ALL", "hosts": "cassandra-1,cassandra-2,cassandra-3", "conexion_s": 0.58, "hosts_vistos": ["10.77.0.11:UP", "10.77.0.12:UP", "10.77.0.13:UP"], "filas_contadas": 180000, "esperado": 180000, "segundos": 3.81}

@@ -1,0 +1,5 @@
+# Verificador en producción: ct.conteos_bucket al 2026-11-22 04:06 UTC
+# Consulta (como analista): SELECT bucket, esperados, presentes, faltantes, procesado_en FROM ct.conteos_bucket WHERE log_id = ?
+log_id,buckets,esperados,presentes,faltantes,buckets_con_faltantes,primer_procesado_utc,ultimo_procesado_utc
+elephant2027h1,73,4730624,4730624,0,0,2026-11-21T21:45:28,2026-11-22T04:05:37
+parcelyard2027h1,82,5328896,5328896,0,0,2026-11-21T21:45:29,2026-11-22T04:04:36

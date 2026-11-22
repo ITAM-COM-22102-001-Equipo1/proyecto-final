@@ -1,0 +1,61 @@
+# Perfil de desarrollo para la Mac: 1 nodo de Cassandra con el mismo perfil de memoria que producción.
+# Se corre desde la raíz del repo y sin -f: el .env fija COMPOSE_FILE=infra/compose.dev.yml.
+name: huella
+
+services:
+  cassandra:
+    build: ./cassandra
+    image: huella-cassandra:5.0.9
+    environment:
+      MAX_HEAP_SIZE: 1024M          # D7: perfil medido; sin HEAP_NEWSIZE, que G1 ignora
+      MAX_DIRECT_MEMORY_SIZE: 512M  # si no se fija, la JVM la calcula con la RAM del host
+    mem_limit: 2304m
+    memswap_limit: 2304m            # igual que mem_limit: sin swap
+    stop_grace_period: 60s          # tiempo para vaciar memtables al detenerse
+    ports:
+      - "127.0.0.1:9042:9042"       # solo accesible desde la propia máquina
+    volumes:
+      - cassandra-datos:/var/lib/cassandra
+    healthcheck:
+      # Sonda TCP sin credenciales: no depende de ningún usuario de Cassandra.
+      # Va con bash porque el /bin/sh de la imagen no trae /dev/tcp.
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/9042' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 300s
+      start_interval: 3s
+
+  # Un consumidor por log. Nunca corren al mismo tiempo que los de la VM (spec, 5.8).
+  # El checkpoint se crea una sola vez, a mano:
+  #   docker compose run --rm consumidor-<log_id> --log <log_id> --crear-checkpoint punta
+  consumidor-elephant2027h1: &consumidor
+    build:
+      context: ..
+      dockerfile: infra/consumidor/Dockerfile
+    command: ["--log", "elephant2027h1"]
+    environment:
+      CASS_HOSTS: cassandra
+      CASS_PORT: "9042"
+      CASS_USUARIO: ingestor
+      CASS_PASSWORD: ${CASS_INGESTOR_PASS:?falta CASS_INGESTOR_PASS en .env}  # solo su secreto
+    init: true                     # tini: reenvía SIGTERM y recoge procesos
+    restart: unless-stopped        # se recupera solo si el proceso muere
+    mem_limit: 384m
+    depends_on:
+      cassandra:
+        condition: service_healthy
+
+  consumidor-parcelyard2027h1:
+    <<: *consumidor
+    command: ["--log", "parcelyard2027h1"]
+
+  # Verificador continuo de cobertura (D11): procesa cada bucket completo una vez y escribe conteos_bucket.
+  verificador:
+    <<: *consumidor
+    entrypoint: ["python", "-m", "ingesta.verificador"]
+    command: ["--continuo", "--log", "elephant2027h1", "--log", "parcelyard2027h1"]
+    mem_limit: 256m
+
+volumes:
+  cassandra-datos:

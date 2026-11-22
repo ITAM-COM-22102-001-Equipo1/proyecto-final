@@ -1,0 +1,16 @@
+# Prueba 1: configuracion literal del Plan 1 (Task 7, Step 3) para Neo4j.
+# Proyecto: docker compose -p spike-neo4j-gds -f compose.literal.yml --profile analisis up -d neo4j
+services:
+  neo4j:
+    image: neo4j:5.26.33-community
+    profiles: ["analisis"]
+    mem_limit: 2.5g
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASS:?falta NEO4J_PASS}
+      NEO4J_PLUGINS: '["graph-data-science"]'
+      NEO4J_server_memory_heap_max__size: 1.5G
+      NEO4J_server_memory_pagecache_size: 512M
+    volumes:
+      - neo4j-data:/data
+volumes:
+  neo4j-data:

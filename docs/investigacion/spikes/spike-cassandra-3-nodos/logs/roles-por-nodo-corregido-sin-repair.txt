@@ -1,0 +1,3 @@
+spike-c3-cassandra-1: [ [ "cassandra" ]][ [ "admin_huella" ], [ "cassandra" ], [ "analista" ], [ "ct_admin" ], [ "ingestor" ]]
+spike-c3-cassandra-2: [ [ "cassandra" ]][ [ "admin_huella" ], [ "cassandra" ], [ "analista" ], [ "ct_admin" ], [ "ingestor" ]]
+spike-c3-cassandra-3: [ [ "admin_huella" ], [ "cassandra" ], [ "analista" ], [ "ct_admin" ], [ "ingestor" ]]

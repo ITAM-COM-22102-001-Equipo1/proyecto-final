@@ -1,0 +1,31 @@
+[project]
+name = "huella-digital"
+version = "0.1.0"
+description = "Ingesta de Certificate Transparency para La huella digital del dinero público"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "httpx",
+    "cryptography",
+    "cassandra-driver>=3.29",
+    "tldextract",
+    "pyyaml",
+    "idna>=3.20",
+]
+
+[dependency-groups]
+dev = [
+    "neo4j>=6.4.1",
+    "pytest",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["pruebas"]
+pythonpath = ["."]
+addopts = "-m 'not integration and not neo4j'"
+markers = [
+    "integration: requiere Cassandra (se corre con `pytest -m integration`)",
+    "neo4j: requiere el Neo4j de producción en solo lectura (se corre en la VM con `pytest -m neo4j`)",
+]

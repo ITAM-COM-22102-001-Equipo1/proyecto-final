@@ -1,0 +1,3 @@
+spike-c3-cassandra-1 52439161
+spike-c3-cassandra-2 50102086
+spike-c3-cassandra-3 37890438

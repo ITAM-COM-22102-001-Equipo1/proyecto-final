@@ -1,0 +1,6 @@
+real	0m4.979s
+exit=143 OOMKilled=false
+INFO [PerDiskMemtableFlushWriter_0:6] Flushing.java:153 - Writing Memtable-prepared_statements@1567843222(362B serialized bytes, 1 ops, 954B (0%) on-h
+INFO [PerDiskMemtableFlushWriter_0:6] Flushing.java:179 - Completed flushing /var/lib/cassandra/data/system/prepared_statements-18a9c2576a0c3841ba718c
+INFO [StorageServiceShutdownHook] HintsService.java:234 - Paused hints dispatch
+INFO [StorageServiceShutdownHook] StorageService.java:1004 - Cassandra shutdown complete

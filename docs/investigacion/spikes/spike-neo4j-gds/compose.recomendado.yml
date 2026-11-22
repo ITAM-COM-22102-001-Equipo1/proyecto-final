@@ -1,0 +1,42 @@
+# Servicio neo4j recomendado para infra/compose.yml (probado en el spike).
+# Solo lectura por defecto. Para cargar:
+#   NEO4J_SOLO_LECTURA= docker compose -f infra/compose.yml --profile analisis up -d --wait neo4j
+# Para analizar (vuelve a solo lectura; Compose recrea el contenedor, /data se conserva):
+#   docker compose -f infra/compose.yml --profile analisis up -d --wait neo4j
+services:
+  neo4j:
+    image: neo4j:5.26.33-community
+    profiles: ["analisis"]
+    mem_limit: 2.5g
+    memswap_limit: 2.5g              # sin swap: igual que la VM, el OOM se ve y no se esconde
+    ports:
+      - "127.0.0.1:7474:7474"
+      - "127.0.0.1:7687:7687"
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASS:?falta NEO4J_PASS en .env}
+      NEO4J_PLUGINS: '["graph-data-science"]'
+      NEO4J_server_memory_heap_initial__size: 1g
+      NEO4J_server_memory_heap_max__size: 1g
+      NEO4J_server_memory_pagecache_size: 512m
+      NEO4J_server_jvm_additional: -XX:+ExitOnOutOfMemoryError
+      NEO4J_dbms_usage__report_enabled: "false"
+      # Vacio = escritura (el entrypoint ignora variables vacias); sin definir = solo lectura.
+      NEO4J_server_databases_read__only: ${NEO4J_SOLO_LECTURA-neo4j}
+    volumes:
+      - neo4j-data:/data
+    stop_grace_period: 2m            # Neo4j tarda ~10.5 s en apagarse; el default de Compose (10 s) lo mata
+    healthcheck:                     # sano = la base neo4j responde (no basta con que el puerto 7474 conteste)
+      test:
+        - CMD-SHELL
+        - >-
+          wget -qO- --auth-no-challenge --http-user=neo4j
+          --http-password="$${NEO4J_AUTH#neo4j/}"
+          --header='Content-Type: application/json'
+          --post-data='{"statements":[{"statement":"RETURN 1"}]}'
+          http://localhost:7474/db/neo4j/tx/commit | grep -q '"errors":\[\]'
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+volumes:
+  neo4j-data:

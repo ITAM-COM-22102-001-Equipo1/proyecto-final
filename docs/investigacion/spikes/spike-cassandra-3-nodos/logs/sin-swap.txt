@@ -1,0 +1,67 @@
+--- docker update --memory 1g --memory-swap 1g cassandra-3 (sin swap, como una VM sin swap) 18:09:54
+spike-c3-cassandra-3
+restarting/unhealthy tras 201 s; swap.max= reinicios=18 OOMKilled=true
+reposo sin swap: cur=988MiB anon=929MiB swap=0MiB eventos: low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 
+1794787795 die spike-c3-cassandra-3 exitCode=137
+1794787795 start spike-c3-cassandra-3 exitCode=
+1794787795 restart spike-c3-cassandra-3 exitCode=
+1794787809 oom spike-c3-cassandra-3 exitCode=
+1794787809 die spike-c3-cassandra-3 exitCode=137
+1794787809 start spike-c3-cassandra-3 exitCode=
+1794787823 oom spike-c3-cassandra-3 exitCode=
+1794787823 die spike-c3-cassandra-3 exitCode=137
+1794787823 start spike-c3-cassandra-3 exitCode=
+1794787837 oom spike-c3-cassandra-3 exitCode=
+1794787837 die spike-c3-cassandra-3 exitCode=137
+1794787837 start spike-c3-cassandra-3 exitCode=
+1794787851 oom spike-c3-cassandra-3 exitCode=
+1794787851 die spike-c3-cassandra-3 exitCode=137
+1794787851 start spike-c3-cassandra-3 exitCode=
+1794787865 oom spike-c3-cassandra-3 exitCode=
+1794787865 die spike-c3-cassandra-3 exitCode=137
+1794787865 start spike-c3-cassandra-3 exitCode=
+1794787879 oom spike-c3-cassandra-3 exitCode=
+1794787879 die spike-c3-cassandra-3 exitCode=137
+1794787879 start spike-c3-cassandra-3 exitCode=
+1794787894 oom spike-c3-cassandra-3 exitCode=
+1794787894 die spike-c3-cassandra-3 exitCode=137
+1794787894 start spike-c3-cassandra-3 exitCode=
+1794787908 oom spike-c3-cassandra-3 exitCode=
+1794787908 die spike-c3-cassandra-3 exitCode=137
+1794787908 start spike-c3-cassandra-3 exitCode=
+1794787922 oom spike-c3-cassandra-3 exitCode=
+1794787922 die spike-c3-cassandra-3 exitCode=137
+1794787922 start spike-c3-cassandra-3 exitCode=
+1794787935 oom spike-c3-cassandra-3 exitCode=
+1794787936 die spike-c3-cassandra-3 exitCode=137
+1794787936 start spike-c3-cassandra-3 exitCode=
+1794787939 oom spike-c3-cassandra-3 exitCode=
+1794787939 die spike-c3-cassandra-3 exitCode=137
+1794787940 start spike-c3-cassandra-3 exitCode=
+1794787943 oom spike-c3-cassandra-3 exitCode=
+1794787943 die spike-c3-cassandra-3 exitCode=137
+1794787944 start spike-c3-cassandra-3 exitCode=
+1794787947 oom spike-c3-cassandra-3 exitCode=
+1794787947 die spike-c3-cassandra-3 exitCode=137
+1794787948 start spike-c3-cassandra-3 exitCode=
+1794787952 oom spike-c3-cassandra-3 exitCode=
+1794787952 die spike-c3-cassandra-3 exitCode=137
+1794787954 start spike-c3-cassandra-3 exitCode=
+1794787957 oom spike-c3-cassandra-3 exitCode=
+1794787957 die spike-c3-cassandra-3 exitCode=137
+1794787960 start spike-c3-cassandra-3 exitCode=
+1794787963 oom spike-c3-cassandra-3 exitCode=
+1794787963 die spike-c3-cassandra-3 exitCode=137
+1794787970 start spike-c3-cassandra-3 exitCode=
+1794787973 oom spike-c3-cassandra-3 exitCode=
+1794787973 die spike-c3-cassandra-3 exitCode=137
+1794787986 start spike-c3-cassandra-3 exitCode=
+1794787988 oom spike-c3-cassandra-3 exitCode=
+1794787989 die spike-c3-cassandra-3 exitCode=137
+1794788014 start spike-c3-cassandra-3 exitCode=
+tras stop: OOMKilled=true reinicios=19 oom_eventos=19
+swap restaurado (memory-swap 2g = valor por defecto de compose)
+running/healthy tras 17 s; OOMKilled ya corriendo sano=false reinicios=0
+UN  10.77.0.11  27.48 MiB  16      100.0%            a62d8334-6a83-46d1-bba5-a69e39c3d172  rack1
+UN  10.77.0.13  27.67 MiB  16      100.0%            7c96b05b-ae15-42f0-a885-3103493a6171  rack1
+UN  10.77.0.12  27.4 MiB   16      100.0%            9ae4da67-a3ce-4808-b94a-cf3eae35ec49  rack1

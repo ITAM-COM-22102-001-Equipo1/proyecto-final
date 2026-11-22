@@ -1,0 +1,313 @@
+##### cassandra-1: nodetool clearsnapshot --all -- demo
+Requested clearing snapshot(s) for [demo] with [all snapshots]
+
+##### cassandra-2: nodetool clearsnapshot --all -- demo
+Requested clearing snapshot(s) for [demo] with [all snapshots]
+
+##### cassandra-3: nodetool clearsnapshot --all -- demo
+Requested clearing snapshot(s) for [demo] with [all snapshots]
+
+##### cassandra-1: nodetool flush demo por_dominio
+
+##### cassandra-2: nodetool flush demo por_dominio
+
+##### cassandra-3: nodetool flush demo por_dominio
+
+##### cassandra-1: nodetool status demo
+Datacenter: dc1
+===============
+Status=Up/Down
+|/ State=Normal/Leaving/Joining/Moving
+--  Address     Load         Tokens  Owns (effective)  Host ID                               Rack 
+UN  10.77.0.11  1004 MiB     16      64.7%             4d2fb664-894a-4ed5-a49d-68c19f2a73d6  rack1
+UN  10.77.0.13  999.67 MiB   16      76.0%             bf0b5c2f-3a5f-4230-84af-4974b9de7448  rack1
+UN  10.77.0.12  1003.21 MiB  16      59.3%             c6f84aa7-dab3-40fe-adf3-4b14e9788438  rack1
+
+
+##### cassandra-1: nodetool status ct
+Datacenter: dc1
+===============
+Status=Up/Down
+|/ State=Normal/Leaving/Joining/Moving
+--  Address     Load         Tokens  Owns (effective)  Host ID                               Rack 
+UN  10.77.0.11  1004 MiB     16      100.0%            4d2fb664-894a-4ed5-a49d-68c19f2a73d6  rack1
+UN  10.77.0.13  1003.95 MiB  16      100.0%            bf0b5c2f-3a5f-4230-84af-4974b9de7448  rack1
+UN  10.77.0.12  1003.21 MiB  16      100.0%            c6f84aa7-dab3-40fe-adf3-4b14e9788438  rack1
+
+
+##### cassandra-1: nodetool describering demo
+Schema Version:efeb8b35-7919-361f-ba6a-c8398c730578
+TokenRange: 
+	TokenRange(start_token:-5891953013527569068, end_token:-5396613900412407093, endpoints:[10.77.0.13, 10.77.0.12], rpc_endpoints:[10.77.0.13, 10.77.0.12], endpoint_details:[EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:-9190386105441641912, end_token:-8923668671945881374, endpoints:[10.77.0.11, 10.77.0.13], rpc_endpoints:[10.77.0.11, 10.77.0.13], endpoint_details:[EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:-2769362761949722354, end_token:-2362332762542526000, endpoints:[10.77.0.11, 10.77.0.13], rpc_endpoints:[10.77.0.11, 10.77.0.13], endpoint_details:[EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:4497335424414570839, end_token:4865678616041346157, endpoints:[10.77.0.13, 10.77.0.11], rpc_endpoints:[10.77.0.13, 10.77.0.11], endpoint_details:[EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:-1869494752872661251, end_token:-1544660829930175206, endpoints:[10.77.0.11, 10.77.0.12], rpc_endpoints:[10.77.0.11, 10.77.0.12], endpoint_details:[EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:-3833703751722785750, end_token:-3380184167284953016, endpoints:[10.77.0.11, 10.77.0.13], rpc_endpoints:[10.77.0.11, 10.77.0.13], endpoint_details:[EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:6106338623435264775, end_token:6498159580045610208, endpoints:[10.77.0.13, 10.77.0.11], rpc_endpoints:[10.77.0.13, 10.77.0.11], endpoint_details:[EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:5709015771086551984, end_token:6106338623435264775, endpoints:[10.77.0.12, 10.77.0.13], rpc_endpoints:[10.77.0.12, 10.77.0.13], endpoint_details:[EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:-1544660829930175206, end_token:-949358460969775955, endpoints:[10.77.0.12, 10.77.0.11], rpc_endpoints:[10.77.0.12, 10.77.0.11], endpoint_details:[EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:4081697764842930959, end_token:4497335424414570839, endpoints:[10.77.0.12, 10.77.0.13], rpc_endpoints:[10.77.0.12, 10.77.0.13], endpoint_details:[EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:-2362332762542526000, end_token:-1869494752872661251, endpoints:[10.77.0.13, 10.77.0.11], rpc_endpoints:[10.77.0.13, 10.77.0.11], endpoint_details:[EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:3557267800213027102, end_token:4081697764842930959, endpoints:[10.77.0.12, 10.77.0.13], rpc_endpoints:[10.77.0.12, 10.77.0.13], endpoint_details:[EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:1346383551453899631, end_token:1793954891351780017, endpoints:[10.77.0.13, 10.77.0.12], rpc_endpoints:[10.77.0.13, 10.77.0.12], endpoint_details:[EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:-8923668671945881374, end_token:-8523455356520701075, endpoints:[10.77.0.13, 10.77.0.12], rpc_endpoints:[10.77.0.13, 10.77.0.12], endpoint_details:[EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:-949358460969775955, end_token:-468904948704595667, endpoints:[10.77.0.11, 10.77.0.13], rpc_endpoints:[10.77.0.11, 10.77.0.13], endpoint_details:[EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:-7827626771710943085, end_token:-7465898671830652516, endpoints:[10.77.0.13, 10.77.0.12], rpc_endpoints:[10.77.0.13, 10.77.0.12], endpoint_details:[EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:-6736329661018730825, end_token:-6223460357150520364, endpoints:[10.77.0.13, 10.77.0.11], rpc_endpoints:[10.77.0.13, 10.77.0.11], endpoint_details:[EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:4865678616041346157, end_token:5147272352726925740, endpoints:[10.77.0.11, 10.77.0.12], rpc_endpoints:[10.77.0.11, 10.77.0.12], endpoint_details:[EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:8825346487337241620, end_token:-9190386105441641912, endpoints:[10.77.0.13, 10.77.0.11], rpc_endpoints:[10.77.0.13, 10.77.0.11], endpoint_details:[EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:-7465898671830652516, end_token:-7213819242868673894, endpoints:[10.77.0.12, 10.77.0.11], rpc_endpoints:[10.77.0.12, 10.77.0.11], endpoint_details:[EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:-3007621292262556243, end_token:-2769362761949722354, endpoints:[10.77.0.12, 10.77.0.11], rpc_endpoints:[10.77.0.12, 10.77.0.11], endpoint_details:[EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:7364759339380707863, end_token:7744441100940083113, endpoints:[10.77.0.11, 10.77.0.13], rpc_endpoints:[10.77.0.11, 10.77.0.13], endpoint_details:[EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:-8523455356520701075, end_token:-8271195759797632111, endpoints:[10.77.0.12, 10.77.0.11], rpc_endpoints:[10.77.0.12, 10.77.0.11], endpoint_details:[EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:-4732105198235149018, end_token:-4451684783624985828, endpoints:[10.77.0.11, 10.77.0.13], rpc_endpoints:[10.77.0.11, 10.77.0.13], endpoint_details:[EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:-37579023917578569, end_token:267010744006297973, endpoints:[10.77.0.11, 10.77.0.13], rpc_endpoints:[10.77.0.11, 10.77.0.13], endpoint_details:[EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:267010744006297973, end_token:676716440480082423, endpoints:[10.77.0.13, 10.77.0.12], rpc_endpoints:[10.77.0.13, 10.77.0.12], endpoint_details:[EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:7744441100940083113, end_token:8109034259912232995, endpoints:[10.77.0.13, 10.77.0.12], rpc_endpoints:[10.77.0.13, 10.77.0.12], endpoint_details:[EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:-8271195759797632111, end_token:-7827626771710943085, endpoints:[10.77.0.11, 10.77.0.13], rpc_endpoints:[10.77.0.11, 10.77.0.13], endpoint_details:[EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:-4451684783624985828, end_token:-4069973691932907782, endpoints:[10.77.0.13, 10.77.0.12], rpc_endpoints:[10.77.0.13, 10.77.0.12], endpoint_details:[EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:-4069973691932907782, end_token:-3833703751722785750, endpoints:[10.77.0.12, 10.77.0.11], rpc_endpoints:[10.77.0.12, 10.77.0.11], endpoint_details:[EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:6766295648423969037, end_token:7131143403518744331, endpoints:[10.77.0.13, 10.77.0.12], rpc_endpoints:[10.77.0.13, 10.77.0.12], endpoint_details:[EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:-3380184167284953016, end_token:-3007621292262556243, endpoints:[10.77.0.13, 10.77.0.12], rpc_endpoints:[10.77.0.13, 10.77.0.12], endpoint_details:[EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:8399059986056112230, end_token:8825346487337241620, endpoints:[10.77.0.12, 10.77.0.13], rpc_endpoints:[10.77.0.12, 10.77.0.13], endpoint_details:[EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:-468904948704595667, end_token:-37579023917578569, endpoints:[10.77.0.13, 10.77.0.11], rpc_endpoints:[10.77.0.13, 10.77.0.11], endpoint_details:[EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:2589903557134491603, end_token:3145784592051415539, endpoints:[10.77.0.12, 10.77.0.11], rpc_endpoints:[10.77.0.12, 10.77.0.11], endpoint_details:[EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:-7213819242868673894, end_token:-6736329661018730825, endpoints:[10.77.0.11, 10.77.0.13], rpc_endpoints:[10.77.0.11, 10.77.0.13], endpoint_details:[EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:676716440480082423, end_token:927705868543210072, endpoints:[10.77.0.12, 10.77.0.11], rpc_endpoints:[10.77.0.12, 10.77.0.11], endpoint_details:[EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:5147272352726925740, end_token:5709015771086551984, endpoints:[10.77.0.12, 10.77.0.13], rpc_endpoints:[10.77.0.12, 10.77.0.13], endpoint_details:[EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:7131143403518744331, end_token:7364759339380707863, endpoints:[10.77.0.12, 10.77.0.11], rpc_endpoints:[10.77.0.12, 10.77.0.11], endpoint_details:[EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:-5092124342866438784, end_token:-4732105198235149018, endpoints:[10.77.0.13, 10.77.0.11], rpc_endpoints:[10.77.0.13, 10.77.0.11], endpoint_details:[EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:6498159580045610208, end_token:6766295648423969037, endpoints:[10.77.0.11, 10.77.0.13], rpc_endpoints:[10.77.0.11, 10.77.0.13], endpoint_details:[EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:-6223460357150520364, end_token:-5891953013527569068, endpoints:[10.77.0.11, 10.77.0.13], rpc_endpoints:[10.77.0.11, 10.77.0.13], endpoint_details:[EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:2096660791722224451, end_token:2589903557134491603, endpoints:[10.77.0.11, 10.77.0.12], rpc_endpoints:[10.77.0.11, 10.77.0.12], endpoint_details:[EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:927705868543210072, end_token:1346383551453899631, endpoints:[10.77.0.11, 10.77.0.13], rpc_endpoints:[10.77.0.11, 10.77.0.13], endpoint_details:[EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:-5396613900412407093, end_token:-5092124342866438784, endpoints:[10.77.0.12, 10.77.0.13], rpc_endpoints:[10.77.0.12, 10.77.0.13], endpoint_details:[EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:1793954891351780017, end_token:2096660791722224451, endpoints:[10.77.0.12, 10.77.0.11], rpc_endpoints:[10.77.0.12, 10.77.0.11], endpoint_details:[EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:3145784592051415539, end_token:3557267800213027102, endpoints:[10.77.0.11, 10.77.0.12], rpc_endpoints:[10.77.0.11, 10.77.0.12], endpoint_details:[EndpointDetails(host:10.77.0.11, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1)])
+	TokenRange(start_token:8109034259912232995, end_token:8399059986056112230, endpoints:[10.77.0.12, 10.77.0.13], rpc_endpoints:[10.77.0.12, 10.77.0.13], endpoint_details:[EndpointDetails(host:10.77.0.12, datacenter:dc1, rack:rack1), EndpointDetails(host:10.77.0.13, datacenter:dc1, rack:rack1)])
+
+##### cassandra-1: nodetool ring demo
+
+Datacenter: dc1
+==========
+Address          Rack        Status State   Load            Owns                Token                                       
+                                                                                8825346487337241620                         
+10.77.0.13       rack1       Up     Normal  1003.95 MiB     75.99%              -9190386105441641912                        
+10.77.0.11       rack1       Up     Normal  1004 MiB        64.66%              -8923668671945881374                        
+10.77.0.13       rack1       Up     Normal  1003.95 MiB     75.99%              -8523455356520701075                        
+10.77.0.12       rack1       Up     Normal  1003.21 MiB     59.34%              -8271195759797632111                        
+10.77.0.11       rack1       Up     Normal  1004 MiB        64.66%              -7827626771710943085                        
+10.77.0.13       rack1       Up     Normal  1003.95 MiB     75.99%              -7465898671830652516                        
+10.77.0.12       rack1       Up     Normal  1003.21 MiB     59.34%              -7213819242868673894                        
+10.77.0.11       rack1       Up     Normal  1004 MiB        64.66%              -6736329661018730825                        
+10.77.0.13       rack1       Up     Normal  1003.95 MiB     75.99%              -6223460357150520364                        
+10.77.0.11       rack1       Up     Normal  1004 MiB        64.66%              -5891953013527569068                        
+10.77.0.13       rack1       Up     Normal  1003.95 MiB     75.99%              -5396613900412407093                        
+10.77.0.12       rack1       Up     Normal  1003.21 MiB     59.34%              -5092124342866438784                        
+10.77.0.13       rack1       Up     Normal  1003.95 MiB     75.99%              -4732105198235149018                        
+10.77.0.11       rack1       Up     Normal  1004 MiB        64.66%              -4451684783624985828                        
+10.77.0.13       rack1       Up     Normal  1003.95 MiB     75.99%              -4069973691932907782                        
+10.77.0.12       rack1       Up     Normal  1003.21 MiB     59.34%              -3833703751722785750                        
+10.77.0.11       rack1       Up     Normal  1004 MiB        64.66%              -3380184167284953016                        
+10.77.0.13       rack1       Up     Normal  1003.95 MiB     75.99%              -3007621292262556243                        
+10.77.0.12       rack1       Up     Normal  1003.21 MiB     59.34%              -2769362761949722354                        
+10.77.0.11       rack1       Up     Normal  1004 MiB        64.66%              -2362332762542526000                        
+10.77.0.13       rack1       Up     Normal  1003.95 MiB     75.99%              -1869494752872661251                        
+10.77.0.11       rack1       Up     Normal  1004 MiB        64.66%              -1544660829930175206                        
+10.77.0.12       rack1       Up     Normal  1003.21 MiB     59.34%              -949358460969775955                         
+10.77.0.11       rack1       Up     Normal  1004 MiB        64.66%              -468904948704595667                         
+10.77.0.13       rack1       Up     Normal  1003.95 MiB     75.99%              -37579023917578569                          
+10.77.0.11       rack1       Up     Normal  1004 MiB        64.66%              267010744006297973                          
+10.77.0.13       rack1       Up     Normal  1003.95 MiB     75.99%              676716440480082423                          
+10.77.0.12       rack1       Up     Normal  1003.21 MiB     59.34%              927705868543210072                          
+10.77.0.11       rack1       Up     Normal  1004 MiB        64.66%              1346383551453899631                         
+10.77.0.13       rack1       Up     Normal  1003.95 MiB     75.99%              1793954891351780017                         
+10.77.0.12       rack1       Up     Normal  1003.21 MiB     59.34%              2096660791722224451                         
+10.77.0.11       rack1       Up     Normal  1004 MiB        64.66%              2589903557134491603                         
+10.77.0.12       rack1       Up     Normal  1003.21 MiB     59.34%              3145784592051415539                         
+10.77.0.11       rack1       Up     Normal  1004 MiB        64.66%              3557267800213027102                         
+10.77.0.12       rack1       Up     Normal  1003.21 MiB     59.34%              4081697764842930959                         
+10.77.0.12       rack1       Up     Normal  1003.21 MiB     59.34%              4497335424414570839                         
+10.77.0.13       rack1       Up     Normal  1003.95 MiB     75.99%              4865678616041346157                         
+10.77.0.11       rack1       Up     Normal  1004 MiB        64.66%              5147272352726925740                         
+10.77.0.12       rack1       Up     Normal  1003.21 MiB     59.34%              5709015771086551984                         
+10.77.0.12       rack1       Up     Normal  1003.21 MiB     59.34%              6106338623435264775                         
+10.77.0.13       rack1       Up     Normal  1003.95 MiB     75.99%              6498159580045610208                         
+10.77.0.11       rack1       Up     Normal  1004 MiB        64.66%              6766295648423969037                         
+10.77.0.13       rack1       Up     Normal  1003.95 MiB     75.99%              7131143403518744331                         
+10.77.0.12       rack1       Up     Normal  1003.21 MiB     59.34%              7364759339380707863                         
+10.77.0.11       rack1       Up     Normal  1004 MiB        64.66%              7744441100940083113                         
+10.77.0.13       rack1       Up     Normal  1003.95 MiB     75.99%              8109034259912232995                         
+10.77.0.12       rack1       Up     Normal  1003.21 MiB     59.34%              8399059986056112230                         
+10.77.0.12       rack1       Up     Normal  1003.21 MiB     59.34%              8825346487337241620                         
+
+  Warning: "nodetool ring" is used to output all the tokens of a node.
+  To view status related info of a node use "nodetool status" instead.
+
+
+  
+##### cassandra-1: nodetool tablestats demo.por_dominio
+Total number of tables: 1
+----------------
+Keyspace: demo
+	Read Count: 0
+	Read Latency: NaN ms
+	Write Count: 25901
+	Write Latency: 0.049862128875333 ms
+	Pending Flushes: 0
+		Table: por_dominio
+		SSTable count: 1
+		Old SSTable count: 0
+		Max SSTable size: 743.358KiB
+		Space used (live): 761199
+		Space used (total): 761199
+		Space used by snapshots (total): 0
+		Off heap memory used (total): 10094
+		SSTable Compression Ratio: 0.58147
+		Number of partitions (estimate): 6485
+		Memtable cell count: 0
+		Memtable data size: 0
+		Memtable off heap memory used: 0
+		Memtable switch count: 4
+		Speculative retries: 0
+		Local read count: 0
+		Local read latency: NaN ms
+		Local write count: 25901
+		Local write latency: 0.042 ms
+		Local read/write ratio: 0.00000
+		Pending flushes: 0
+		Percent repaired: 0.0
+		Bytes repaired: 0B
+		Bytes unrepaired: 970.281KiB
+		Bytes pending repair: 0B
+		Bloom filter false positives: 0
+		Bloom filter false ratio: 0.00000
+		Bloom filter space used: 8096
+		Bloom filter off heap memory used: 8088
+		Index summary off heap memory used: 1518
+		Compression metadata off heap memory used: 488
+		Compacted partition minimum bytes: 104
+		Compacted partition maximum bytes: 770
+		Compacted partition mean bytes: 168
+		Average live cells per slice (last five minutes): 355.7027027027027
+		Maximum live cells per slice (last five minutes): 1109
+		Average tombstones per slice (last five minutes): 1.0
+		Maximum tombstones per slice (last five minutes): 1
+		Droppable tombstone ratio: 0.00000
+
+----------------
+
+##### cassandra-2: nodetool tablestats demo.por_dominio
+Total number of tables: 1
+----------------
+Keyspace: demo
+	Read Count: 0
+	Read Latency: NaN ms
+	Write Count: 23805
+	Write Latency: 0.009714051669817265 ms
+	Pending Flushes: 0
+		Table: por_dominio
+		SSTable count: 1
+		Old SSTable count: 0
+		Max SSTable size: 690.334KiB
+		Space used (live): 706902
+		Space used (total): 706902
+		Space used by snapshots (total): 0
+		Off heap memory used (total): 9227
+		SSTable Compression Ratio: 0.58212
+		Number of partitions (estimate): 5936
+		Memtable cell count: 0
+		Memtable data size: 0
+		Memtable off heap memory used: 0
+		Memtable switch count: 4
+		Speculative retries: 0
+		Local read count: 0
+		Local read latency: NaN ms
+		Local write count: 23805
+		Local write latency: 0.011 ms
+		Local read/write ratio: 0.00000
+		Pending flushes: 0
+		Percent repaired: 0.0
+		Bytes repaired: 0B
+		Bytes unrepaired: 889.424KiB
+		Bytes pending repair: 0B
+		Bloom filter false positives: 0
+		Bloom filter false ratio: 0.00000
+		Bloom filter space used: 7432
+		Bloom filter off heap memory used: 7424
+		Index summary off heap memory used: 1355
+		Compression metadata off heap memory used: 448
+		Compacted partition minimum bytes: 104
+		Compacted partition maximum bytes: 770
+		Compacted partition mean bytes: 168
+		Average live cells per slice (last five minutes): 369.4848484848485
+		Maximum live cells per slice (last five minutes): 1109
+		Average tombstones per slice (last five minutes): 1.0
+		Maximum tombstones per slice (last five minutes): 1
+		Droppable tombstone ratio: 0.00000
+
+----------------
+
+##### cassandra-3: nodetool tablestats demo.por_dominio
+Total number of tables: 1
+----------------
+Keyspace: demo
+	Read Count: 0
+	Read Latency: NaN ms
+	Write Count: 30294
+	Write Latency: 0.00904370502409718 ms
+	Pending Flushes: 0
+		Table: por_dominio
+		SSTable count: 1
+		Old SSTable count: 0
+		Max SSTable size: 872.118KiB
+		Space used (live): 893049
+		Space used (total): 893049
+		Space used by snapshots (total): 0
+		Off heap memory used (total): 11857
+		SSTable Compression Ratio: 0.58181
+		Number of partitions (estimate): 7524
+		Memtable cell count: 0
+		Memtable data size: 0
+		Memtable off heap memory used: 0
+		Memtable switch count: 4
+		Speculative retries: 0
+		Local read count: 0
+		Local read latency: NaN ms
+		Local write count: 30294
+		Local write latency: 0.010 ms
+		Local read/write ratio: 0.00000
+		Pending flushes: 0
+		Percent repaired: 0.0
+		Bytes repaired: 0B
+		Bytes unrepaired: 1.114MiB
+		Bytes pending repair: 0B
+		Bloom filter false positives: 0
+		Bloom filter false ratio: 0.00000
+		Bloom filter space used: 9512
+		Bloom filter off heap memory used: 9504
+		Index summary off heap memory used: 1777
+		Compression metadata off heap memory used: 576
+		Compacted partition minimum bytes: 104
+		Compacted partition maximum bytes: 535
+		Compacted partition mean bytes: 168
+		Average live cells per slice (last five minutes): 335.3076923076923
+		Maximum live cells per slice (last five minutes): 770
+		Average tombstones per slice (last five minutes): 1.0
+		Maximum tombstones per slice (last five minutes): 1
+		Droppable tombstone ratio: 0.00000
+
+----------------
+
+##### cassandra-1: nodetool getendpoints demo por_dominio example.com
+10.77.0.12
+10.77.0.13
+
+##### cassandra-1: nodetool getendpoints demo por_dominio example.org
+10.77.0.11
+10.77.0.13
+
+##### cassandra-1: nodetool getendpoints demo por_dominio example.net
+10.77.0.12
+10.77.0.11

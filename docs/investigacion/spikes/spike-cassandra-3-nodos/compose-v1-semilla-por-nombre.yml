@@ -1,0 +1,67 @@
+# Spike 15-nov-2026: cluster de 3 nodos de la Tarea 7 (Plan 1) con heaps reducidos para la Mac.
+# Diferencias deliberadas con la Tarea 7: MAX_HEAP_SIZE 512M / mem_limit 1g (en prod: 1200M / 2g),
+# puerto del host 19042 (en prod: 9042), container_name con prefijo spike-.
+name: spike-c3
+
+x-cassandra: &cassandra
+  # build: SOLO en cassandra-1. Si los 3 servicios tienen build + la misma etiqueta image:,
+  # `docker compose build` / `up --build` falla con 'image ... already exists' (carrera de BuildKit).
+  image: spike-c3-cassandra:5.0.9
+  mem_limit: 1g
+  environment:
+    CASSANDRA_SEEDS: cassandra-1
+    MAX_HEAP_SIZE: 512M
+    HEAP_NEWSIZE: 100M          # G1 lo ignora (solo imprime un aviso); se deja para replicar la tarea
+  healthcheck:
+    # Sin credenciales: el puerto CQL abre solo cuando el nodo termino de unirse al anillo
+    test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/9042' || exit 1"]
+    interval: 15s
+    timeout: 5s
+    retries: 4
+    start_period: 300s
+    start_interval: 3s
+  restart: unless-stopped
+
+services:
+  cassandra-1:
+    <<: *cassandra
+    build: ./cassandra            # Dockerfile corregido del spike de 1 nodo (snitch GossipingPropertyFileSnitch -> dc1)
+    container_name: spike-c3-cassandra-1
+    hostname: cassandra-1
+    ports:
+      - "127.0.0.1:19042:9042"
+    volumes:
+      - datos1:/var/lib/cassandra
+  cassandra-2:
+    <<: *cassandra
+    container_name: spike-c3-cassandra-2
+    hostname: cassandra-2
+    volumes:
+      - datos2:/var/lib/cassandra
+    depends_on:
+      cassandra-1:
+        condition: service_healthy
+  cassandra-3:
+    <<: *cassandra
+    container_name: spike-c3-cassandra-3
+    hostname: cassandra-3
+    volumes:
+      - datos3:/var/lib/cassandra
+    depends_on:
+      cassandra-2:
+        condition: service_healthy
+  cliente:
+    build: ./cliente
+    image: spike-c3-cliente:latest
+    container_name: spike-c3-cliente
+    profiles: ["cliente"]
+    entrypoint: ["sleep", "infinity"]
+    mem_limit: 512m
+    volumes:
+      - ./scripts:/scripts:ro
+      - ./cql:/cql:ro
+
+volumes:
+  datos1:
+  datos2:
+  datos3:

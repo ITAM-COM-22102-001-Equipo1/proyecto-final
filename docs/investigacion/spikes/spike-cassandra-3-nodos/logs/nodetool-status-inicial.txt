@@ -1,0 +1,9 @@
+Datacenter: dc1
+===============
+Status=Up/Down
+|/ State=Normal/Leaving/Joining/Moving
+--  Address     Load        Tokens  Owns (effective)  Host ID                               Rack 
+UN  172.25.0.2  119.8 KiB   16      64.7%             749af90f-1d8c-4599-b1fd-a79ed6cac1cd  rack1
+UN  172.25.0.4  114.61 KiB  16      76.0%             136a631c-a709-4e02-9e6e-87c7e44fc135  rack1
+UN  172.25.0.3  80.04 KiB   16      59.3%             ce87caf8-8c40-49a1-99e6-09d7209c6d2c  rack1
+

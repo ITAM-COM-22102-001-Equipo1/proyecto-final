@@ -1,0 +1,12 @@
+== spike-neo4j-cfg-t1 :: running exit=0
+Unable to get a routing table for database 'neo4j' because this database is unavailable 
+Unable to get a routing table for database 'neo4j' because this database is unavailable 
+227:# Whether or not any database on this instance are read_only by default.
+228:# If false, individual databases may be marked as read_only using dbms.database.read_only.
+230:#dbms.databases.default_to_read_only=false
+242:#dbms.security.procedures.unrestricted=my.extensions.example,my.procedures.*
+246:#dbms.security.procedures.allowlist=apoc.coll.*,apoc.load.*,gds.*
+neo4j-admin.conf
+neo4j.conf
+server-logs.xml
+user-logs.xml
