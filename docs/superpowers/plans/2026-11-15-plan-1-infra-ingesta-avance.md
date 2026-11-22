@@ -13,7 +13,7 @@
 **Architecture:**
 - Un worker por log lee bloques por índice con dos adaptadores (RFC 6962 y tiled), parsea cada entrada a un `Event` de 17 atributos y la escribe en Cassandra.
 - El checkpoint avanza solo cuando el bloque completo quedó confirmado, así que la entrega es al menos una vez con escrituras idempotentes.
-- Todo corre con Docker Compose: un perfil de desarrollo para la Mac (1 nodo) y uno de producción para la VM de Oracle (3 nodos, con Neo4j bajo demanda).
+- Todo corre con Docker Compose: un perfil de desarrollo para la Mac (1 nodo) y uno de producción para la VM (3 nodos, con Neo4j bajo demanda). La VM iba a ser de Oracle; quedó en Azure for Students (ver la Tarea 7).
 
 **Tech Stack:** Python 3.12, uv, httpx, cryptography, cassandra-driver (o scylla-driver si falla en arm64), tldextract, pytest, Docker Compose, Cassandra 5.0.9, Neo4j 5.26 Community + GDS.
 
@@ -26,7 +26,7 @@
 - **Valores esperados:** si un valor esperado del plan no coincide con los datos reales, se detiene la tarea y se reporta con evidencia. Nunca se cambia el código para forzar el número.
 - **Verificación:** cada paso que corre un comando dice qué salida espera. Los pasos de más de 10 minutos corren en segundo plano con un criterio de éxito. Antes del merge hay una revisión final de toda la rama con la Review Focus.
 - **Decisiones de André** (detalle en `docs/investigacion/2026-11-16-revision-pre-ejecucion.md`):
-  - D1-D3 (región, forma de la VM y qué hacer si no hay capacidad): pendientes; André pospuso Oracle el 16-nov.
+  - D1-D3 (región, forma de la VM y qué hacer si no hay capacidad): sin efecto. André pospuso Oracle el 16-nov, Oracle rechazó su tarjeta el 18-nov y la VM se creó el 21-nov en Azure for Students: una `Standard_B4ps_v2` (4 vCPU ARM64 *burstable* y 16 GB) en `northcentralus`, con la guía en `infra/azure.md`.
   - D4 (correo al profesor y alcance si no contesta): pendiente.
   - D5 (ejecución): executing-plans, paradas no bloqueantes y sin worktree (recomendación aceptada el 16-nov).
   - D6 (push y merge): pendiente; hasta que André lo confirme no hay push.
@@ -39,7 +39,7 @@
   - D8b (aceptada el 16-nov, opción a): el umbral de ~100 MB se compara con el fragmento de la partición en cada SSTable (~1 h con TWCS), que es lo que Cassandra procesa de una vez. El tamaño de un día se documenta en el README. La alarma `partition_size_warn_threshold: 100MiB` queda encendida en el Dockerfile; si en la VM un fragmento pasa de ~100 MB o las lecturas del dominio caliente se vuelven lentas, se parte por hora (migración `002`).
   - D14 (aceptada el 16-nov, opción A): se conserva Elephant, con Monument comentado como respaldo y ya leído con nuestro código. André pidió dejar claro qué implica cambiar: el procedimiento está en el spec §5.1 y sirve también para agregar los shards 2027h2.
   - D12 (aceptada el 16-nov; **cambiada el 21-nov por André: se demuestra contra el Neo4j de la VM**, ver Tarea 7b; no hay servicio en `compose.dev.yml`). Texto original: Neo4j con control de accesos se demuestra en la Mac en una Tarea 7b nueva (2-3 h): imagen propia con GDS fijado, servicio en `compose.dev.yml` con contraseña y modo solo lectura, esquema y `test_neo4j_acceso.py`. En la Mac, Neo4j y Cassandra se prenden por turnos. La tarea se escribe en este plan al empezarla, a partir del cambio [28] de la revisión y del spike en `docs/investigacion/spikes/spike-neo4j-gds/`.
-  - D13 (aceptada el 16-nov, opción c; **hecha el 21-nov en la VM**, Tarea 7 Step 4b, con `status`, `ring`, `describering`, `tablestats` y `getendpoints`): el sharding se demuestra con un keyspace `demo` de RF 2 y ~10,000 filas reales de `por_dominio`, más `status`, `ring`, `describering` y `getendpoints` (Tarea 7, Step 4b; sin VM, en la demo de 3 nodos del plan B). La caída de un nodo (~10 min con ingesta real) entra en el Plan 1 si hay VM antes del sábado 21; si no, pasa a la etapa 3.
+  - D13 (aceptada el 16-nov, opción c; **hecha el 21-nov en la VM**, Tarea 7 Step 4b, con `status`, `ring`, `describering`, `tablestats` y `getendpoints`): el sharding se demuestra con un keyspace `demo` de RF 2 y ~10,000 filas reales de `por_dominio`, más `status`, `ring`, `describering` y `getendpoints` (Tarea 7, Step 4b; sin VM, en la demo de 3 nodos del plan B). La caída de un nodo (~10 min con ingesta real) entra en el Plan 1 si hay VM antes del sábado 21; si no, pasa a la etapa 3. **Hecha el 22-nov en la VM** (Tarea 7 Step 6c).
   - D6 (aceptada el 17-nov, opción a): la rama `ct-infra-ingesta` se sube a GitHub al cerrar cada tarea, sin etiqueta, y tiene un PR en borrador hacia `main`. Las etiquetas marcan entregas: `entrega-1` sobre `329d750` (la etapa 1 de GDELT y Bluesky) y `entrega-2` sobre el merge. El merge es normal (sin squash) en cuanto cierre el Plan 1, a más tardar el lunes 23 a las 15:00, aunque el profesor no haya contestado.
   - D20 (decidida el 17-nov por André): el tablero de solo agregados en datosmexico.org es parte del proyecto y tiene que estar completo, con gráficas y mapa por estado, para la presentación final (~7-dic, por confirmar). D19 se replantea con el tablero adentro: no se recortan el JSON ni el mapa. Falta decidir en qué repo se construye y cómo le llega el JSON.
   - D15-D17 (supresión, divulgación y alcance de "cero contacto"): antes de la Tarea 9, Step 2. D18 (procesamiento distribuido): antes de la Tarea 9, Step 3. D19 (recortes de los Planes 2-4): al cerrar el Plan 1.
@@ -72,7 +72,7 @@ La Entrega 2 vence el **lunes 23-nov a las 17:30** y cuenta lo que esté en `mai
 |---|---|---|
 | Lun 16 (feriado) | Tareas 1 y 2 | D1-D6; Tarea 0 cuando pueda |
 | Mar 17 | Tarea 8 en la Mac (con `caffeinate -i`, mediodía y madrugada) y Tarea 3 | D7-D11 antes de la Tarea 3 |
-| Mié 18 | Tareas 4 y 5 | **Límite para crear la cuenta de Oracle.** A las 20:00 se decide la capacidad (D3) |
+| Mié 18 | Tareas 4 y 5 | **Límite para crear la cuenta de Oracle.** A las 20:00 se decide la capacidad (D3). Ese día Oracle rechazó la tarjeta; la VM salió en Azure el sábado 21 |
 | Jue 19 | Tarea 6 y Neo4j en la Mac; si hay VM, Tarea 7 pasos 3-5 | |
 | Vie 20 | Tarea 7 (compuerta de 60 min) y borradores de la Tarea 9 | A las 20:00, plan B si no hay VM |
 | Sáb 21 | Evidencia en la VM y Tarea 9 completa. **Línea de corte** | Secciones [André] del README |
@@ -114,12 +114,13 @@ infra/cql/001_ingesta.cql  migraciones numeradas (el keyspace y los roles los cr
 infra/init_db.py           aplica keyspace, migraciones y roles con RF y TTL configurables
 infra/generar_env.sh       crea .env con contraseñas aleatorias
 infra/neo4j/verificar_gds.cypher
-infra/oracle.md            guía para crear la VM
+infra/azure.md             guía para crear la VM (iba a ser infra/oracle.md) y para operarla
+infra/demo_sharding.py     keyspace demo de RF 2 para ver el sharding (D13)
 pruebas/fixtures/          tile y get-entries reales (Tarea 1)
 pruebas/unit/              tests sin red ni base
 pruebas/integracion/       tests contra Cassandra dev (marcador `integration`)
-pruebas/recuperacion/caos_consumidor.sh
-pruebas/carga/medir_tasa.py, muestrear_memoria.sh
+pruebas/recuperacion/caos_consumidor.sh, caida_nodo.py
+pruebas/carga/medir_tasa.py, muestrear_capacidad.sh, resumir_capacidad.py
 pruebas/resultados/        CSV y MD con fecha
 docs/arquitectura.md       diagrama mermaid + CAP + control de accesos
 README.md                  etapa 1 reescrita
@@ -128,6 +129,8 @@ README.md                  etapa 1 reescrita
 ---
 
 ### Task 0: Cuenta de Oracle y correo al profesor (en paralelo con las Tareas 1 a 6)
+
+**Resultado:** Oracle rechazó la tarjeta de André el 18-nov. La VM se creó el 21-nov en Azure for Students, y lo que pedían los Steps 1 y 2 quedó en `infra/azure.md` (cuenta, VM, puerto 22 solo para la IP de André y alertas de presupuesto al 50, 75 y 90 % del crédito de US$100). El correo del Step 3 sigue pendiente con D4.
 
 - [ ] **Step 1 (Claude, 30 min o menos):** sección "Cuenta y VM" de `infra/oracle.md`, con:
   - los requisitos de la tarjeta (de crédito, o de débito que funcione como crédito; una cuenta por persona);
@@ -588,43 +591,43 @@ def test_bucket_incompleto_no_se_procesa(sesion_ingestor): ...      # el checkpo
 
 ---
 
-### Task 7: VM de Oracle, clúster de producción y compuerta de memoria
+### Task 7: VM de producción (Azure; iba a ser Oracle), clúster de producción y compuerta de capacidad
+
+Se escribió para una VM A1 de Oracle (D1-D3). Oracle rechazó la tarjeta de André el 18-nov y la VM se creó el 21-nov en Azure for Students: una `Standard_B4ps_v2` (ARM64, 4 vCPU *burstable* con ~40 % de base y 16 GB) en `northcentralus`, con disco de 256 GB y `vm.max_map_count = 1048576` de fábrica. Los pasos quedan como se hicieron; donde cambió algo respecto al texto original, se dice.
 
 **Files:**
-- Create: `infra/oracle.md`, `infra/compose.yml`, `infra/neo4j/verificar_gds.cypher`, `pruebas/carga/muestrear_memoria.sh`
-- Result: `pruebas/resultados/AAAA-MM-DD-compuerta-memoria.md`
+- Create: `infra/azure.md` (en lugar de `infra/oracle.md`), `infra/compose.yml`, `infra/neo4j/` (`Dockerfile`, `verificar_gds.cypher`, `verificar_gds_solo_lectura.cypher`, `carga_sintetica.cypher` y `carga_wcc.cypher`), `pruebas/carga/muestrear_capacidad.sh` y `resumir_capacidad.py` (en lugar de `muestrear_memoria.sh`), `infra/demo_sharding.py` y `pruebas/recuperacion/caida_nodo.py`
+- Test: `pruebas/unit/test_resumir_capacidad.py`, `test_demo_sharding.py` y `test_caida_nodo.py`
+- Result: `pruebas/resultados/2026-11-21-2146Z-capacidad-resumen.md`, `2026-11-22-0049Z-sharding.md` y `2026-11-22-0335Z-caida-nodo.md`
 
 **Interfaces:**
 - Consumes: todas las imágenes y scripts anteriores.
-- Produces: un clúster de 3 nodos corriendo en la VM, y la decisión documentada de si se queda en 12 GB o se pasa a 24 GB (opción C).
+- Produces: un clúster de 3 nodos en la VM con la ingesta real corriendo desde el 21-nov a las 21:43 UTC, y la compuerta de capacidad aprobada con 16 GB (no hizo falta la opción C).
 
-Cambios pendientes de la revisión que se aplican al empezar esta tarea: [6] (comandos que no existen en el host, NEO4J_AUTH, orden de arranque y repo privado), [11] (compuerta con CPU, atraso y OOM real), [17] (IPs fijas, semilla por IP y 3 puntos de contacto), [27] (evidencia de escritura, latencia, sharding y caída de un nodo), [28] (Neo4j con GDS fijado, memoria y solo lectura), [29] (disco de 200 GB), [34] (timeouts y reintentos en la caída de un nodo), `vm.max_map_count` y la medición de D8 en la VM.
+Cambios de la revisión aplicados en esta tarea: [6] (comandos que no existen en el host, NEO4J_AUTH, orden de arranque y repo privado), [11] (compuerta con CPU, atraso y OOM real), [17] (IPs fijas, semilla por IP y 3 puntos de contacto), [27] (evidencia de escritura, latencia, sharding y caída de un nodo), [28] (Neo4j con GDS fijado, memoria y solo lectura), [29] (disco de 200 GB o más), [34] (timeouts y reintentos en la caída de un nodo) y `vm.max_map_count`. Falta la medición de D8 en la VM.
 
-- [ ] **Step 1: Claude escribe `infra/oracle.md`**, una guía paso a paso:
-  - Crear la instancia `VM.Standard.A1.Flex` con la forma de D2 (4 OCPU y 24 GB con el Free Trial, o 2/12), Ubuntu 24.04 aarch64 y volumen de arranque de 200 GB, en la región de origen de la cuenta.
-  - Subir la llave SSH.
-  - Ingress solo al 22.
-  - Instalar Docker CE desde el repo oficial.
-  - Agregar el usuario al grupo `docker`.
-  - Clonar el repo y copiar `.env`.
-  - Qué hacer si sale "Out of host capacity": reintentar 2-3 veces al día; el miércoles 18 a las 20:00 se escala según D3, y si el viernes 20 a las 20:00 no hay VM se aplica el plan B.
-- [ ] **Step 2 [André]:** la cuenta y la VM salen de la Tarea 0; aquí se le pasan a Claude la IP y el usuario SSH. Este paso bloquea los siguientes; mientras tanto, las tareas 8 y 9 avanzan.
-- [ ] **Step 3: `infra/compose.yml`.**
+- [x] **Step 1: Claude escribe `infra/azure.md`** (en lugar de `infra/oracle.md`): la cuenta de Azure for Students, la elección de la VM (con la cuota de 6 vCPU por región y la familia Epsv6 en 0), la creación con `az` (Ubuntu 24.04 ARM64, disco de 256 GB, IP fija y el puerto 22 abierto solo a la IP de André), Docker CE, el despliegue por `rsync` sin credenciales de GitHub, Neo4j bajo demanda, el sharding, la caída de un nodo y cómo apagar y borrar todo.
+- [x] **Step 2 [André]:** la VM se creó el 21-nov (usuario `huella`, llave `~/.ssh/huella_azure`).
+- [x] **Step 3: `infra/compose.yml`.**
   - `cassandra-1`, `cassandra-2` y `cassandra-3` con `CASSANDRA_SEEDS=cassandra-1`, el perfil de memoria de D7 (`MAX_HEAP_SIZE=1024M`, `MAX_DIRECT_MEMORY_SIZE=512M`, `mem_limit` y `memswap_limit` de `2304m`) y el healthcheck TCP de la Tarea 3. Cada uno depende del anterior con `condition: service_healthy`.
   - Los dos consumidores y el verificador, con la misma definición que en `infra/compose.dev.yml`: un solo servicio `verificador` con `--continuo --log elephant2027h1 --log parcelyard2027h1`, `restart: unless-stopped`, `init: true`, solo `${CASS_INGESTOR_PASS:?}` y `CASS_HOSTS` con los 3 nodos.
-  - `neo4j:5.26-community` con `profiles: ["analisis"]`, `NEO4J_PLUGINS='["graph-data-science"]'`, heap 1.5G, pagecache 512M y `mem_limit: 2.5g`.
+  - `neo4j:5.26-community` con `profiles: ["analisis"]`, GDS 2.13.15 fijado por checksum en una imagen propia (no con `NEO4J_PLUGINS`, que lo descarga en cada arranque), heap 1.5G, pagecache 512M y `mem_limit: 2.5g`.
   - Todos los puertos en `127.0.0.1`.
-- [ ] **Step 4: Levantar en la VM.** `docker compose up -d --build --wait` (el `.env` de la VM fija `COMPOSE_FILE=infra/compose.yml`), luego `nodetool status`, que debe mostrar 3 nodos `UN`. Después:
+- [x] **Step 4: Levantar en la VM.** `docker compose up -d --build --wait` (el `.env` de la VM fija `COMPOSE_FILE=infra/compose.yml`), luego `nodetool status`, que debe mostrar 3 nodos `UN`. Después:
   1. `uv run --env-file .env python infra/init_db.py --rf 3`
   2. `nodetool repair system_auth`
   3. `uv run --env-file .env pytest -m integration pruebas/integracion/test_roles.py -v` debe dar 7 passed (control de accesos y permisos mínimos de cada rol).
   4. En la VM nunca se corre la carpeta `pruebas/integracion` completa ni el comando de la Mac de `init_db` (`--rf 1 --ttl 7200`): bajaría producción a una réplica y a TTL de 2 h. `init_db` ya se niega a bajar el RF, y `test_init_db.py` se salta fuera del nodo de desarrollo.
   5. Unos 15 minutos después de arrancar la ingesta (cada bucket tarda 4-6 min y el primero queda parcial), como `analista`: `SELECT bucket, esperados, faltantes FROM ct.conteos_bucket WHERE log_id = '<log>'` da filas para los dos logs con `faltantes = 0`.
+
+  Hecho el 21-nov; la ingesta real corre desde las 21:43 UTC. El 22-nov a las 04:06 UTC, `test_roles` dio 7 passed (`pruebas/resultados/2026-11-22-0406Z-roles.txt`) y el verificador llevaba 155 buckets (~10.1 millones de entradas, incluidas las escritas durante la caída de un nodo), todos con `faltantes = 0` (`pruebas/resultados/2026-11-22-0406Z-conteos-bucket.csv`).
 - [x] **Step 4b: Sharding visible (D13, cambio [27]).** `infra/demo_sharding.py` crea el keyspace `demo` con RF 2 y la misma tabla `por_dominio` (TTL de 24 h), copia 10,000 dominios reales muestreados uno por tramo en 10,000 tramos equidistantes del anillo (un `SELECT DISTINCT` simple los concentraría en una franja) y compara tres fuentes: el anillo (`describering` + Murmur3), `nodetool status demo` y `tablestats` en cada nodo después de `flush`. Resultado del 21-nov (00:49 UTC del 22): 64.7 / 59.3 / 76.0 % por nodo en el anillo y en `status`; los dominios que le tocan a cada nodo según el anillo, 64.7 / 59.4 / 76.0 %; `tablestats` estima 64.9 / 59.4 / 75.2 % (HyperLogLog, ~1 %). 10,000 de 10,000 dominios en exactamente 2 nodos y `getendpoints` igual a la predicción (`pruebas/resultados/2026-11-22-0049Z-sharding.md`). El reporte no lista dominios reales. Cada corrida muestrea antes de vaciar `demo` y borra con `clearsnapshot` el snapshot que deja el `TRUNCATE` (cambio [29]: si no, los dominios de la corrida anterior quedarían en disco sin TTL).
-- [ ] **Step 5: Verificar GDS.** `docker compose --profile analisis up -d neo4j`, y después `cypher-shell < infra/neo4j/verificar_gds.cypher`. El script crea 5 nodos en 2 grupos conectados, proyecta el grafo y corre `gds.wcc.stream`: debe devolver 2 `componentId` distintos. Si GDS no carga, se anota y se activa el plan B (NetworkX) para el Plan 3.
-- [ ] **Step 6: Compuerta de memoria.** Con los 3 nodos, los 2 consumidores, el verificador y Neo4j prendidos, `pruebas/carga/muestrear_memoria.sh 60` corre `docker stats --no-stream` y `free -m` una vez por minuto durante 60 minutos y escribe el resultado en un MD. Se aprueba si no hubo OOM-kill (`docker inspect` no muestra `OOMKilled: true`), no se usó swap y `MemAvailable` nunca bajó de 500 MB. Si no se aprueba, se anota y se pasa a la opción C.
+- [x] **Step 5: Verificar GDS.** `docker compose --profile analisis up -d neo4j`, y después `cypher-shell < infra/neo4j/verificar_gds.cypher`. El script crea 5 nodos en 2 grupos conectados, proyecta el grafo y corre `gds.wcc.stream`: debe devolver 2 `componentId` distintos. Hecho el 21-nov con GDS 2.13.15; también se corrió en el ciclo de la Tarea 7b (`pruebas/resultados/2026-11-21-2356Z-neo4j-esquema.txt`).
+- [x] **Step 6: Compuerta de capacidad** (antes "de memoria"; cambio [11]). Con los 3 nodos, los 2 consumidores, el verificador y Neo4j prendidos, `pruebas/carga/muestrear_capacidad.sh 60 --neo4j` toma una muestra por minuto durante 60 minutos (memoria `anon` por contenedor, `MemAvailable`, swap, CPU, eventos `oom`, reinicios, lag y las líneas "bloque" de los consumidores) y `resumir_capacidad.py` decide. Criterios: 0 OOM y reinicios sin cambio; `anon` de cada nodo de Cassandra < 1.9 GiB; `MemAvailable` ≥ 500 MB sin swap; p95 de CPU < 75 %; el lag de cada log (cambiado el 21-nov por André: el mínimo de los últimos 10 min ≤ el mínimo de los minutos 1-10 + 1,000, porque elephant publica a saltos cada ~2 min y su lag es un serrucho); y la fracción del tiempo drenando < 0.5 (agregada el 21-nov por André, porque el lag del consumidor se mide contra un `tree_size` viejo y el mínimo puede no ver un atraso), válida solo si el consumidor reportó durante toda la ventana. **Aprobada** el 21-nov: 0 OOM y 0 reinicios, `anon` de 1.37-1.40 GiB, `MemAvailable` mínima de 9.1 GB, p95 de CPU de 37 % y fracción drenando de 0.215 y 0.198 (`pruebas/resultados/2026-11-21-2146Z-capacidad-resumen.md`). Se queda en 16 GB.
+- [x] **Step 6c: Caída de un nodo** (cambios [27] y [34]). `pruebas/recuperacion/caida_nodo.py` mata `cassandra-2` con SIGKILL (una falla abrupta, como en el spike del 16-nov), lo deja 10 minutos caído con la ingesta real, lo arranca y espera a que se vacíen los hints y se cierren los buckets escritos durante la prueba. Criterio de [34]: 0 huecos y conteo completo en ALL después de los hints, reportando timeouts y reintentos sin exigir 0 errores. Claude agregó cuatro más: ningún consumidor pasa 300 s o más sin confirmar un bloque con el nodo caído (el umbral de silencio de la compuerta), los hints se guardan y se entregan, las particiones de `entradas` escritas quedan iguales en las 3 réplicas (`repair --preview`, que solo compara y va antes del conteo en ALL, que repararía) y ningún otro contenedor se reinicia. Antes de la corrida real hubo dos ensayos sin matar el nodo y dos revisiones adversariales del script, sobre todo de seguridad en producción: candado, precondiciones revisadas otra vez justo antes del SIGKILL, abortar si cae otro nodo y un vigilante aparte que arranca el nodo aunque el script muera. **Aprobada** el 22-nov a las 03:36 UTC: gossip lo marcó DOWN a los 19 s; 0 errores y 0 reintentos (el spike había dado 9 WriteTimeouts en 20,000 escrituras; aquí el driver vio el cierre de la conexión y las otras dos réplicas bastaron); los consumidores confirmaron 292,617 entradas con el nodo caído y a lo más pasaron 146 s sin confirmar un bloque; 152 MiB de hints, entregados ~4 min después de que volvió; 10 de 10 particiones en sync, 0 faltantes en el verificador y 655,360 de 655,360 índices en ALL (`pruebas/resultados/2026-11-22-0335Z-caida-nodo.md`).
+- [ ] **Step 6d: Medición de D8 en la VM.** La partición más grande de `por_dominio` con datos de producción (en dev midió 14.5 MB por hora; `pruebas/resultados/2026-11-18-particion-por-dominio.md`).
 - [ ] **Step 7: Prueba de caos en producción.** `caos_consumidor.sh` para los dos logs; los resultados se versionan.
-- [ ] **Step 8: Commit.** `feat: clúster de producción en Oracle y compuerta de memoria`
+- [ ] **Step 8: Commit.** Va en varios: `2012f5f` (clúster de producción en Azure), `4c0a9f8` y los dos siguientes (compuerta de capacidad), `473cee3` (sharding) y el de la caída de un nodo; faltan los de D8 y del caos.
 
 ---
 

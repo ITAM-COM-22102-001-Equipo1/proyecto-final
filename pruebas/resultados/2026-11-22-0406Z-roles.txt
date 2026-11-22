@@ -1,0 +1,16 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- ~/proyecto-bdnr/.venv/bin/python
+rootdir: ~/proyecto-bdnr
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collecting ... collected 7 items
+
+pruebas/integracion/test_roles.py::test_analista_no_puede_escribir PASSED [ 14%]
+pruebas/integracion/test_roles.py::test_analista_puede_leer PASSED       [ 28%]
+pruebas/integracion/test_roles.py::test_ingestor_escribe_y_lee PASSED    [ 42%]
+pruebas/integracion/test_roles.py::test_usuario_por_defecto_desactivado PASSED [ 57%]
+pruebas/integracion/test_roles.py::test_permisos_minimos_de_cada_rol[analista] PASSED [ 71%]
+pruebas/integracion/test_roles.py::test_permisos_minimos_de_cada_rol[ct_admin] PASSED [ 85%]
+pruebas/integracion/test_roles.py::test_permisos_minimos_de_cada_rol[ingestor] PASSED [100%]
+
+============================== 7 passed in 0.87s ===============================
