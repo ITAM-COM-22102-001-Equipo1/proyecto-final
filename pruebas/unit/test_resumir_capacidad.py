@@ -184,3 +184,38 @@ def test_criterio_drenado_no_pasa_sin_lineas_ni_sin_bloques():
     assert not criterios_drenado({"elephant2027h1": drenado(0.0, filas=0), "parcelyard2027h1": drenado(0.2)})[0][1]
     # Sin <base>-bloques.csv (corridas anteriores al 21-nov) no hay con qué evaluar.
     assert [ok for _, ok, _ in criterios_drenado(None)] == [False, False]
+
+
+def test_consumidor_que_muere_en_reposo_no_pasa_aunque_su_fraccion_sea_baja():
+    # Sano hasta el segundo 2,786 y después ninguna línea: el silencio no es descanso.
+    bloques = [b for b in simular_consumidor(tasa=1_000)[0] if b["_s"] <= 2_786]
+    por_log = saltos_y_drenado(bloques, desde=INICIO, hasta=INICIO + timedelta(seconds=3_600))
+    assert por_log["elephant2027h1"]["fraccion_drenando"] < 0.5
+    _, ok, detalle = criterios_drenado(por_log)[0]
+    assert not ok
+    assert "sin líneas en los últimos" in detalle
+
+
+def test_consumidor_con_lineas_solo_al_final_no_pasa():
+    # Contenedor recreado a mitad de la corrida: docker logs solo tiene sus últimos 25 min.
+    bloques = [b for b in simular_consumidor(tasa=200)[0] if b["_s"] >= 2_100]
+    por_log = saltos_y_drenado(bloques, desde=INICIO, hasta=INICIO + timedelta(seconds=3_600))
+    _, ok, detalle = criterios_drenado(por_log)[0]
+    assert not ok
+    assert "sin líneas en los primeros" in detalle
+
+
+def test_consumidor_sano_con_la_ventana_completa_pasa():
+    bloques = simular_consumidor(tasa=1_000)[0]
+    por_log = saltos_y_drenado(bloques, desde=INICIO, hasta=INICIO + timedelta(seconds=3_600))
+    assert criterios_drenado(por_log)[0][1]
+
+
+def test_consumidor_mudo_a_media_ventana_no_pasa_aunque_se_ponga_al_dia():
+    # Colgado del segundo 300 al 2,700 sin reinicio y después alcanza al log: los extremos se ven sanos.
+    bloques = [b for b in simular_consumidor(tasa=1_000)[0] if not 300 < b["_s"] < 2_700]
+    por_log = saltos_y_drenado(bloques, desde=INICIO, hasta=INICIO + timedelta(seconds=3_600))
+    assert por_log["elephant2027h1"]["hueco_max_s"] > 2_000
+    _, ok, detalle = criterios_drenado(por_log)[0]
+    assert not ok
+    assert "a media ventana" in detalle and "o el log no publicó" in detalle

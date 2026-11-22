@@ -11,7 +11,9 @@ muestrear_capacidad.sh) y escribe <base>-resumen.md. Se aprueba si:
 - el lag mínimo de cada consumidor en los últimos 10 minutos es como máximo el mínimo de los minutos 1 a 10
   más 1,000 (criterio del lag cambiado el 21-nov-2026 por decisión de André; ver NOTA_LAG);
 - cada consumidor pasa menos de la mitad del tiempo drenando (de <base>-bloques.csv; agregado el 21-nov-2026
-  por decisión de André, después de la revisión que mostró el límite del criterio del lag).
+  por decisión de André, después de la revisión que mostró el límite del criterio del lag). La fracción solo vale
+  si el consumidor escribió líneas durante toda la ventana: ningún silencio de más de 5 min al inicio, a media
+  ventana ni al final.
 """
 
 import csv
@@ -27,6 +29,9 @@ LAG_MARGEN = 1_000
 VENTANA_LAG = 10        # minutos al inicio y al final que se comparan
 UMBRAL_DRENADO = 256    # un tile: por debajo, el consumidor ya alcanzó al log
 FRACCION_DRENANDO_MAX = 0.5   # menos de la mitad del tiempo drenando: le sobra al menos el doble de capacidad
+SILENCIO_MAX_S = 300          # el mismo margen de ultimo_lag: 5 min > 184 s, el mayor hueco entre checkpoints medido
+CAUSA_SILENCIO = ("el consumidor dejó de reportar o el log no publicó (buscar log_congelado en sus líneas); "
+                  "la fracción no cubre la ventana")
 LOGS = ("elephant2027h1", "parcelyard2027h1")
 
 NOTA_LAG = (
@@ -180,14 +185,21 @@ def saltos_y_drenado(bloques: list[dict], logs: tuple[str, ...] = LOGS, desde: d
             "entre_saltos_mediana_s": statistics.median(entre) if entre else None,
             "entradas_por_salto_mediana": statistics.median(tamanos) if tamanos else None,
             "fraccion_drenando": round(ocupado / duracion, 3) if duracion else None,
+            "silencio_inicial_s": ((datetime.fromisoformat(filas[0]["ts"]) - desde).total_seconds()
+                                   if desde and filas else None),
             "silencio_final_s": (hasta - ultima).total_seconds() if hasta and ultima else None,
+            "hueco_max_s": max(((datetime.fromisoformat(b["ts"]) - datetime.fromisoformat(a["ts"])).total_seconds()
+                                for a, b in zip(filas, filas[1:])), default=None),
         }
     return resultado
 
 
 def criterios_drenado(por_log: dict[str, dict] | None) -> list[tuple[str, bool, str]]:
     """Un criterio por log: fracción del tiempo drenando < FRACCION_DRENANDO_MAX. Sin líneas "bloque" (o sin
-    <base>-bloques.csv) no pasa: una fracción de 0 por no haber hecho nada no es estar al día."""
+    <base>-bloques.csv) no pasa: una fracción de 0 por no haber hecho nada no es estar al día. Tampoco si pasaron
+    más de SILENCIO_MAX_S sin líneas al inicio, entre dos líneas o al final de la ventana: ese tiempo contaría como
+    descanso y diluiría la fracción. El consumidor solo escribe líneas cuando escribe bloques, así que el silencio
+    puede ser suyo (muerto, colgado, recreado) o del log (no publicó); los dos casos piden repetir la compuerta."""
     criterios = []
     for log_id in LOGS:
         nombre = f"{log_id}: fracción del tiempo drenando < {FRACCION_DRENANDO_MAX}"
@@ -196,6 +208,15 @@ def criterios_drenado(por_log: dict[str, dict] | None) -> list[tuple[str, bool, 
             criterios.append((nombre, False, "falta <base>-bloques.csv"))
         elif not r or not r["filas"] or r["fraccion_drenando"] is None:
             criterios.append((nombre, False, "sin líneas \"bloque\" del consumidor en la ventana"))
+        elif (r.get("silencio_inicial_s") or 0) > SILENCIO_MAX_S:
+            criterios.append((nombre, False, f"sin líneas en los primeros {r['silencio_inicial_s']:.0f} s: "
+                                             f"{CAUSA_SILENCIO}"))
+        elif (r.get("hueco_max_s") or 0) > SILENCIO_MAX_S:
+            criterios.append((nombre, False, f"sin líneas durante {r['hueco_max_s']:.0f} s a media ventana: "
+                                             f"{CAUSA_SILENCIO}"))
+        elif (r.get("silencio_final_s") or 0) > SILENCIO_MAX_S:
+            criterios.append((nombre, False, f"sin líneas en los últimos {r['silencio_final_s']:.0f} s: "
+                                             f"{CAUSA_SILENCIO}"))
         else:
             criterios.append((nombre, r["fraccion_drenando"] < FRACCION_DRENANDO_MAX,
                               f"{r['fraccion_drenando']} ({r['saltos']} saltos)"))
@@ -240,15 +261,17 @@ def main(argv: list[str]) -> None:
             f"`tree_size`; se drena cuando el lag baja a {UMBRAL_DRENADO} o menos (un tile). Los segundos se "
             "cuentan desde el primer bloque que ve el nuevo tamaño. La fracción del tiempo drenando decide uno de "
             f"los criterios (< {FRACCION_DRENANDO_MAX}): cerca de 1 significa que el consumidor casi no descansa, "
-            "porque va al límite o se atrasa. El silencio al terminar es cuánto llevaba sin escribir líneas; un consumidor al día no "
-            "pasa del mayor hueco entre checkpoints (~3 min en elephant).",
+            "porque va al límite o se atrasa. La fracción solo vale si hubo líneas durante toda la ventana: con más de "
+            f"{SILENCIO_MAX_S} s sin líneas al inicio, a media ventana o al final, el criterio no pasa (el mayor hueco "
+            "entre checkpoints medido es ~3 min en elephant).",
             "",
             "| Log | Líneas | Saltos | Drenado: mediana / máximo (s) | Entre saltos: mediana (s) "
-            "| Entradas por salto: mediana | Fracción del tiempo drenando | Silencio al terminar (s) |",
+            "| Entradas por salto: mediana | Fracción del tiempo drenando | Sin líneas: al inicio / mayor hueco / al terminar (s) |",
             "|---|---|---|---|---|---|---|---|",
             *[f"| {log_id} | {r['filas']} | {r['saltos']}{' (drenando al terminar)' if r['en_curso'] else ''} "
               f"| {r['drenado_mediana_s']} / {r['drenado_max_s']} | {r['entre_saltos_mediana_s']} "
-              f"| {r['entradas_por_salto_mediana']} | {r['fraccion_drenando']} | {r['silencio_final_s']} |"
+              f"| {r['entradas_por_salto_mediana']} | {r['fraccion_drenando']} "
+              f"| {r['silencio_inicial_s']} / {r['hueco_max_s']} / {r['silencio_final_s']} |"
               for log_id, r in por_log.items()],
         ]
     Path(f"{base}-resumen.md").write_text("\n".join(lineas) + "\n")

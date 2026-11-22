@@ -19,9 +19,9 @@ Minutos muestreados: 60. Del 2026-11-21T21:46:08Z al 2026-11-21T22:45:08Z (UTC).
 
 ## Saltos del log y drenado
 
-De `2026-11-21-2146Z-capacidad-bloques.csv` (las líneas "bloque" de cada consumidor). Un salto es un cambio de `tree_size`; se drena cuando el lag baja a 256 o menos (un tile). Los segundos se cuentan desde el primer bloque que ve el nuevo tamaño. La fracción del tiempo drenando decide uno de los criterios (< 0.5): cerca de 1 significa que el consumidor casi no descansa, porque va al límite o se atrasa. El silencio al terminar es cuánto llevaba sin escribir líneas; un consumidor al día no pasa del mayor hueco entre checkpoints (~3 min en elephant).
+De `2026-11-21-2146Z-capacidad-bloques.csv` (las líneas "bloque" de cada consumidor). Un salto es un cambio de `tree_size`; se drena cuando el lag baja a 256 o menos (un tile). Los segundos se cuentan desde el primer bloque que ve el nuevo tamaño. La fracción del tiempo drenando decide uno de los criterios (< 0.5): cerca de 1 significa que el consumidor casi no descansa, porque va al límite o se atrasa. La fracción solo vale si hubo líneas durante toda la ventana: con más de 300 s sin líneas al inicio, a media ventana o al final, el criterio no pasa (el mayor hueco entre checkpoints medido es ~3 min en elephant).
 
-| Log | Líneas | Saltos | Drenado: mediana / máximo (s) | Entre saltos: mediana (s) | Entradas por salto: mediana | Fracción del tiempo drenando | Silencio al terminar (s) |
+| Log | Líneas | Saltos | Drenado: mediana / máximo (s) | Entre saltos: mediana (s) | Entradas por salto: mediana | Fracción del tiempo drenando | Sin líneas: al inicio / mayor hueco / al terminar (s) |
 |---|---|---|---|---|---|---|---|
-| elephant2027h1 | 2835 | 28 (drenando al terminar) | 26.0 / 64.0 | 121.0 | 26036.5 | 0.215 | 1.0 |
-| parcelyard2027h1 | 3033 | 495 | 1.0 / 7.0 | 7.0 | 1490 | 0.198 | 5.0 |
+| elephant2027h1 | 2835 | 28 (drenando al terminar) | 26.0 / 64.0 | 121.0 | 26036.5 | 0.215 | 63.0 / 156.0 / 1.0 |
+| parcelyard2027h1 | 3033 | 495 | 1.0 / 7.0 | 7.0 | 1490 | 0.198 | 0.0 / 7.0 / 5.0 |
