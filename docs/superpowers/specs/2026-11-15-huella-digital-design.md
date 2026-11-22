@@ -2,7 +2,7 @@
 
 Proyecto final de Bases de Datos No Relacionales (ITAM, COM-22102-001, otoño 2026). Equipo de 3 personas. Repo: `ITAM-COM-22102-001-Equipo1/proyecto-final`.
 
-Estado: **aprobado por André el 15 de noviembre de 2026**, con la opción A de memoria (sección 5.8) y los ajustes de la revisión externa de arquitectura y de la lectura de trabajos previos (`docs/investigacion/`). Todo lo que dice **(propuesta)** es una decisión de Claude que el equipo puede corregir. Lo demás viene del brief del equipo o de la conversación.
+Estado: **aprobado por André el 15 de noviembre de 2026**, con la opción A de memoria (sección 5.8) y los ajustes de la revisión externa de arquitectura y de la lectura de trabajos previos (`docs/investigacion/`). **Actualizado el 22-nov:** la VM es de Azure for Students, porque Oracle rechazó la tarjeta de André el 18-nov (secciones 2, 3, 5.2, 5.8 y 6). Todo lo que dice **(propuesta)** es una decisión de Claude que el equipo puede corregir. Lo demás viene del brief del equipo o de la conversación.
 
 ---
 
@@ -32,7 +32,7 @@ El trabajo sirve para dos cosas:
 - Cumplir cada requisito de la rúbrica de las etapas 1 a 5 (sección 3) con evidencia reproducible en el repo.
 - Tener la Lente 1 funcionando de punta a punta: desde el log de CT hasta el JSON de agregados.
 - Tener el tablero completo en datosmexico.org, con gráficas y mapa por estado, para la presentación final (~7-dic, por confirmar; D20).
-- Un clúster que corra en la VM gratis de Oracle y una versión reducida que corra en la Mac de André.
+- Un clúster que corra en una VM en la nube sin costo para el equipo (Azure for Students; iba a ser la de Oracle) y una versión reducida que corra en la Mac de André.
 
 **No-metas**
 - Alertas públicas en tiempo real o listas de dominios activos.
@@ -57,15 +57,14 @@ El trabajo sirve para dos cosas:
 - **Etapa 5:** al menos 5 consultas complejas, la trazabilidad de un dato y hallazgos documentados en el README.
 
 **Recursos**
-- **Servidor:** VM de Oracle Cloud con Ampere A1 (arm64). El nivel Always Free da **2 OCPU, 12 GB de RAM y 200 GB de disco** en total, contando el disco de arranque; se redujo a la mitad en junio de 2026 y Oracle lo aplica desde el 18-ago-2026.
-  - **Durante el curso:** A1 de 4 OCPU y 24 GB pagada con el crédito del Free Trial (US$300 por 30 días, ~US$55 de uso, sin costo para André).
-  - **Antes de que termine el trial** (30 días después del alta), se baja a 2/12 o se pasa a pago por uso (~US$27-28 al mes). Si no se hace, Oracle deshabilita todas las A1 de la cuenta.
-  - Si la cuenta no tiene trial, se usa 2/12 con la compuerta de la sección 5.2. Los límites de memoria por contenedor son los mismos con 12 y con 24 GB.
+- **Servidor:** VM de Azure for Students `Standard_B4ps_v2` en `northcentralus`: ARM64, 4 vCPU *burstable* con ~40 % de base, **16 GB de RAM** y disco de 256 GB, con Ubuntu 24.04. La paga el crédito de la cuenta del ITAM (US$100 hasta el 21-nov-2027, sin tarjeta): cuesta ~US$4 al día, así que prendida todo el tiempo alcanza hasta mediados de diciembre. Los detalles están en `infra/azure.md`.
+  - **El plan original era Oracle Cloud** con Ampere A1 (arm64): el nivel Always Free da 2 OCPU, 12 GB de RAM y 200 GB de disco, y durante el curso iba a usarse una A1 de 4 OCPU y 24 GB pagada con el crédito del Free Trial. Oracle rechazó la tarjeta de André el 18-nov y la VM se creó en Azure el 21-nov.
+  - Los límites de memoria por contenedor son los mismos con 12, 16 o 24 GB.
 - **Máquinas locales:** la Mac de André es Apple Silicon con 8 GB de RAM y Docker limitado a 3.83 GiB (medido). No se usa `sudo` en las máquinas locales. En la VM sí se puede usar.
 
 **Plazo y forma de trabajo**
 - Unas 3 semanas para las etapas 2 a 5. **Hito fijo: Entrega 2 (avance) el lunes 23 de noviembre de 2026 a las 17:30** (Canvas). Cuenta lo que esté en `main` a esa hora. La fecha de la entrega final y de la presentación sigue pendiente.
-- **La VM de Oracle todavía no existe.** Crearla es la Tarea 0 del Plan 1. André la pospuso el 16-nov para empezar la construcción, con fecha límite el miércoles 18. Mientras tanto se trabaja con el perfil de la Mac.
+- **La VM se creó el 21-nov en Azure** (Tareas 0 y 7 del Plan 1). Iba a crearse en Oracle a más tardar el miércoles 18, pero Oracle rechazó la tarjeta ese día. Hasta el 21-nov se trabajó con el perfil de la Mac.
 - Prioridad: simplicidad > robustez > mantenibilidad > features.
 - **Quién hace qué:** el brief repartía roles A, B y C, pero en la práctica André hace todo el trabajo del equipo.
   - **Claude:** la plomería, explicando cada pieza. Eso incluye Docker y Compose, la VM, el esquema y los roles de Cassandra, los adaptadores de lectura de CT, los checkpoints, los arneses de prueba, los loaders de datasets y el export del JSON.
@@ -132,11 +131,11 @@ Con el cambio se pierde la demostración de RFC 6962 y la tasa baja de ~210 a ~1
 ### 5.2 Ingesta: Cassandra 5.0.9 (AP)
 
 **Clúster (opción A, decidida por André).** 3 nodos en contenedores (`cassandra:5.0.9`, arm64) dentro de la VM, corriendo todo el tiempo.
-- **Memoria (decisión D7):** cada nodo con `MAX_HEAP_SIZE=1024M` (sin `HEAP_NEWSIZE`, que G1 ignora), `MAX_DIRECT_MEMORY_SIZE=512M`, cachés de 64 MiB, `mem_limit = memswap_limit = 2304m` y `concurrent_compactors: 1`. Es el único perfil medido: en reposo usa 1,709 de 2,304 MiB, y con 1200M y 2 GB un nodo murió por OOM. El mismo perfil sirve con 12 y con 24 GB. Si un nodo pasa de ~1.9 GiB de memoria anónima y al host le sobra RAM, primero se sube su `mem_limit`.
+- **Memoria (decisión D7):** cada nodo con `MAX_HEAP_SIZE=1024M` (sin `HEAP_NEWSIZE`, que G1 ignora), `MAX_DIRECT_MEMORY_SIZE=512M`, cachés de 64 MiB, `mem_limit = memswap_limit = 2304m` y `concurrent_compactors: 1`. Es el único perfil medido: en reposo usa 1,709 de 2,304 MiB, y con 1200M y 2 GB un nodo murió por OOM. El mismo perfil sirve con 12, 16 y 24 GB. Si un nodo pasa de ~1.9 GiB de memoria anónima y al host le sobra RAM, primero se sube su `mem_limit`.
 - **Imagen:** el Dockerfile fija `endpoint_snitch: GossipingPropertyFileSnitch` (así el DC se llama `dc1` desde el primer arranque; cambiarlo después exige borrar el volumen), `commitlog_total_space: 1024MiB` y las cachés, y falla al construir si algún reemplazo no se aplicó.
 - Arrancan uno tras otro con un healthcheck sin credenciales (sonda TCP al puerto 9042).
-- **Neo4j no corre todo el tiempo:** se prende para la carga diaria y el análisis, y se apaga (sección 5.4). En 12 GB la suma es 3 × 2.25 + Neo4j 2.5 + consumidores 0.75 + jobs 0.5 ≈ 10.5 GiB, de ~11.6 visibles.
-- **Compuerta de la semana 1:** correr 60 minutos de ingesta real con Neo4j prendido y medir la memoria por contenedor. Si hay OOM o *swap*, se sube a 24 GB con pago por uso (opción C) sin cambiar nada más. Con la VM de 4/24 del Free Trial esta compuerta es informativa; la de 12 GB se corre al bajar la forma, antes de que termine el trial.
+- **Neo4j no corre todo el tiempo:** se prende para la carga diaria y el análisis, y se apaga (sección 5.4). La cuenta se hizo para 12 GB: 3 × 2.25 + Neo4j 2.5 + consumidores 0.75 + jobs 0.5 ≈ 10.5 GiB, de ~11.6 visibles. En la VM de Azure, de 16 GB, sobra margen.
+- **Compuerta de la semana 1:** correr 60 minutos de ingesta real con Neo4j prendido y medir la memoria por contenedor. Si hay OOM o *swap*, se sube la memoria de la VM (opción C) sin cambiar nada más. En la VM de Azure se corrió como compuerta de capacidad (memoria, CPU, atraso y OOM) y se **aprobó el 21-nov con 16 GB**: memoria disponible mínima de 9.1 GB, p95 de CPU de 37 % y 0 OOM (`pruebas/resultados/2026-11-21-2146Z-capacidad-resumen.md`).
 - En las tablas con TTL, `gc_grace_seconds` baja a 3 horas, porque solo expiran y no tienen borrados explícitos. El repair diario corre solo sobre `system_auth` y las tablas sin TTL; las tablas con TTL no se reparan, porque sus datos caducan igual en las tres réplicas.
 - **Honestidad técnica:** los 3 nodos comparten un solo servidor. Demuestran replicación, sharding y recuperación ante la caída de un proceso o un nodo, pero no ante la caída del servidor. El README lo dice así.
 - **Sharding visible (decisión D13 de André, 16-nov):** con RF = N = 3, `nodetool status ct` marca 100 % en cada nodo y el reparto no se ve. Se demuestra con un keyspace `demo` de RF 2 y ~10,000 filas reales de `por_dominio`: cada nodo guarda ~2/3 (la revisión estimó 60-76 %) y `nodetool getendpoints` muestra en qué dos nodos vive un dominio. Lo acompañan `ring` y `describering`. La caída de un nodo se demuestra en el Plan 1 si hay VM antes del 21-nov; si no, en la etapa 3.
@@ -158,7 +157,7 @@ Con el cambio se pierde la demostración de RFC 6962 y la tasa baja de ~210 a ~1
 - La tabla cruda se llama `entradas` porque ENTRIES es palabra reservada de CQL: en 5.0.9, `CREATE TABLE ct.entries` da SyntaxException. No se usan comillas dobles.
 - **Sin tabla `certificates` (decisión D9):** quitaba solo 16-22 % de duplicados y se llevaba ~40 % del disco y hasta un tercio de la CPU de escritura, y ninguna consulta la leía. Los duplicados se agrupan por `tbs_sha256` al leer y en la limpieza de la etapa 4.
 - **Sin `agregados_hora`:** los volúmenes por log, tipo y emisor salen de `conteos_bucket`, y las métricas de señales (`senales_por_marca`, `senales_por_ca`) se calculan desde `senales`.
-- **Partición caliente de `por_dominio`:** unos pocos dominios de infraestructura juntan 0.6-1.5 M filas al día. Agregar el día a la clave no ayuda, porque el TTL ya limita cada partición a ~1 día. Se mide la partición más grande en dev antes de la Tarea 7 y se confirma en la VM. `nodetool tablehistograms` mide por SSTable, y con TWCS de 1 h cada SSTable guarda ~1 h de la partición: el 16-nov el dominio más caliente tuvo 5.8 MB en 30 min, es decir ~11-12 MB por hora y ~230-280 MB por día. Decisión D8b de André (16-nov): el umbral de ~100 MB se compara con el fragmento de cada SSTable, porque es lo que Cassandra compacta de una vez (TWCS no junta ventanas) y lo que mide su alarma `partition_size_warn_threshold`, que en 5.0 viene apagada y el Dockerfile enciende en 100 MiB. El tamaño de un día se documenta en el README. Si en la VM un fragmento pasa de ~100 MB o las lecturas del dominio caliente se vuelven lentas, se parte por hora de `not_before` con una migración `002`; como la tabla caduca en 24 h, no hay datos que migrar. Las lecturas siempre van con rango y `LIMIT`.
+- **Partición caliente de `por_dominio`:** unos pocos dominios de infraestructura juntan 0.6-1.5 M filas al día. Agregar el día a la clave no ayuda, porque el TTL ya limita cada partición a ~1 día. Se mide la partición más grande en dev antes de la Tarea 7 y se confirma en la VM. `nodetool tablehistograms` mide por SSTable, y con TWCS de 1 h cada SSTable guarda ~1 h de la partición: el 16-nov el dominio más caliente tuvo 5.8 MB en 30 min, es decir ~11-12 MB por hora y ~230-280 MB por día. Decisión D8b de André (16-nov): el umbral de ~100 MB se compara con el fragmento de cada SSTable, porque es lo que Cassandra compacta de una vez (TWCS no junta ventanas) y lo que mide su alarma `partition_size_warn_threshold`, que en 5.0 viene apagada y el Dockerfile enciende en 100 MiB. El tamaño de un día se documenta en el README. Si en la VM un fragmento pasa de ~100 MB o las lecturas del dominio caliente se vuelven lentas, se parte por hora de `not_before` con una migración `002`; como la tabla caduca en 24 h, no hay datos que migrar. **Confirmado en la VM el 22-nov:** el fragmento más grande midió ≤ 7.0 MB por hora y la primera página del dominio caliente se lee en ~7 ms, así que no hace falta la `002` (`pruebas/resultados/2026-11-22-1816Z-particion-por-dominio.md`). Las lecturas siempre van con rango y `LIMIT`.
 
 **Retención (propuesta).** Lo crudo vive 24 h. Lo que el análisis necesita por más tiempo se conserva así:
 - **`senales` y `gob_mx`:** se guardan sin TTL y con todos los SANs del certificado, para que el WCC pueda agrupar dominios que comparten certificado aunque `entradas` ya haya caducado.
@@ -331,9 +330,9 @@ El mapa usa solo los niveles 1 y 2, dice qué nivel es cada cifra, se normaliza 
 
 ### 5.8 Infraestructura y despliegue
 
-**VM de Oracle**
+**VM de Azure** (iba a ser de Oracle)
 - Ubuntu 24.04 aarch64 con Docker CE desde el repo oficial y Docker Compose.
-- Los puertos de las bases (9042, 7687, 7474) se publican solo en `127.0.0.1`, y el equipo entra por túnel SSH. A internet no se abre nada más que SSH.
+- Los puertos de las bases (9042, 7687, 7474) se publican solo en `127.0.0.1`, y el equipo entra por túnel SSH. A internet no se abre nada más que SSH, y solo para la IP de André.
 
 **Archivos de Compose**
 - `infra/compose.yml`: 3 nodos de Cassandra, el consumidor y un contenedor de jobs, que corren todo el tiempo. Neo4j va en un *profile* de Compose (`analisis`), así que solo se levanta con `docker compose --profile analisis up neo4j`.
@@ -347,7 +346,7 @@ El mapa usa solo los niveles 1 y 2, dice qué nivel es cada cifra, se normaliza 
 ### 5.9 Estructura del repo (propuesta)
 
 ```
-infra/            compose.yml, compose.dev.yml, cassandra/Dockerfile, cql/NNN_*.cql (migraciones), init_db.py, generar_env.sh, neo4j/neo4j.conf, oracle.md
+infra/            compose.yml, compose.dev.yml, cassandra/Dockerfile, cql/NNN_*.cql (migraciones), init_db.py, generar_env.sh, neo4j/neo4j.conf, azure.md
 ingesta/          logs.py, parser.py, dominios.py, store.py, conexion.py, consumidor.py, verificador.py, config.yaml
 deteccion/        tokens.py, score.py
 procesamiento/    descargas.py, limpieza.py, cargar_neo4j.py
@@ -363,9 +362,9 @@ README.md         etapas 1–5
 | Decisión | Opciones | Elegida | Por qué |
 |---|---|---|---|
 | Leer CT | CertStream (WebSocket) / solo RFC 6962 / RFC 6962 + tiled | **RFC 6962 + tiled** | CertStream no permite volver a pedir eventos. Solo RFC 6962 deja fuera a Google y Let's Encrypt. |
-| Dónde corre | Oracle 12 GB gratis / Oracle 24 GB de pago / Azure for Students / todo local con ScyllaDB | **Oracle 24 GB con el Free Trial durante el curso; 12 GB gratis después** | Decisión del equipo: descartó Azure. Revisión del 16-nov: el crédito del trial paga 4/24 hasta después del cierre y quita el riesgo de CPU y memoria. |
-| Memoria en 12 GB | A: 3 nodos de Cassandra + Neo4j bajo demanda / B: 1 nodo + 3 nodos solo para la demo / C: pagar 24 GB / reemplazar Cassandra por Postgres | **A** (decisión de André) | Cumple replicación y sharding con datos reales. C es la salida si falla la compuerta de la semana 1. Postgres se descarta porque la materia exige NoSQL. |
-| Ingesta | Cassandra / ScyllaDB | **Cassandra 5.0.9** | Ya estaba decidido en el brief; cabe en 12 GB con heaps de 1 GB. |
+| Dónde corre | Oracle 12 GB gratis / Oracle 24 GB de pago / Azure for Students / todo local con ScyllaDB | **Azure for Students, 16 GB** (desde el 21-nov) | Primero se eligió Oracle 24 GB con el Free Trial y el equipo descartó Azure: según la revisión del 16-nov, el crédito del trial pagaba 4/24 hasta después del cierre. Oracle rechazó la tarjeta de André el 18-nov, y Azure for Students, con el crédito de la cuenta del ITAM, quedó como la opción sin costo. Los 16 GB alcanzaron (compuerta del 21-nov). |
+| Memoria en 12 GB | A: 3 nodos de Cassandra + Neo4j bajo demanda / B: 1 nodo + 3 nodos solo para la demo / C: pagar 24 GB / reemplazar Cassandra por Postgres | **A** (decisión de André) | Cumple replicación y sharding con datos reales. C es la salida si falla la compuerta de la semana 1 (no hizo falta: pasó con 16 GB). Postgres se descarta porque la materia exige NoSQL. |
+| Ingesta | Cassandra / ScyllaDB | **Cassandra 5.0.9** | Ya estaba decidido en el brief; cabe en 12 GB con heaps de 1 GB (y sobra en los 16 GB de Azure). |
 | Control de accesos en Neo4j | Enterprise en evaluación / Community en solo lectura / Educator Program | **Community en solo lectura**, y Educator si el profesor acepta | La evaluación dura 30 días y no permite este uso. |
 | Score | Reglas con pesos / modelo de ML | **Reglas con pesos** | Son explicables en el README, no requieren datos etiquetados para entrenar y caben en el plazo. |
 | Publicación | JSON estático / API ligera | **JSON estático** | Es lo más simple y no deja nada expuesto. |
