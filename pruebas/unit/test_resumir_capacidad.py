@@ -1,7 +1,7 @@
 import math
 from datetime import datetime, timedelta, timezone
 
-from pruebas.carga.resumir_capacidad import _criterio_lag, evaluar, saltos_y_drenado
+from pruebas.carga.resumir_capacidad import _criterio_lag, criterios_drenado, evaluar, saltos_y_drenado
 
 GIB = 2**30
 
@@ -131,7 +131,9 @@ def test_consumidor_lento_aprueba_el_lag_minimo_pero_la_fraccion_drenando_lo_del
     _, ok, _ = _criterio_lag("elephant2027h1", lag_por_minuto(bloques))
     assert ok                                                          # el límite conocido del criterio
     assert atraso > 50_000
-    assert saltos_y_drenado(bloques)["elephant2027h1"]["fraccion_drenando"] > 0.95
+    por_log = saltos_y_drenado(bloques)
+    assert por_log["elephant2027h1"]["fraccion_drenando"] > 0.95
+    assert not criterios_drenado(por_log)[0][1]                        # y el criterio de la fracción lo reprueba
 
 
 def test_consumidor_colgado_a_media_rafaga_cuenta_hasta_el_final_de_la_ventana():
@@ -160,3 +162,25 @@ def test_saltos_y_drenado_separa_por_log_y_lista_los_logs_sin_lineas():
     assert r["parcelyard2027h1"]["saltos"] == 1
     solo_uno = saltos_y_drenado([b for b in bloques if b["log_id"] == "parcelyard2027h1"])
     assert solo_uno["elephant2027h1"]["filas"] == 0    # un consumidor sin líneas "bloque" no desaparece de la tabla
+
+
+def drenado(fraccion, filas=100):
+    return {"filas": filas, "fraccion_drenando": fraccion, "saltos": 3, "en_curso": False}
+
+
+def test_criterio_drenado_pasa_con_menos_de_la_mitad_del_tiempo():
+    criterios = criterios_drenado({"elephant2027h1": drenado(0.215), "parcelyard2027h1": drenado(0.198)})
+    assert [ok for _, ok, _ in criterios] == [True, True]
+
+
+def test_criterio_drenado_no_pasa_si_el_consumidor_casi_no_descansa():
+    _, ok, detalle = criterios_drenado({"elephant2027h1": drenado(0.96), "parcelyard2027h1": drenado(0.2)})[0]
+    assert not ok
+    assert "0.96" in detalle
+
+
+def test_criterio_drenado_no_pasa_sin_lineas_ni_sin_bloques():
+    # Sin líneas "bloque" la fracción sale 0 (nunca drenó porque no hizo nada): eso no es pasar.
+    assert not criterios_drenado({"elephant2027h1": drenado(0.0, filas=0), "parcelyard2027h1": drenado(0.2)})[0][1]
+    # Sin <base>-bloques.csv (corridas anteriores al 21-nov) no hay con qué evaluar.
+    assert [ok for _, ok, _ in criterios_drenado(None)] == [False, False]

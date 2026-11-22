@@ -9,7 +9,9 @@ muestrear_capacidad.sh) y escribe <base>-resumen.md. Se aprueba si:
 - MemAvailable del host nunca baja de 500 MB y no se usa swap;
 - el p95 de la CPU del host (us + sy + st) es menor al 75 %;
 - el lag mínimo de cada consumidor en los últimos 10 minutos es como máximo el mínimo de los minutos 1 a 10
-  más 1,000 (criterio del lag cambiado el 21-nov-2026 por decisión de André; ver NOTA_LAG).
+  más 1,000 (criterio del lag cambiado el 21-nov-2026 por decisión de André; ver NOTA_LAG);
+- cada consumidor pasa menos de la mitad del tiempo drenando (de <base>-bloques.csv; agregado el 21-nov-2026
+  por decisión de André, después de la revisión que mostró el límite del criterio del lag).
 """
 
 import csv
@@ -24,6 +26,7 @@ CPU_P95_MAX = 75.0
 LAG_MARGEN = 1_000
 VENTANA_LAG = 10        # minutos al inicio y al final que se comparan
 UMBRAL_DRENADO = 256    # un tile: por debajo, el consumidor ya alcanzó al log
+FRACCION_DRENANDO_MAX = 0.5   # menos de la mitad del tiempo drenando: le sobra al menos el doble de capacidad
 LOGS = ("elephant2027h1", "parcelyard2027h1")
 
 NOTA_LAG = (
@@ -34,9 +37,9 @@ NOTA_LAG = (
     "lag es un serrucho y comparar dos instantes depende de dónde cae la muestra. El criterio nuevo compara el "
     "mínimo de los primeros y de los últimos 10 minutos. **Límite conocido** (revisión del 21-nov): el consumidor "
     "solo vuelve a leer el tamaño del log cuando terminó lo anterior, así que su lag regresa a 0 al final de cada "
-    "ciclo aunque se atrase, y el mínimo puede no verlo. Lo que sí lo distingue es la fracción del tiempo que pasa "
-    "drenando (tabla de saltos): cerca de 1 significa que casi no descansa, porque va al límite de su capacidad o "
-    "se atrasa. La columna Detalle conserva el "
+    "ciclo aunque se atrase, y el mínimo puede no verlo. Por eso André agregó ese día el criterio de la fracción "
+    "del tiempo que pasa drenando: menos de 0.5. Cerca de 1 significa que casi no descansa, porque va al límite "
+    "de su capacidad o se atrasa. La columna Detalle conserva el "
     "resultado del criterio original."
 )
 
@@ -182,6 +185,23 @@ def saltos_y_drenado(bloques: list[dict], logs: tuple[str, ...] = LOGS, desde: d
     return resultado
 
 
+def criterios_drenado(por_log: dict[str, dict] | None) -> list[tuple[str, bool, str]]:
+    """Un criterio por log: fracción del tiempo drenando < FRACCION_DRENANDO_MAX. Sin líneas "bloque" (o sin
+    <base>-bloques.csv) no pasa: una fracción de 0 por no haber hecho nada no es estar al día."""
+    criterios = []
+    for log_id in LOGS:
+        nombre = f"{log_id}: fracción del tiempo drenando < {FRACCION_DRENANDO_MAX}"
+        r = (por_log or {}).get(log_id)
+        if por_log is None:
+            criterios.append((nombre, False, "falta <base>-bloques.csv"))
+        elif not r or not r["filas"] or r["fraccion_drenando"] is None:
+            criterios.append((nombre, False, "sin líneas \"bloque\" del consumidor en la ventana"))
+        else:
+            criterios.append((nombre, r["fraccion_drenando"] < FRACCION_DRENANDO_MAX,
+                              f"{r['fraccion_drenando']} ({r['saltos']} saltos)"))
+    return criterios
+
+
 def main(argv: list[str]) -> None:
     base = Path(argv[1])
     with open(f"{base}-contenedores.csv", newline="") as f:
@@ -189,7 +209,14 @@ def main(argv: list[str]) -> None:
     with open(f"{base}-host.csv", newline="") as f:
         host = list(csv.DictReader(f))
     eventos_oom = [l for l in Path(f"{base}-oom.log").read_text().splitlines() if l.strip()]
-    criterios = evaluar(contenedores, host, eventos_oom)
+    ruta_bloques = Path(f"{base}-bloques.csv")
+    por_log = None
+    if ruta_bloques.exists():
+        with open(ruta_bloques, newline="") as f:
+            desde = datetime.fromisoformat(host[0]["ts"].replace("Z", "+00:00"))
+            hasta = datetime.fromisoformat(host[-1]["ts"].replace("Z", "+00:00")) + timedelta(seconds=60)
+            por_log = saltos_y_drenado(list(csv.DictReader(f)), desde=desde, hasta=hasta)
+    criterios = evaluar(contenedores, host, eventos_oom) + criterios_drenado(por_log)
     aprobada = all(ok for _, ok, _ in criterios)
     lineas = [
         f"# Compuerta de capacidad: {base.name}",
@@ -204,21 +231,16 @@ def main(argv: list[str]) -> None:
         "",
         NOTA_LAG,
     ]
-    ruta_bloques = Path(f"{base}-bloques.csv")
-    if ruta_bloques.exists():
-        with open(ruta_bloques, newline="") as f:
-            desde = datetime.fromisoformat(host[0]["ts"].replace("Z", "+00:00"))
-            hasta = datetime.fromisoformat(host[-1]["ts"].replace("Z", "+00:00")) + timedelta(seconds=60)
-            por_log = saltos_y_drenado(list(csv.DictReader(f)), desde=desde, hasta=hasta)
+    if por_log is not None:
         lineas += [
             "",
             "## Saltos del log y drenado",
             "",
             f"De `{ruta_bloques.name}` (las líneas \"bloque\" de cada consumidor). Un salto es un cambio de "
             f"`tree_size`; se drena cuando el lag baja a {UMBRAL_DRENADO} o menos (un tile). Los segundos se "
-            "cuentan desde el primer bloque que ve el nuevo tamaño. La fracción del tiempo drenando es informativa "
-            "(no decide el veredicto): cerca de 1 significa que el consumidor casi no descansa, porque va al límite "
-            "o se atrasa. El silencio al terminar es cuánto llevaba sin escribir líneas; un consumidor al día no "
+            "cuentan desde el primer bloque que ve el nuevo tamaño. La fracción del tiempo drenando decide uno de "
+            f"los criterios (< {FRACCION_DRENANDO_MAX}): cerca de 1 significa que el consumidor casi no descansa, "
+            "porque va al límite o se atrasa. El silencio al terminar es cuánto llevaba sin escribir líneas; un consumidor al día no "
             "pasa del mayor hueco entre checkpoints (~3 min en elephant).",
             "",
             "| Log | Líneas | Saltos | Drenado: mediana / máximo (s) | Entre saltos: mediana (s) "
