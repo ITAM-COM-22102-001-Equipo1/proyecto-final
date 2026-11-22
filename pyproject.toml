@@ -13,7 +13,10 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest"]
+dev = [
+    "neo4j>=6.4.1",
+    "pytest",
+]
 
 [tool.uv]
 package = false
@@ -21,5 +24,8 @@ package = false
 [tool.pytest.ini_options]
 testpaths = ["pruebas"]
 pythonpath = ["."]
-addopts = "-m 'not integration'"
-markers = ["integration: requiere Cassandra (se corre con `pytest -m integration`)"]
+addopts = "-m 'not integration and not neo4j'"
+markers = [
+    "integration: requiere Cassandra (se corre con `pytest -m integration`)",
+    "neo4j: requiere el Neo4j de producción en solo lectura (se corre en la VM con `pytest -m neo4j`)",
+]

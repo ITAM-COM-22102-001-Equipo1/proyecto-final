@@ -1,0 +1,21 @@
+# 2026-11-22T00:18:03Z pytest -m neo4j contra el Neo4j de producción (huella-vm, Azure)
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- /home/huella/proyecto-bdnr/.venv/bin/python
+rootdir: /home/huella/proyecto-bdnr
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collecting ... collected 11 items
+
+pruebas/integracion_neo4j/test_neo4j_acceso.py::test_sin_contrasena_rechaza PASSED [  9%]
+pruebas/integracion_neo4j/test_neo4j_acceso.py::test_contrasena_incorrecta_rechaza PASSED [ 18%]
+pruebas/integracion_neo4j/test_neo4j_acceso.py::test_lectura_funciona PASSED [ 27%]
+pruebas/integracion_neo4j/test_neo4j_acceso.py::test_escritura_rechazada_en_solo_lectura[CREATE] PASSED [ 36%]
+pruebas/integracion_neo4j/test_neo4j_acceso.py::test_escritura_rechazada_en_solo_lectura[MERGE] PASSED [ 45%]
+pruebas/integracion_neo4j/test_neo4j_acceso.py::test_escritura_rechazada_en_solo_lectura[SET] PASSED [ 54%]
+pruebas/integracion_neo4j/test_neo4j_acceso.py::test_escritura_rechazada_en_solo_lectura[DELETE] PASSED [ 63%]
+pruebas/integracion_neo4j/test_neo4j_acceso.py::test_escritura_rechazada_en_solo_lectura[CREATE INDEX] PASSED [ 72%]
+pruebas/integracion_neo4j/test_neo4j_acceso.py::test_gds_funciona_en_solo_lectura PASSED [ 81%]
+pruebas/integracion_neo4j/test_neo4j_acceso.py::test_gds_write_rechazado PASSED [ 90%]
+pruebas/integracion_neo4j/test_neo4j_acceso.py::test_community_no_tiene_roles PASSED [100%]
+
+============================== 11 passed in 0.84s ==============================

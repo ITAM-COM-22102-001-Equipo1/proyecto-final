@@ -136,6 +136,41 @@ docker compose up -d consumidor-elephant2027h1 consumidor-parcelyard2027h1 verif
 
 En la VM nunca se corre la carpeta `pruebas/integracion` completa ni el `init_db` de la Mac (`--rf 1 --ttl 7200`).
 
+### Neo4j (bajo demanda)
+
+Neo4j arranca en solo lectura salvo que `NEO4J_SOLO_LECTURA` esté definida y vacía; cambiar de modo recrea el contenedor y `/data` se conserva. Esos son los únicos dos valores válidos: el valor se pasa tal cual a `server.databases.read_only`, que es una lista de nombres de base, así que `NEO4J_SOLO_LECTURA=true` dejaría `neo4j` en escritura. Nunca se pone en el `.env`. El esquema y el fixture de los tests se aplican una vez, en escritura (hecho el 21-nov; salida en `pruebas/resultados/2026-11-21-2356Z-neo4j-esquema.txt`):
+
+```bash
+NEO4J_SOLO_LECTURA= docker compose --profile analisis up -d --wait neo4j     # escritura
+for s in esquema fixture_acceso verificar_gds; do
+  docker compose exec -T neo4j sh -c 'cypher-shell -u neo4j -p "${NEO4J_AUTH#neo4j/}" --format plain' < infra/neo4j/$s.cypher
+done
+docker compose --profile analisis up -d --wait neo4j                         # de vuelta a solo lectura
+~/.local/bin/uv run --env-file .env pytest -m neo4j pruebas/integracion_neo4j -v   # control de accesos (Tarea 7b)
+```
+
+Los tests exigen la base en solo lectura y fallan antes de intentar escribir si no lo está.
+
+Compuerta de capacidad con `--neo4j`. El grafo sintético se carga antes y se borra al final, en escritura; la compuerta corre en solo lectura, porque `carga_wcc.cypher` solo usa `stats`, `stream` y `mutate`. Son dos bloques separados por la hora de medición; cada uno se pega por separado.
+
+Antes:
+
+```bash
+NEO4J_SOLO_LECTURA= docker compose --profile analisis up -d --wait neo4j
+docker compose exec -T neo4j sh -c 'cypher-shell -u neo4j -p "${NEO4J_AUTH#neo4j/}" --format plain' < infra/neo4j/carga_sintetica.cypher
+docker compose --profile analisis up -d --wait neo4j                         # solo lectura para la compuerta
+nohup setsid bash pruebas/carga/muestrear_capacidad.sh 60 --neo4j > /tmp/capacidad.log 2>&1 < /dev/null &
+```
+
+Al terminar (cuando `/tmp/capacidad.log` dice `listo`, ~61 min después):
+
+```bash
+NEO4J_SOLO_LECTURA= docker compose --profile analisis up -d --wait neo4j
+docker compose exec -T neo4j sh -c 'cypher-shell -u neo4j -p "${NEO4J_AUTH#neo4j/}" --format plain' < infra/neo4j/borrar_sintetica.cypher
+docker compose --profile analisis up -d --wait neo4j                         # de vuelta a solo lectura
+~/.local/bin/uv run python pruebas/carga/resumir_capacidad.py pruebas/resultados/<inicio>-capacidad
+```
+
 ## 6. Apagar y borrar
 
 - **Detener la VM sin perder datos:** `az vm deallocate -g huella-rg -n huella-vm`. Deja de cobrar la VM, pero el disco (~US$0.64/día) y la IP (~US$0.12/día) siguen cobrando.

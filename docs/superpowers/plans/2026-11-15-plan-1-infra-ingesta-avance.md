@@ -38,7 +38,7 @@
     - D11: `conteos_bucket` y `gob_mx` desde el Plan 1, con valores absolutos y sin `counter`.
   - D8b (aceptada el 16-nov, opción a): el umbral de ~100 MB se compara con el fragmento de la partición en cada SSTable (~1 h con TWCS), que es lo que Cassandra procesa de una vez. El tamaño de un día se documenta en el README. La alarma `partition_size_warn_threshold: 100MiB` queda encendida en el Dockerfile; si en la VM un fragmento pasa de ~100 MB o las lecturas del dominio caliente se vuelven lentas, se parte por hora (migración `002`).
   - D14 (aceptada el 16-nov, opción A): se conserva Elephant, con Monument comentado como respaldo y ya leído con nuestro código. André pidió dejar claro qué implica cambiar: el procedimiento está en el spec §5.1 y sirve también para agregar los shards 2027h2.
-  - D12 (aceptada el 16-nov, opción a): Neo4j con control de accesos se demuestra en la Mac en una Tarea 7b nueva (2-3 h): imagen propia con GDS fijado, servicio en `compose.dev.yml` con contraseña y modo solo lectura, esquema y `test_neo4j_acceso.py`. En la Mac, Neo4j y Cassandra se prenden por turnos. La tarea se escribe en este plan al empezarla, a partir del cambio [28] de la revisión y del spike en `docs/investigacion/spikes/spike-neo4j-gds/`.
+  - D12 (aceptada el 16-nov; **cambiada el 21-nov por André: se demuestra contra el Neo4j de la VM**, ver Tarea 7b; no hay servicio en `compose.dev.yml`). Texto original: Neo4j con control de accesos se demuestra en la Mac en una Tarea 7b nueva (2-3 h): imagen propia con GDS fijado, servicio en `compose.dev.yml` con contraseña y modo solo lectura, esquema y `test_neo4j_acceso.py`. En la Mac, Neo4j y Cassandra se prenden por turnos. La tarea se escribe en este plan al empezarla, a partir del cambio [28] de la revisión y del spike en `docs/investigacion/spikes/spike-neo4j-gds/`.
   - D13 (aceptada el 16-nov, opción c): el sharding se demuestra con un keyspace `demo` de RF 2 y ~10,000 filas reales de `por_dominio`, más `status`, `ring`, `describering` y `getendpoints` (Tarea 7, Step 4b; sin VM, en la demo de 3 nodos del plan B). La caída de un nodo (~10 min con ingesta real) entra en el Plan 1 si hay VM antes del sábado 21; si no, pasa a la etapa 3.
   - D6 (aceptada el 17-nov, opción a): la rama `ct-infra-ingesta` se sube a GitHub al cerrar cada tarea, sin etiqueta, y tiene un PR en borrador hacia `main`. Las etiquetas marcan entregas: `entrega-1` sobre `329d750` (la etapa 1 de GDELT y Bluesky) y `entrega-2` sobre el merge. El merge es normal (sin squash) en cuanto cierre el Plan 1, a más tardar el lunes 23 a las 15:00, aunque el profesor no haya contestado.
   - D20 (decidida el 17-nov por André): el tablero de solo agregados en datosmexico.org es parte del proyecto y tiene que estar completo, con gráficas y mapa por estado, para la presentación final (~7-dic, por confirmar). D19 se replantea con el tablero adentro: no se recortan el JSON ni el mapa. Falta decidir en qué repo se construye y cómo le llega el JSON.
@@ -627,38 +627,30 @@ Cambios pendientes de la revisión que se aplican al empezar esta tarea: [6] (co
 
 ---
 
-### Task 7b: Neo4j con control de accesos en la Mac (D12)
+### Task 7b: Neo4j con control de accesos contra la VM (D12)
 
-Se escribió el 18-nov a partir del cambio [28] de la revisión y del spike en `docs/investigacion/spikes/spike-neo4j-gds/`. No depende de la VM: sirve para el plan B y para cualquier proveedor de VM.
+Se escribió el 18-nov a partir del cambio [28] de la revisión y del spike en `docs/investigacion/spikes/spike-neo4j-gds/`, para demostrarse en la Mac. **El 21-nov André decidió hacerla contra el Neo4j de la VM:** ya existía, ahí no hay que prender Cassandra y Neo4j por turnos y la evidencia queda en el entorno que se entrega. La imagen, el servicio y la verificación de GDS ya se habían hecho en la Tarea 7.
 
 **Files:**
-- Create: `infra/neo4j/Dockerfile`, `infra/neo4j/esquema.cypher`, `infra/neo4j/verificar_gds.cypher`, `infra/neo4j/verificar_gds_solo_lectura.cypher`, `pruebas/integracion_neo4j/test_neo4j_acceso.py`
-- Modify: `infra/compose.dev.yml` (servicio `neo4j` con `profiles: ["analisis"]`), `pyproject.toml` (paquete `neo4j` en el grupo dev y marcador `neo4j`)
+- Create: `infra/neo4j/esquema.cypher`, `infra/neo4j/fixture_acceso.cypher`, `infra/neo4j/borrar_sintetica.cypher`, `pruebas/integracion_neo4j/conftest.py`, `pruebas/integracion_neo4j/test_neo4j_acceso.py`
+- Modify: `pyproject.toml` (paquete `neo4j` en el grupo dev y marcador `neo4j`), `pruebas/conftest.py` (marca sola lo que vive en `integracion_neo4j/`), `infra/azure.md` (sección "Neo4j (bajo demanda)"), `README.md`
+- Ya hechos en la Tarea 7: `infra/neo4j/Dockerfile`, `verificar_gds*.cypher` y el servicio `neo4j` en `infra/compose.yml`. No se agrega a `compose.dev.yml`: en la Mac no caben Cassandra y Neo4j juntos.
 
 **Interfaces:**
-- Consumes: `NEO4J_PASS` de `.env` (ya está en `.env.example`).
-- Produces: el servicio `neo4j` en dev, que arranca **en solo lectura por defecto** y en escritura solo con `NEO4J_SOLO_LECTURA=` vacío; el esquema del grafo (restricciones de unicidad del modelo de la sección 5.4 del spec); y los tests de acceso.
+- Consumes: `NEO4J_PASS` del `.env` de la VM. Los tests corren en la VM: la contraseña no sale de ahí.
+- Produces: el esquema del grafo (7 restricciones de unicidad del modelo de la sección 5.4 del spec), un fixture permanente de 5 nodos `:PruebaAcceso` y los tests de acceso.
 
-**Por qué así (del spike):**
-- La imagen propia trae el jar de GDS 2.13.15 fijado por checksum: con `NEO4J_PLUGINS`, Neo4j lo descarga en cada arranque y, si la descarga falla, arranca sin GDS sin avisar.
-- La Mac tiene 3.83 GiB para Docker: Neo4j va con `mem_limit` de 1.5g, heap fijo de 512m y pagecache de 128m. Con 1g murió por OOM a los 26 s. Cassandra (2304m) y Neo4j no caben juntos: **se prenden por turnos**.
-- Community no tiene roles (`CREATE ROLE` y `GRANT` dan "Unsupported administration command"). El control de accesos es a nivel servidor: contraseña obligatoria y la base en `read_only`, que tampoco se puede quitar en caliente.
-- Un volumen nuevo que arranca en solo lectura deja la base offline, y el puerto 7474 contesta igual: por eso el healthcheck hace una consulta, y el **primer arranque va en escritura**.
-- Neo4j tarda ~10.5 s en apagarse y Compose lo mata a los 10 s: `stop_grace_period: 2m`.
+**Por qué así (del spike y de la corrida del 21-nov):**
+- Community no tiene roles (`CREATE ROLE`, `GRANT` y `SHOW ROLES` dan "Unsupported administration command"). El control de accesos es del servidor: contraseña obligatoria y la base en `read_only`, que no se puede quitar en caliente.
+- `SET` y `DELETE` sobre nodos que no existen no fallan en solo lectura: Neo4j rechaza la escritura al hacerla, no al planear. Y `gds.wcc.write` sobre una proyección de literales falla por otra razón ("does not support `write` execution mode"). Por eso hace falta el fixture con nodos reales, que se crea en escritura y se queda en la base.
+- Los intentos de escritura van en transacciones explícitas que nunca se confirman (si la base estuviera en escritura, `close()` las deshace; `execute_query` las confirmaría), en sesiones de escritura (así lo que bloquea es la base y no el modo de la transacción). El servidor responde `Neo.ClientError.General.WriteOnReadOnlyAccessDatabase`, que el driver no reintenta; los tests fijan ese código.
+- Si la base no está en solo lectura, los tests que intentan escribir fallan antes de hacerlo (`gds.wcc.write` escribe en sus propias transacciones y no se deshace).
 
-- [ ] **Step 1: Imagen.** `infra/neo4j/Dockerfile` copiado de `spike-neo4j-gds/build_neo4j/Dockerfile` (`neo4j:5.26.33-community` + `ADD --checksum` del jar). `docker compose build neo4j` y comprobar que `RETURN gds.version()` da `2.13.15` sin red de por medio.
-- [ ] **Step 2: Servicio en `compose.dev.yml`.** Copiado de `spike-neo4j-gds/compose.dev-neo4j.yml`, con `build: ./neo4j` en lugar de `image:` y sin `NEO4J_PLUGINS`. `NEO4J_AUTH` con `:?`, `NEO4J_server_databases_read__only: ${NEO4J_SOLO_LECTURA-neo4j}`, `ExitOnOutOfMemoryError`, puertos solo en `127.0.0.1` y el healthcheck con `RETURN 1` autenticado.
-- [ ] **Step 3: Esquema y verificaciones.** `esquema.cypher` con `CREATE CONSTRAINT ... IF NOT EXISTS` para `Dominio.nombre`, `Certificado.tbs_sha256`, `CA.nombre`, `Marca.nombre`, `Dependencia.clave`, `Proveedor.rfc` y `Contrato.id` (es la propuesta del spec; si el modelo cambia en el Plan 3, cambia aquí). `verificar_gds.cypher` y `verificar_gds_solo_lectura.cypher` copiados del spike.
-- [ ] **Step 4: Tests que fallan** en `pruebas/integracion_neo4j/test_neo4j_acceso.py`, marcados `neo4j` (no `integration`, para no exigir Neo4j cuando se prueban Cassandra y los consumidores):
-  - `test_sin_contrasena_rechaza` y `test_contrasena_incorrecta_rechaza` (`AuthError`);
-  - `test_lectura_funciona` (cuenta las restricciones del esquema);
-  - `test_escritura_rechazada_en_solo_lectura` (`CREATE`, `MERGE`, `SET`, `DELETE` y `CREATE INDEX` fallan con "read-only");
-  - `test_gds_funciona_en_solo_lectura` (proyección de literales y WCC con 2 componentes);
-  - `test_gds_write_rechazado` (`gds.wcc.write` falla; `stream` y `mutate` no escriben en la base).
-  Si Neo4j no está arriba, los tests fallan con un mensaje que dice cómo prenderlo (igual que `secreto()` en la `conftest.py` de Cassandra).
-- [ ] **Step 5: Ciclo completo en la Mac.** `docker compose stop cassandra` (por turnos); primer arranque en escritura: `NEO4J_SOLO_LECTURA= docker compose --profile analisis up -d --wait neo4j`; aplicar `esquema.cypher` y `verificar_gds.cypher` con `cypher-shell`; volver a solo lectura con `docker compose --profile analisis up -d --wait neo4j` y correr `uv run --env-file .env pytest -m neo4j`. Expected: todos pasan. Al final, `docker compose --profile analisis stop neo4j` y `docker compose start cassandra`.
-- [ ] **Step 6: README.** Una línea en la sección de infraestructura: Neo4j Community 5.26 + GDS 2.13.15, control de accesos por servidor (contraseña y solo lectura), y que Enterprise daría roles. Lo de fondo (por qué Neo4j es el motor OLAP) ya lo cubre la Tarea 9.
-- [ ] **Step 7: Commit.** `feat: neo4j con gds fijado, esquema y control de accesos en dev`
+- [x] **Step 1: Esquema, fixture y limpieza.** `esquema.cypher` con `CREATE CONSTRAINT ... IF NOT EXISTS` para `Dominio.nombre`, `Certificado.tbs_sha256`, `CA.nombre`, `Marca.nombre`, `Dependencia.clave`, `Proveedor.rfc` y `Contrato.id` (es la propuesta del spec; si el modelo cambia en el Plan 3, cambia aquí y en `RESTRICCIONES` del test). `fixture_acceso.cypher` (1-2-3 y 4-5) y `borrar_sintetica.cypher` (el grafo de la compuerta de capacidad).
+- [x] **Step 2: Tests que fallan** en `pruebas/integracion_neo4j/test_neo4j_acceso.py`, marcados `neo4j` y fuera de la suite por defecto: contraseña ausente e incorrecta (`AuthError`), lectura (restricciones y fixture), `CREATE`, `MERGE`, `SET`, `DELETE` y `CREATE INDEX` rechazados, GDS en solo lectura (literales, 2 componentes), `gds.wcc.write` rechazado con `stream` y `mutate` funcionando sin tocar la base, y `SHOW ROLES` no soportado. Antes del esquema: 4 fallan y 7 pasan.
+- [x] **Step 3: Ciclo en la VM.** Escritura → `borrar_sintetica`, `esquema`, `fixture_acceso` y `verificar_gds` → solo lectura (`pruebas/resultados/2026-11-21-2356Z-neo4j-esquema.txt`) → `uv run --env-file .env pytest -m neo4j pruebas/integracion_neo4j -v`: **11 de 11 pasan** (`pruebas/resultados/2026-11-22-0018Z-neo4j-acceso.txt`).
+- [x] **Step 4: README.** Control de accesos con lo que se probó, GDS 2.13.15 fijado y la limitación de Community en la sección 8.
+- [x] **Step 5: Commit.** `feat: control de accesos de neo4j probado contra producción`
 
 ---
 

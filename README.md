@@ -201,8 +201,8 @@ flowchart LR
 
 - **Ingesta.** Cassandra 5.0.9 con 3 nodos y factor de replicación 3. Lee y escribe con `LOCAL_QUORUM`, así que aguanta un nodo caído. La tabla `entradas` vive 24 horas (TTL) y compacta por ventanas de una hora (TWCS). En `por_dominio`, la partición más grande midió 14.5 MB en una hora, en dev; en un día serían unos 350 MB, repartidos en 24 ventanas. Cassandra procesa cada ventana por separado, y el umbral que fijamos para ese pedazo es de ~100 MB ([medición](pruebas/resultados/2026-11-18-particion-por-dominio.md)).
 - **Sin pérdida.** Cada consumidor guarda su avance solo después de que Cassandra confirmó las escrituras, y un verificador detecta huecos en los índices. La prueba de caos en desarrollo dio 0 huecos en los dos logs ([resultados](pruebas/resultados/)).
-- **Control de accesos.** Roles separados en Cassandra (`ingestor`, `analista` y `ct_admin`, más un administrador). Neo4j Community no tiene roles, así que queda en solo lectura a nivel servidor y solo el job de carga lo abre.
-- **Procesamiento (OLAP).** Neo4j Community 5.26 con GDS, prendido solo cuando se analiza.
+- **Control de accesos.** Roles separados en Cassandra (`ingestor`, `analista` y `ct_admin`, más un administrador). Neo4j Community no tiene roles (`SHOW ROLES` responde "Unsupported administration command"), así que el control es del servidor: contraseña obligatoria y la base en solo lectura, que solo se abre al reiniciar Neo4j para cargar. En solo lectura fallan `CREATE`, `MERGE`, `SET`, `DELETE`, `CREATE INDEX` y `gds.wcc.write`, y GDS sí corre en modos `stream` y `mutate`, que trabajan en memoria. Lo prueban 11 tests contra el Neo4j de producción ([resultado](pruebas/resultados/2026-11-22-0018Z-neo4j-acceso.txt)).
+- **Procesamiento (OLAP).** Neo4j Community 5.26 con GDS 2.13.15 (el jar va fijado por checksum en la imagen), prendido solo cuando se analiza.
 - **Detalle.** Diagramas, tablas, roles y la justificación con el teorema CAP: `docs/arquitectura.md` (en preparación).
 
 **Cómo probarlo en una Mac**
@@ -211,7 +211,8 @@ flowchart LR
 infra/generar_env.sh                                              # crea .env con contraseñas aleatorias
 uv run pytest                                                     # pruebas unitarias
 docker compose up -d --build --wait --wait-timeout 300 cassandra  # Cassandra de desarrollo
-uv run --env-file .env pytest -m 'integration or not integration'  # suite completa
+uv run --env-file .env python infra/init_db.py --rf 1 --ttl 7200 --gc-grace 3600  # roles, keyspace y tablas (solo en la Mac)
+uv run --env-file .env pytest -m 'not neo4j'                        # suite completa (Neo4j se prueba en la VM)
 ```
 
 ## 8. Limitaciones conocidas
@@ -222,6 +223,7 @@ uv run --env-file .env pytest -m 'integration or not integration'  # suite compl
 - **Las últimas 24 horas pueden estar incompletas**, por el plazo que tienen los logs para incorporar un certificado.
 - **Una señal no es un fraude.** CT dice que existe un certificado, no qué contiene el sitio, y los sitios nunca se visitan.
 - **Tres nodos en un solo servidor.** Demuestran replicación y sharding, no tolerancia a la caída del servidor físico.
+- **Neo4j Community no separa permisos.** Cualquier usuario autenticado puede administrar usuarios, así que solo existe `neo4j`, su contraseña vive en el `.env` de la VM y el puerto solo escucha en la propia VM. Enterprise daría roles de solo lectura por usuario.
 
 ## Referencias
 

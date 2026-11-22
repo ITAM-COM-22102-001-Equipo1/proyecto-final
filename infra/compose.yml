@@ -109,6 +109,7 @@ services:
     mem_limit: 256m
 
   # Neo4j bajo demanda (cambio [28]): imagen propia con GDS fijado, solo lectura por defecto.
+  # Esquema, fixture y tests de acceso: infra/azure.md, sección "Neo4j (bajo demanda)".
   # Primer arranque y cargas, en escritura:
   #   NEO4J_SOLO_LECTURA= docker compose --profile analisis up -d --wait neo4j
   # Análisis (vuelve a solo lectura; Compose recrea el contenedor y /data se conserva):
@@ -130,7 +131,8 @@ services:
       NEO4J_server_memory_pagecache_size: 512m
       NEO4J_server_jvm_additional: -XX:+ExitOnOutOfMemoryError
       NEO4J_dbms_usage__report_enabled: "false"
-      # Vacío = escritura (el entrypoint ignora variables vacías); sin definir = solo lectura.
+      # Vacío = escritura (el entrypoint ignora variables vacías); sin definir = solo lectura. Ningún otro valor:
+      # se pasa tal cual como lista de bases en solo lectura (con "true", neo4j quedaría en escritura).
       NEO4J_server_databases_read__only: ${NEO4J_SOLO_LECTURA-neo4j}
     volumes:
       - neo4j-datos:/data
