@@ -18,7 +18,13 @@ Proyecto final · Bases de Datos No Relacionales · COM-22102-001 · ITAM · Oto
 
 ## 1. Planteamiento
 
-> *Pendiente: lo escribe André (Tarea 9, Step 2). Base: el paraguas "La huella digital del dinero público" y los tres entregables (spec, sección 1).*
+El proyecto lee en vivo los registros públicos de Certificate Transparency y los cruza con datos abiertos para estudiar riesgos de fraude y de opacidad alrededor del dinero público. Son tres frentes y un solo pipeline:
+
+1. **Suplantación.** ¿Qué dominios recién certificados imitan al SAT, a los bancos, a los programas sociales o a gob.mx, y se agrupan en campañas?
+2. **La huella digital del Estado.** ¿Qué dependencias estrenan subdominios `*.gob.mx` frente a lo que contratan en tecnología?
+3. **Proveedores de riesgo.** ¿Qué parte del gasto en tecnología fue a proveedores de la lista 69-B del SAT? Este frente usa solo datos estáticos, no el stream.
+
+No se promete detectar corrupción con certificados: una señal no es un fraude. El resultado público será un tablero de solo agregados (sección 6). Hoy está construida y probada la base común (ingesta, replicación y pruebas de recuperación); los tres frentes todavía no tienen resultados.
 
 ## 2. Selección del stream
 
@@ -145,7 +151,16 @@ Con ellos se construyen los eventos por segundo de cada log (sección 5), los ce
 
 ### 4.8 Consideraciones éticas
 
-> *Pendiente: lo escribe André (Tarea 9, Step 2), con base en el spec, sección 7, y en las decisiones D15 a D17.*
+Reglas vigentes (diseño, sección 7):
+
+- Solo se trabaja con metadatos de certificados.
+- Nunca se visitan los sitios detectados, y se habla de "señales de suplantación", no de fraude confirmado.
+- El tablero público muestra solo agregados, nunca listas de dominios activos ni acusaciones contra proveedores concretos.
+- Para la lista 69-B se respeta la situación de cada contribuyente ("presunto" no es "definitivo").
+- Los RFC de personas físicas son datos personales y no se publican.
+- No se versionan dominios activos con señal ni los feeds de phishing.
+
+Pendiente de decisión del equipo: el plazo de supresión de lo que no caduca solo (las tablas `entradas` y `por_dominio` caducan a las 24 horas) y el manejo de la divulgación responsable.
 
 ## 5. Caudal medido
 
