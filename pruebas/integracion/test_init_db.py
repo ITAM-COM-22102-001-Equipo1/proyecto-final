@@ -20,8 +20,12 @@ PERMISOS_CT_ADMIN = {"ALTER", "AUTHORIZE", "CREATE", "DROP", "MODIFY", "SELECT",
 
 @pytest.fixture(autouse=True, scope="module")
 def solo_en_el_nodo_de_dev(sesion_admin):
-    rf = {ks: sesion_admin.execute("SELECT replication FROM system_schema.keyspaces WHERE keyspace_name = %s",
-                                   (ks,)).one().replication.get("dc1") for ks in ("ct", "system_auth")}
+    def rf_de(ks):  # igual que rf_actual en init_db: un nodo nuevo deja system_auth en SimpleStrategy
+        replicacion = sesion_admin.execute("SELECT replication FROM system_schema.keyspaces WHERE keyspace_name = %s",
+                                           (ks,)).one().replication
+        return replicacion.get("dc1") or replicacion.get("replication_factor")
+
+    rf = {ks: rf_de(ks) for ks in ("ct", "system_auth")}
     t = sesion_admin.execute("SELECT default_time_to_live, gc_grace_seconds FROM system_schema.tables "
                              "WHERE keyspace_name = 'ct' AND table_name = 'entradas'").one()
     if rf != {"ct": "1", "system_auth": "1"} or (t.default_time_to_live, t.gc_grace_seconds) != (7200, 3600):

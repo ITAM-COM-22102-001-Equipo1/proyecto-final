@@ -12,7 +12,7 @@ Proyecto final · Bases de Datos No Relacionales · COM-22102-001 · ITAM · Oto
 
 > En noviembre de 2026 el proyecto cambió de stream: de GDELT y Bluesky a Certificate Transparency. La etapa 1 original quedó en la etiqueta [`entrega-1`](https://github.com/ITAM-COM-22102-001-Equipo1/proyecto-final/tree/entrega-1).
 >
-> **Avance de la entrega 2.** El código (ingesta, infraestructura y pruebas) está en la rama [`ct-infra-ingesta`](https://github.com/ITAM-COM-22102-001-Equipo1/proyecto-final/tree/ct-infra-ingesta) y llega a `main` a más tardar el lunes 23 de noviembre. Mientras tanto, los enlaces a archivos del repo funcionan desde esa rama.
+> **Avance de la entrega 2.** El código (ingesta, infraestructura y pruebas) ya está en `main`.
 
 ---
 
@@ -42,7 +42,7 @@ Eso sirve al proyecto porque un sitio que se hace pasar por el SAT, por un banco
 | ParcelYard2027h1 | Google | static-ct-api (*tiles* de 256 entradas) | Google y Let's Encrypt ya solo publican logs *tiled*; ejercita el segundo adaptador |
 | Monument2027h1 (respaldo) | Sectigo | static-ct-api | Reemplaza a Elephant si pasa a solo lectura; se leyó con nuestro código el 16-nov |
 
-Wyvern se descartó porque es más lento que lo que crece. El cambio de un log a otro está descrito en el spec, sección 5.1.
+Wyvern se descartó porque es más lento que lo que crece. El cambio de un log a otro está descrito en el [documento de diseño](docs/superpowers/specs/2026-11-15-huella-digital-design.md) (el "spec"), sección 5.1.
 
 ## 3. Enlaces a las APIs y a la documentación
 
@@ -52,8 +52,8 @@ Wyvern se descartó porque es más lento que lo que crece. El cambio de un log a
 - Política de CT de Chrome: https://googlechrome.github.io/CertificateTransparency/ct_policy.html
 - Política de logs de Chrome (obligaciones de los operadores): https://googlechrome.github.io/CertificateTransparency/log_policy.html
 - Elephant2027h1: https://elephant2027h1.ct.sectigo.com/ (cabeza firmada en `ct/v1/get-sth`)
-- ParcelYard2027h1: https://storage.googleapis.com/parcelyard2027h1.prod.certificate.transparency.goog/ (cabeza firmada en `checkpoint`)
-- Monument2027h1 (respaldo): https://monument2027h1.mon.ct.sectigo.com/
+- ParcelYard2027h1: https://storage.googleapis.com/parcelyard2027h1.prod.certificate.transparency.goog/checkpoint (la cabeza firmada; la raíz del log no abre en el navegador)
+- Monument2027h1 (respaldo): https://monument2027h1.mon.ct.sectigo.com/checkpoint (la cabeza firmada)
 - Configuración de los logs en este repo: [`ingesta/config.yaml`](ingesta/config.yaml)
 
 ## 4. Descripción del stream
@@ -181,7 +181,7 @@ El mínimo de la rúbrica es 1 evento por segundo en promedio, y hasta la ventan
 
 El resultado público es un tablero de **solo agregados** en datosmexico.org, el observatorio de datos abiertos creado por integrantes de este equipo. Tiene que estar completo, con gráficas y mapa por estado, para la presentación final.
 
-- Este repo produce `publico/agregados.json`: conteos por marca y por día, campañas, subdominios `gob.mx` nuevos por dependencia y los agregados de las consultas 4 y 5.
+- Este repo producirá `publico/agregados.json` (todavía no existe; es de las etapas siguientes): conteos por marca y por día, campañas, subdominios `gob.mx` nuevos por dependencia y los agregados de las consultas 4 y 5.
 - El sitio solo lee ese JSON; nunca se conecta a Cassandra ni a Neo4j.
 - Nunca se publican dominios, RFC ni nombres. Las celdas con menos de 5 casos se suprimen (propuesta).
 
@@ -199,23 +199,29 @@ flowchart LR
   A --> T[Tablero en<br>datosmexico.org]
 ```
 
+Hoy existen los consumidores, Cassandra, el verificador y Neo4j con GDS (sin el grafo real). La carga del grafo, el export, `agregados.json` y el tablero están planeados; el detalle está en [`docs/arquitectura.md`](docs/arquitectura.md).
+
 - **Ingesta.** Cassandra 5.0.9 con 3 nodos y factor de replicación 3. Lee y escribe con `LOCAL_QUORUM`, así que aguanta un nodo caído. La tabla `entradas` vive 24 horas (TTL) y compacta por ventanas de una hora (TWCS). En `por_dominio`, la partición más grande midió como mucho 7.0 MB en una hora, en producción; en un día serían unos 170 MB, repartidos en 24 ventanas. Cassandra procesa cada ventana por separado, y el umbral que fijamos para ese pedazo es de ~100 MB. La primera página del dominio más caliente se lee en ~7 ms y su partición completa (~345,000 filas) en menos de 6 s ([medición](pruebas/resultados/2026-11-22-1816Z-particion-por-dominio.md); en dev había dado 14.5 MB por hora, [medición](pruebas/resultados/2026-11-18-particion-por-dominio.md)).
 - **Producción.** Una VM de Azure for Students (`Standard_B4ps_v2`: 4 vCPU ARM64 y 16 GB) corre todo en Docker Compose: los 3 nodos, los dos consumidores, el verificador y Neo4j bajo demanda. La ingesta real corre desde el 21-nov. La compuerta de capacidad pasó con una hora de ingesta y Neo4j prendidos: sin OOM ni reinicios, p95 de CPU de 37 % y al menos 9.1 GB de memoria libre ([resultado](pruebas/resultados/2026-11-21-2146Z-capacidad-resumen.md)). La guía para crearla y operarla está en `infra/azure.md`.
 - **Sharding.** Con RF 3 en 3 nodos, cada nodo guarda todo y el reparto no se ve. Para mostrarlo, un keyspace `demo` con RF 2 y 10,000 dominios reales: cada dominio vive en exactamente 2 nodos y cada nodo guarda la parte del anillo que le toca (59 a 76 %). El anillo y `nodetool status` dan lo mismo (64.7 / 59.3 / 76.0 %), y lo que quedó en el disco de cada nodo coincide dentro del 1 % que se equivoca el estimador de `tablestats` ([resultado](pruebas/resultados/2026-11-22-0049Z-sharding.md)).
 - **Alta disponibilidad.** Con la ingesta real corriendo, se mató un nodo con SIGKILL y se dejó caído 10 minutos. La ingesta no se detuvo (292,617 entradas confirmadas con el nodo caído) y no hubo un solo error. Al volver, los otros dos nodos le entregaron 152 MiB de hints en unos 4 minutos, y las particiones escritas quedaron iguales en las 3 réplicas: 0 faltantes y 655,360 de 655,360 índices leídos en `ALL` ([resultado](pruebas/resultados/2026-11-22-0335Z-caida-nodo.md)).
 - **Sin pérdida.** Cada consumidor guarda su avance solo después de que Cassandra confirmó las escrituras, y un verificador detecta huecos en los índices. La prueba de caos (matar al consumidor con SIGKILL a mitad de un bloque) dio 0 huecos en los dos logs, primero en desarrollo y después en producción, donde Docker lo reinició solo y retomó desde su checkpoint ([elephant](pruebas/resultados/2026-11-22-1732Z-caos-elephant2027h1.md), [parcelyard](pruebas/resultados/2026-11-22-1736Z-caos-parcelyard2027h1.md)). En producción, el verificador lleva 155 buckets (~10.1 millones de entradas) sin un solo faltante ([conteo](pruebas/resultados/2026-11-22-0406Z-conteos-bucket.csv)).
 - **Control de accesos.** Roles separados en Cassandra (`ingestor`, `analista` y `ct_admin`, más un administrador). Neo4j Community no tiene roles (`SHOW ROLES` responde "Unsupported administration command"), así que el control es del servidor: contraseña obligatoria y la base en solo lectura, que solo se abre al reiniciar Neo4j para cargar. En solo lectura fallan `CREATE`, `MERGE`, `SET`, `DELETE`, `CREATE INDEX` y `gds.wcc.write`, y GDS sí corre en modos `stream` y `mutate`, que trabajan en memoria. Lo prueban 11 tests contra el Neo4j de producción ([resultado](pruebas/resultados/2026-11-22-0018Z-neo4j-acceso.txt)).
-- **Procesamiento (OLAP).** Neo4j Community 5.26 con GDS 2.13.15 (el jar va fijado por checksum en la imagen), prendido solo cuando se analiza.
-- **Detalle.** Diagramas, tablas, roles y la justificación con el teorema CAP: `docs/arquitectura.md` (en preparación).
+- **Procesamiento (OLAP).** Neo4j Community 5.26 con GDS 2.13.15 (el jar va fijado por checksum en la imagen), prendido solo cuando se analiza. Lo distribuido es la ingesta en Cassandra; Neo4j corre en una sola instancia porque el grafo previsto es de miles de nodos.
+- **CAP.** Tolerancia a particiones siempre. Cassandra es AP con consistencia ajustable, y aquí se ajustó con quórum (RF 3 y `LOCAL_QUORUM`): con 1 de 3 nodos caído el sistema sigue disponible y consistente; con 2, se prefiere consistencia a disponibilidad. Neo4j, en una sola instancia, es CP en la práctica.
+- **Detalle.** Diagramas, tablas, roles, la justificación con el teorema CAP y la del motor OLAP y el procesamiento distribuido: [`docs/arquitectura.md`](docs/arquitectura.md).
 
 **Cómo probarlo en una Mac**
 
+Requisitos: una Mac con Apple Silicon (es donde se probó), [uv](https://docs.astral.sh/uv/) y Docker Desktop prendido, con al menos 3 GB de memoria para Docker y el puerto 9042 libre. `uv` instala solo la versión de Python. Los comandos se corren desde la raíz del repo, recién clonado.
+
 ```bash
 infra/generar_env.sh                                              # crea .env con contraseñas aleatorias
-uv run pytest                                                     # pruebas unitarias
+uv run pytest                                                     # pruebas unitarias: 104 pasan
 docker compose up -d --build --wait --wait-timeout 300 cassandra  # Cassandra de desarrollo
 uv run --env-file .env python infra/init_db.py --rf 1 --ttl 7200 --gc-grace 3600  # roles, keyspace y tablas (solo en la Mac)
-uv run --env-file .env pytest -m 'not neo4j'                        # suite completa (Neo4j se prueba en la VM)
+uv run --env-file .env pytest -m 'not neo4j'                        # suite completa: 136 pasan (Neo4j se prueba en la VM)
+docker compose down -v                                            # al terminar: apaga Cassandra y borra los datos de prueba
 ```
 
 ## 8. Limitaciones conocidas

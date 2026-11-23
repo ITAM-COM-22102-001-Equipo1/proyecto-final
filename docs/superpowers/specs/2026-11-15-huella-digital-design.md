@@ -227,7 +227,7 @@ El nombre de dominio se trata como **texto no estructurado**. Se separa en etiqu
 
 ### 5.4 Procesamiento y grafo: Neo4j Community + GDS (etapa 4)
 
-**Contenedor.** `neo4j:5.26` LTS Community (arm64) con el plugin `graph-data-science`, cuyo jar va fijado en `/plugins`. Usa heap de 1.5 GB, pagecache de 512 MB y `mem_limit` de 2.5 GB. **Se prende solo para la carga y el análisis**, y luego se apaga (opción A).
+**Contenedor.** `neo4j:5.26` LTS Community (arm64) con el plugin `graph-data-science`, cuyo jar va fijado en `/plugins`. Usa heap de 1 GB (fijo; con 1.5 GB llegó al límite en el spike), pagecache de 512 MB y `mem_limit` de 2.5 GB. **Se prende solo para la carga y el análisis**, y luego se apaga (opción A).
 
 **Verificación de la semana 1:** que GDS corra en Community sobre arm64 (`gds.wcc.stream`). Si no corre, el plan B es calcular WCC con NetworkX sobre el mismo grafo exportado; son miles de nodos y tarda segundos.
 
