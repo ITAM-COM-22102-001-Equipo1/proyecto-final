@@ -1,0 +1,4 @@
+servicios_estatales: [predial, tenencia, placas, licencia, agua, refrendo, multas]
+estados:
+  - {clave: "09", nombre: Ciudad de México, tokens: [cdmx], oficiales: [cdmx.gob.mx]}
+  - {clave: "15", nombre: Estado de México, tokens: [edomex], oficiales: [edomex.gob.mx]}

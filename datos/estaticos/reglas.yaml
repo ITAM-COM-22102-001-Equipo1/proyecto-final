@@ -1,0 +1,26 @@
+# Pesos y umbral del detector (Plan 2). Valores iniciales: los del spec §5.3, tal cual.
+# André los calibra en la Tarea 5 (D23) con la tasa base a la vista; cualquier cambio sube `version`
+# y cambia el `detector_version` de las señales nuevas.
+
+version: "0.1.0"
+umbral: 4                      # propuesta del spec §5.3
+
+pesos:
+  # Identidad: sin al menos una de estas no hay candidato ("sin marca no hay señal").
+  marca_token: 3
+  distancia_edicion: 3
+  homoglifo: 3
+  estructura_gob: 3
+  oficial_inexistente: 4
+  servicio_estatal: 3          # propuesta (D23): token de estado + servicio estatal
+  # Apoyo: solo suman a un candidato que ya tiene identidad.
+  engano: 1                    # por palabra, hasta engano_max
+  tld_abusado: 1
+  dv_corta: 1                  # el reporte B recomienda 0; decide André (D23)
+  llave_repetida: 2
+  no_visto_24h: 1
+
+engano_max: 2
+dv_corta_dias: 90
+distancia_max: 2               # Damerau-Levenshtein
+distancia_largo_minimo: 6      # propuesta: con etiquetas oficiales más cortas (hsbc, bbva) la distancia 2 atrapa palabras comunes

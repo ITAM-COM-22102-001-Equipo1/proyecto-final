@@ -1,0 +1,87 @@
+# Portales de gobierno con dominio fuera de gob.mx: nunca generan señal (Plan 2, Tarea 2).
+# Fuente: directorio de https://www.gob.mx/gobierno/ (dependencias y entidades), archivo de compilación
+#   https://www.gob.mx/gobierno/js/chunk-59fc6dff.58d4e2bb.js
+#   sha256 5d2faacbca9ff4f55ff719952b8b84decdd6214a15cf26f2db1339fb6dc55f96, descargado el 2026-12-03.
+# Se extrae con `uv run python -m deteccion.extraer_oficiales`; un dominio registrable por línea.
+# 80 dominios del directorio, más los agregados a mano al final.
+aicm.com.mx
+aifa.aero
+canal22.org.mx
+canalonce.mx
+cardiologia.org.mx
+centrogeo.org.mx
+ceti.mx
+cfe.mx
+ciad.mx
+ciatec.mx
+ciatej.mx
+ciateq.mx
+cicese.edu.mx
+cicy.mx
+cide.edu
+cidesi.com
+cideteq.mx
+ciesas.edu.mx
+cimat.mx
+cimav.edu.mx
+cinetecanacional.net
+cinvestav.mx
+cio.mx
+ciqa.mx
+colef.mx
+colmex.mx
+colmich.edu.mx
+colpos.mx
+colsan.edu.mx
+comesa.mx
+conalep.edu.mx
+conapred.org.mx
+coneval.org.mx
+ecosur.mx
+educal.com.mx
+elccc.com.mx
+estudioschurubusco.com
+ferroistmo.com.mx
+fgr.org.mx
+fiderh.org.mx
+fondodeculturaeconomica.com
+grupoolmecamayamexica.com.mx
+ift.org.mx
+imer.mx
+inai.org.mx
+inaoep.mx
+incmnsz.mx
+inecol.mx
+infonavit.org.mx
+infotec.mx
+innovabienestar.mx
+insp.mx
+institutomora.edu.mx
+ipicyt.edu.mx
+ipn.mx
+pemex.com
+pmi.com.mx
+puertoacapulco.com.mx
+puertoaltamira.com.mx
+puertocabosanlucas.com.mx
+puertochiapas.com.mx
+puertocoatzacoalcos.com.mx
+puertodeguaymas.com.mx
+puertodetampico.com.mx
+puertodevallarta.com.mx
+puertodeveracruz.com.mx
+puertodosbocas.com.mx
+puertoensenada.com.mx
+puertolazarocardenas.com.mx
+puertomanzanillo.com.mx
+puertomazatlan.com.mx
+puertosalinacruz.com.mx
+puertosyucatan.com
+puertotopolobampo.com.mx
+puertotuxpan.com.mx
+radioeducacion.edu.mx
+secihti.mx
+tecnm.mx
+unadmexico.mx
+upn.mx
+buengobierno.gob.mx	# compras: upcp-cnetservicios, upcp-compranet e historico-compranet (también lo cubre gob.mx)

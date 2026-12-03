@@ -1,0 +1,3 @@
+# portales de gobierno de prueba
+portal-prueba.org.mx
+buengobierno.gob.mx	# con comentario
