@@ -4,30 +4,37 @@ Es una biblioteca pura: no toca la red ni Cassandra. `candidatos` corre en el co
 así que los índices del catálogo se arman una vez en `__init__`. Las dos reglas que necesitan consultar la
 base (`no_visto_24h` y `llave_repetida`) se suman en `finalizar`, que el store llama solo para los candidatos.
 
-Reglas del spec §5.3 y de la Tarea 3 del Plan 2. Dos decisiones que no están en el spec:
-- Cada regla cuenta una vez por (dominio, marca): `bbva-bbva.com` suma 3, no 6.
-- La atribución por estado solo se hace si el nombre trae exactamente un estado; con dos o más es nivel 3.
+Reglas del spec §5.3 y de la Tarea 3 del Plan 2. Decisiones que no están en el spec (ver el ledger del plan):
+- Cada regla cuenta una vez por (dominio, marca): `bbva-bancomer.com` suma 3, no 6.
+- Un hecho no cuenta dos veces: si la marca ya salió por `marca_token` u `homoglifo`, no se mide su distancia.
+- Lo que depende de qué va junto a qué (un corto con su contexto, la estructura de gob.mx, la etiqueta oficial
+  de un estado) se evalúa dentro de cada SAN, no mezclando las etiquetas de SANs distintos.
+- `homoglifo` no busca marcas cortas (`nu`, `sat`) ni palabras que necesitan contexto: serían subcadenas.
+- La atribución por estado pide exactamente un estado. Nivel 1: la etiqueta oficial del estado pegada a gob.mx
+  (`cdmx.gob.mx.pagos.com`); nivel 2: un token de estado y un servicio estatal; lo demás, nivel 3.
 
 La evidencia guarda `"<regla>:<término del catálogo>"`: nunca un pedazo del dominio observado.
 """
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 
 from rapidfuzz.distance import DamerauLevenshtein
 
-from deteccion.catalogo import ESTATICOS, REGLAS_APOYO, REGLAS_IDENTIDAD, Catalogo, cargar_catalogo, es_oficial
+from deteccion.catalogo import (ESTATICOS, LETRAS_MINIMAS, REGLAS_APOYO, REGLAS_IDENTIDAD, Catalogo, cargar_catalogo,
+                                es_oficial)
 from deteccion.tokens import Partes, esqueleto, partes, tokens
 from ingesta.dominios import dominio_registrado, normalizar_san
 from ingesta.modelo import Event
 
 __all__ = ["REGLAS_IDENTIDAD", "REGLAS_APOYO", "Candidato", "Senal", "Detector", "cargar_detector"]
 
-_GOB_MX = re.compile(r"gob[-.]?mx")
+_GOB_MX = re.compile(r"gob[-._]?mx")
 _TERMINO_GOB_MX = "gob.mx"
-MAX_NGRAMA = 3  # `ciudad-de-mexico` → `ciudaddemexico`
+MAX_NGRAMA = 4  # `programas-para-el-bienestar` → `programasparaelbienestar`
 
 
 @dataclass(frozen=True)
@@ -68,8 +75,19 @@ def _etiqueta_oficial(oficial: str, oficiales: tuple[str, ...]) -> str | None:
     return oficial[: -len(registrado) - 1].split(".")[-1]
 
 
-def _unicos(valores) -> list[str]:
+def _unicos(valores) -> list:
     return list(dict.fromkeys(valores))
+
+
+def _sin_acentos(texto: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", texto) if not unicodedata.combining(c))
+
+
+def _uniones(toks: list[str]):
+    """Uniones de 2 a MAX_NGRAMA tokens seguidos: `mercado-pago` → `mercadopago`."""
+    for i in range(len(toks)):
+        for n in range(2, min(MAX_NGRAMA, len(toks) - i) + 1):
+            yield "".join(toks[i:i + n])
 
 
 class Detector:
@@ -86,22 +104,30 @@ class Detector:
         self._distancia_largo_minimo = reglas.distancia_largo_minimo
 
         self._nombres = [(n, m.id) for m in cat.marcas for n in m.nombres]
+        self._nombre_exacto = dict(self._nombres)
         self._cortos = {c: m.id for m in cat.marcas for c in m.cortos}
         self._contexto = {m.id: frozenset(m.contexto) for m in cat.marcas}
 
         etiquetas_oficiales = _unicos((e, m.id) for m in cat.marcas for o in m.oficiales
                                       if (e := _etiqueta_oficial(o, m.oficiales)))
-        self._distancia = [(e, m) for e, m in etiquetas_oficiales if len(e) >= reglas.distancia_largo_minimo]
+        # Una etiqueta oficial que también es corto (`bienestar`) necesita contexto: su typo también.
+        self._distancia = [(e, m) for e, m in etiquetas_oficiales
+                           if len(e) >= reglas.distancia_largo_minimo and e not in self._cortos]
         # Un token que ya es palabra de una marca no se mide contra otra (`telcel` está a 2 de `telmex`).
         self._sin_distancia = {n for n, _ in self._nombres} | set(self._cortos) | {e for e, _ in etiquetas_oficiales}
 
         objetivos: dict[str, str] = {}
         for termino, marca in [*self._nombres, *etiquetas_oficiales]:
-            objetivos.setdefault(termino, marca)
+            if len(termino) >= LETRAS_MINIMAS and termino not in self._cortos:  # `nu` y `sat` serían subcadenas
+                objetivos.setdefault(termino, marca)
         self._esqueletos = [(esqueleto(t, cat.confusables), t, m) for t, m in objetivos.items()]
 
         self._inexistentes = [(i.etiqueta, i.marca) for i in cat.inexistentes]
         self._estado_de = {t: e.clave for e in cat.estados for t in e.tokens}
+        self._estado_por_etiqueta = {o.removesuffix(".gob.mx"): e.clave for e in cat.estados for o in e.oficiales
+                                     if o.endswith(".gob.mx")}
+        alternativas = "|".join(re.escape(x) for x in sorted(self._estado_por_etiqueta, key=len, reverse=True))
+        self._nivel_1 = re.compile(rf"(?:^|\.)({alternativas})[-._]?gob[-._]?mx") if alternativas else None
 
     # --- candidatos -------------------------------------------------------------------------------------
 
@@ -109,7 +135,7 @@ class Detector:
         """Un candidato por cada (dominio, marca) con al menos una regla de identidad."""
         if ev.parse_error or ev.not_before is None:
             return []
-        grupos: dict[str, tuple[Partes, list[str]]] = {}
+        grupos: dict[str, tuple[Partes, dict[tuple[str, ...], None], dict[str, None]]] = {}
         for san in ev.sans:
             fqdn = normalizar_san(san)
             if fqdn is None or es_oficial(fqdn, self.cat):
@@ -117,21 +143,19 @@ class Detector:
             p = partes(fqdn, self.cat.plataformas)
             if p is None:
                 continue
-            if p.dominio in grupos:
-                etiquetas = grupos[p.dominio][1]
-                etiquetas.extend(e for e in p.evaluables if e not in etiquetas)
-            else:
-                grupos[p.dominio] = (p, list(p.evaluables))
+            grupo = grupos.setdefault(p.dominio, (p, {}, {}))
+            grupo[1][p.evaluables] = None  # las etiquetas de cada SAN, en orden y sin repetir
+            grupo[2].update(dict.fromkeys(p.evaluables))  # la unión de todas, para las reglas por token
         dv_corta = (ev.validation_type == "DV" and ev.not_after is not None
                     and ev.not_after - ev.not_before <= self._dv_corta)
         salida = []
-        for p, etiquetas in grupos.values():
-            salida.extend(self._evaluar(p, etiquetas, dv_corta))
+        for p, por_san, union in grupos.values():
+            salida.extend(self._evaluar(p, list(por_san), list(union), dv_corta))
         return salida
 
-    def _evaluar(self, p: Partes, etiquetas: list[str], dv_corta: bool) -> list[Candidato]:
+    def _evaluar(self, p: Partes, sans: list[tuple[str, ...]], etiquetas: list[str],
+                 dv_corta: bool) -> list[Candidato]:
         toks = _unicos(t for e in etiquetas for t in tokens(e))
-        presentes = set(toks)
         por_marca: dict[str, dict[str, int]] = {}
         reglas_vistas: set[tuple[str, str]] = set()
 
@@ -142,38 +166,48 @@ class Detector:
             reglas_vistas.add((marca, regla))
             por_marca.setdefault(marca, {})[f"{regla}:{termino}"] = peso
 
-        # marca_token: un nombre dentro de una etiqueta, o un corto con su contexto.
+        # marca_token: un nombre dentro de una etiqueta o partido en tokens enteros (`mercado-pago`),
+        # o un corto con una palabra de su contexto en el mismo SAN.
         for etiqueta in etiquetas:
             for nombre, marca in self._nombres:
                 if nombre in etiqueta:
                     suma(marca, "marca_token", nombre)
-        for t in toks:
-            marca = self._cortos.get(t)
-            if marca is not None and (presentes - {t}) & self._contexto[marca]:
-                suma(marca, "marca_token", t)
+            for union in _uniones(tokens(etiqueta)):
+                marca = self._nombre_exacto.get(union)
+                if marca is not None:
+                    suma(marca, "marca_token", union)
+        for evaluables in sans:
+            del_san = _unicos(t for e in evaluables for t in tokens(e))
+            presentes = set(del_san)
+            for t in del_san:
+                marca = self._cortos.get(t)
+                if marca is not None and (presentes - {t}) & self._contexto[marca]:
+                    suma(marca, "marca_token", t)
 
-        # distancia_edicion: un token largo a 1..distancia_max de la etiqueta de un oficial largo.
+        # homoglifo: el esqueleto (sin acentos) revela una marca que el texto original no trae.
+        for etiqueta in etiquetas:
+            if etiqueta.isascii() and not any(c.isdigit() for c in etiqueta) and "rn" not in etiqueta:
+                continue
+            esq = _sin_acentos(esqueleto(etiqueta, self.cat.confusables))
+            for objetivo, termino, marca in self._esqueletos:
+                if objetivo in esq and termino not in etiqueta:
+                    suma(marca, "homoglifo", termino)
+
+        # distancia_edicion: un token largo a 1..distancia_max de la etiqueta de un oficial largo,
+        # salvo que la marca ya haya salido por marca_token u homoglifo.
+        identificadas = set(por_marca)
         for t in toks:
             if len(t) < self._distancia_largo_minimo or t in self._sin_distancia:
                 continue
             for oficial, marca in self._distancia:
-                if abs(len(t) - len(oficial)) > self._distancia_max:
+                if marca in identificadas or abs(len(t) - len(oficial)) > self._distancia_max:
                     continue
                 d = DamerauLevenshtein.distance(t, oficial, score_cutoff=self._distancia_max)
                 if 1 <= d <= self._distancia_max:
                     suma(marca, "distancia_edicion", oficial)
 
-        # homoglifo: el esqueleto revela una marca que el texto original no trae.
-        for etiqueta in etiquetas:
-            if etiqueta.isascii() and not any(c.isdigit() for c in etiqueta):
-                continue
-            esq = esqueleto(etiqueta, self.cat.confusables)
-            for objetivo, termino, marca in self._esqueletos:
-                if objetivo in esq and termino not in etiqueta:
-                    suma(marca, "homoglifo", termino)
-
-        # estructura_gob: gob.mx, gob-mx o gobmx dentro de un nombre que no es *.gob.mx.
-        imita_gob = bool(_GOB_MX.search(".".join(etiquetas)))
+        # estructura_gob: gob.mx, gob-mx, gob_mx o gobmx dentro de un SAN (con su sufijo) que no es *.gob.mx.
+        imita_gob = any(_GOB_MX.search(".".join((*evaluables, p.sufijo))) for evaluables in sans)
         if imita_gob:
             suma(self.cat.marca_estructura_gob, "estructura_gob", _TERMINO_GOB_MX)
 
@@ -186,14 +220,15 @@ class Detector:
 
         # servicio_estatal y atribución (spec §5.6b).
         estados = self._estados(etiquetas)
-        servicio = next((t for t in toks if t in self.cat.servicios_estatales), None)
+        servicio = next((t for e in etiquetas for t in tokens(_sin_acentos(e)) if t in self.cat.servicios_estatales),
+                        None)
         if estados and servicio:
             suma(self.cat.marca_estatal, "servicio_estatal", servicio)
-        estado = estados[0] if len(estados) == 1 else None
-        if estado and imita_gob:
-            nivel = 1
-        elif estado and servicio:
-            nivel = 2
+        oficiales_estatales = self._estados_oficiales(p, sans)
+        if len(oficiales_estatales) == 1:
+            estado, nivel = oficiales_estatales[0], 1
+        elif len(estados) == 1 and servicio:
+            estado, nivel = estados[0], 2
         else:
             estado, nivel = None, 3
 
@@ -204,15 +239,33 @@ class Detector:
                 for marca, identidad in por_marca.items()]
 
     def _estados(self, etiquetas: list[str]) -> list[str]:
-        """Claves de los estados nombrados: por token o por la unión de hasta MAX_NGRAMA tokens seguidos."""
+        """Claves de los estados nombrados, sin acentos, por token o por la unión más larga de tokens seguidos."""
         claves = []
         for etiqueta in etiquetas:
-            toks = tokens(etiqueta)
-            for i in range(len(toks)):
-                for n in range(1, MAX_NGRAMA + 1):
-                    clave = self._estado_de.get("".join(toks[i:i + n])) if i + n <= len(toks) else None
-                    if clave is not None and clave not in claves:
-                        claves.append(clave)
+            toks = tokens(_sin_acentos(etiqueta))
+            i = 0
+            while i < len(toks):
+                for n in range(min(MAX_NGRAMA, len(toks) - i), 0, -1):
+                    clave = self._estado_de.get("".join(toks[i:i + n]))
+                    if clave is not None:
+                        if clave not in claves:
+                            claves.append(clave)
+                        i += n
+                        break
+                else:
+                    i += 1
+        return claves
+
+    def _estados_oficiales(self, p: Partes, sans: list[tuple[str, ...]]) -> list[str]:
+        """Estados cuya etiqueta oficial aparece entera y pegada a gob.mx en algún SAN (`cdmx.gob.mx.pagos.com`)."""
+        if self._nivel_1 is None:
+            return []
+        claves = []
+        for evaluables in sans:
+            for hallado in self._nivel_1.finditer(".".join((*evaluables, p.sufijo))):
+                clave = self._estado_por_etiqueta[hallado.group(1)]
+                if clave not in claves:
+                    claves.append(clave)
         return claves
 
     def _apoyo(self, p: Partes, toks: list[str], dv_corta: bool) -> dict[str, int]:

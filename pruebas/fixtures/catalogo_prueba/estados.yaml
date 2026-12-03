@@ -2,3 +2,7 @@ servicios_estatales: [predial, tenencia, placas, licencia, agua, refrendo, multa
 estados:
   - {clave: "09", nombre: Ciudad de México, tokens: [cdmx], oficiales: [cdmx.gob.mx]}
   - {clave: "15", nombre: Estado de México, tokens: [edomex], oficiales: [edomex.gob.mx]}
+  - {clave: "02", nombre: Baja California, tokens: [bajacalifornia], oficiales: [bajacalifornia.gob.mx]}
+  - {clave: "03", nombre: Baja California Sur, tokens: [bajacaliforniasur], oficiales: [bcs.gob.mx]}
+  - {clave: "06", nombre: Colima, tokens: [colima], oficiales: [col.gob.mx]}
+  - {clave: "16", nombre: Michoacán, tokens: [michoacan], oficiales: [michoacan.gob.mx]}

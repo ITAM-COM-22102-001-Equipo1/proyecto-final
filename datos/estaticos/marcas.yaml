@@ -9,7 +9,8 @@
 #   cortos:    palabras de identidad que solo cuentan como token completo Y con una palabra de `contexto`
 #              en el mismo dominio. Aquí van las de menos de 4 letras y las que chocan como subcadena
 #              (`meli` en `camelia`, `bienestar` en un spa, `azteca` en un restaurante).
-#   contexto:  palabras que activan a los cortos. Solo suman si además están en `engano`.
+#   contexto:  palabras que activan a los cortos, en el mismo SAN. Solo suman si además están en `engano`.
+#              Sin etiquetas de infraestructura (`mx`, `app`, `login`): `mx.sat-algo.com` es un servidor de correo.
 # Una palabra de identidad pertenece a una sola marca (el cargador lo valida).
 
 sufijos_oficiales: [gob.mx]          # todo *.gob.mx lo controla el gobierno: nunca genera señal
@@ -23,7 +24,7 @@ marcas:
     oficiales: [sat.gob.mx]
     nombres: [efirma]                                   # propuesta
     cortos: [sat]
-    contexto: [gob, mx, cfdi, factura, facturas, rfc, devolucion, buzon, tributario, constancia, impuestos, declaracion]
+    contexto: [gob, cfdi, factura, facturas, rfc, devolucion, buzon, tributario, constancia, impuestos, declaracion]
 
   - id: gobmx
     nombre: gob.mx / CURP / RENAPO
@@ -39,7 +40,7 @@ marcas:
     oficiales: [bienestar.gob.mx, programasparaelbienestar.gob.mx, becasbenitojuarez.gob.mx]  # becasbenitojuarez existe (reporte B, 25-nov)
     nombres: [programasparaelbienestar, becasbenitojuarez]
     cortos: [bienestar]                                 # propuesta: como subcadena atrapa spas y clínicas
-    contexto: [gob, mx, pension, pensiones, beca, becas, apoyo, apoyos, programa, programas, adultos, mayores, registro, pago, tarjeta]
+    contexto: [gob, pension, pensiones, beca, becas, apoyo, apoyos, programa, programas, adultos, mayores, registro, pago, tarjeta]
 
   - id: banco-bienestar
     nombre: Banco del Bienestar
@@ -63,7 +64,7 @@ marcas:
     oficiales: [banorte.com]
     nombres: [banorte]
     cortos: [bxi]
-    contexto: [banco, app, token, login, mx]
+    contexto: [banco, token]
 
   - id: santander
     nombre: Santander México
@@ -95,7 +96,7 @@ marcas:
     oficiales: [scotiabank.com.mx]
     nombres: [scotiabank]
     cortos: [scotia]                                    # propuesta: como subcadena atrapa Nova Scotia
-    contexto: [banco, bank, mx, mexico, login, cuenta]
+    contexto: [banco, bank, mexico, cuenta]
 
   - id: banco-azteca
     nombre: Banco Azteca
@@ -103,7 +104,7 @@ marcas:
     oficiales: [bancoazteca.com.mx]
     nombres: [bancoazteca, guardadito]
     cortos: [azteca]                                    # propuesta: como subcadena atrapa negocios y restaurantes
-    contexto: [banco, tarjeta, credito, prestamo, cuenta, app, login]
+    contexto: [banco, tarjeta, credito, prestamo, cuenta]
 
   - id: coppel
     nombre: Coppel / BanCoppel
@@ -127,7 +128,7 @@ marcas:
     oficiales: [nu.com.mx]
     nombres: [nubank]
     cortos: [nu]
-    contexto: [mexico, mx, tarjeta, cuenta, banco, credito, app]
+    contexto: [mexico, tarjeta, cuenta, banco, credito]
 
   - id: mercado-pago
     nombre: Mercado Pago / Mercado Libre
@@ -135,15 +136,15 @@ marcas:
     oficiales: [mercadopago.com.mx, mercadolibre.com.mx]
     nombres: [mercadopago, mercadolibre]
     cortos: [meli]                                      # propuesta: como subcadena choca (camelia, melissa)
-    contexto: [envio, pago, compra, cuenta, mx]
+    contexto: [envio, pago, compra, cuenta]
 
   - id: banxico
     nombre: Banxico / SPEI
     sector: pagos
     oficiales: [banxico.org.mx, spei.org.mx]
     nombres: [banxico]
-    cortos: [spei, cep]                                 # propuesta
-    contexto: [transferencia, transferencias, pago, banco, consulta, mx]
+    cortos: [spei]                                      # propuesta; `cep` se quitó: es el código postal de Brasil
+    contexto: [transferencia, transferencias, pago, banco, consulta]
 
   - id: imss
     nombre: IMSS
@@ -175,7 +176,7 @@ marcas:
     oficiales: [cfe.mx, cfe.gob.mx]
     nombres: []
     cortos: [cfe]
-    contexto: [recibo, adeudo, corte, luz, pago, factura, mx, gob]
+    contexto: [recibo, adeudo, corte, luz, pago, factura, gob]
 
   - id: telmex
     nombre: Telmex

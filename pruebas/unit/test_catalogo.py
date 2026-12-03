@@ -128,8 +128,9 @@ def test_version_cambia_si_cambia_un_peso(tmp_path):
 
 def test_verificar_dns_reporta_lo_esperado_y_las_diferencias():
     cat = cargar_catalogo(PRUEBA)
-    resuelven = {"bbva.mx", "banorte.com", "sat.gob.mx", "gob.mx", "cdmx.gob.mx", "edomex.gob.mx",
-                 "portal-prueba.org.mx", "buengobierno.gob.mx"}  # falta hsbc.com.mx a propósito
+    resuelven = {o for e in cat.estados for o in e.oficiales} | {
+        "bbva.mx", "banorte.com", "sat.gob.mx", "gob.mx", "portal-prueba.org.mx", "buengobierno.gob.mx"}
+    # falta hsbc.com.mx a propósito
     filas = verificar_dns(cat, resuelve=lambda nombre: nombre in resuelven)
     por_nombre = {f.nombre: f for f in filas}
     assert por_nombre["pensionbienestar.gob.mx"].esperado is False and por_nombre["pensionbienestar.gob.mx"].ok
