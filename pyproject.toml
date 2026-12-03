@@ -10,6 +10,7 @@ dependencies = [
     "tldextract",
     "pyyaml",
     "idna>=3.20",
+    "rapidfuzz>=3.14.7",
 ]
 
 [dependency-groups]
