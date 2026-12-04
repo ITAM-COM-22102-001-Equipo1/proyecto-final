@@ -116,6 +116,10 @@ class Worker:
         registrar("INFO", "bloque", log_id=self.log.log_id, next_index=hasta, tree_size=self._tree_size,
                   lag=self.lag, parse_errors=sum(e.parse_error for e in eventos),
                   segundos=round(self.reloj() - inicio, 3), **conteos)
+        if conteos.get("errores_detector"):  # el bloque ya quedó escrito; solo faltan sus señales
+            registrar("WARN", "errores_detector", log_id=self.log.log_id, errores=conteos["errores_detector"],
+                      primer_idx=conteos.get("primer_idx_error_detector"),
+                     detalle=conteos.get("detalle_error_detector"), desde=desde, hasta=hasta)
         return len(contiguos)
 
     def _revisar_atascado(self) -> None:
@@ -157,12 +161,15 @@ class Worker:
 
 
 def _store_real():
+    from deteccion.detector import cargar_detector
     from ingesta.conexion import conectar
     from ingesta.store import Store
 
     usuario = os.environ.get("CASS_USUARIO", "ingestor")
     password = os.environ.get("CASS_PASSWORD") or os.environ["CASS_INGESTOR_PASS"]
-    return Store(conectar(usuario, password))
+    detector = cargar_detector()  # un catálogo inválido detiene el arranque, antes de leer el log
+    registrar("INFO", "detector_cargado", detector_version=detector.version)
+    return Store(conectar(usuario, password), detector=detector)
 
 
 def main(argv: list[str] | None = None, *, logs: dict[str, CTLog] | None = None, store=None) -> int:
