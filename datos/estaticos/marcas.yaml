@@ -1,7 +1,10 @@
 # Catálogo de marcas del detector de suplantación (Plan 2).
 #
-# PROPUESTA DE CLAUDE (2-dic-2026) a partir del Anexo A del spec (15-nov) y de las correcciones del reporte B
-# (25-nov). André decide la clasificación de cada palabra en la Tarea 5 (D23), con la tasa base a la vista.
+# Propuesta de Claude (2-dic-2026) a partir del Anexo A del spec (15-nov) y del reporte B (25-nov), corregida por
+# André en la Tarea 5 (D23, 7-dic) con la tasa base del 4-dic y su revisión de 625 filas: efirma, imss, curp y
+# renapo pasan a `cortos` (como subcadena atrapaban «firma», «claims», «muslims»); fuera supernet y netcash;
+# entran los sitios oficiales de los mismos grupos en otros países (resueltos por DNS el 7-dic); engaño en inglés.
+# El 9-dic, `copper` a `no_confundir` de coppel: era la mayoría de los typos de coppel en la muestra privada.
 #
 # Cómo se lee cada marca:
 #   oficiales: dominios de la marca. Ellos y sus subdominios nunca generan señal.
@@ -11,6 +14,8 @@
 #              (`meli` en `camelia`, `bienestar` en un spa, `azteca` en un restaurante).
 #   contexto:  palabras que activan a los cortos, en el mismo SAN. Solo suman si además están en `engano`.
 #              Sin etiquetas de infraestructura (`mx`, `app`, `login`): `mx.sat-algo.com` es un servidor de correo.
+#   no_confundir: palabras comunes a 1-2 ediciones de un oficial que no cuentan como typo de esa marca.
+#              Solo apagan distancia_edicion para esa marca; opcional.
 # Una palabra de identidad pertenece a una sola marca (el cargador lo valida).
 
 sufijos_oficiales: [gob.mx]          # todo *.gob.mx lo controla el gobierno: nunca genera señal
@@ -22,17 +27,18 @@ marcas:
     nombre: SAT
     sector: gobierno
     oficiales: [sat.gob.mx]
-    nombres: [efirma]                                   # propuesta
-    cortos: [sat]
+    nombres: []
+    cortos: [sat, efirma]                               # efirma como subcadena atrapa «firma» (empresa en DE, DK, TR)
     contexto: [gob, cfdi, factura, facturas, rfc, devolucion, buzon, tributario, constancia, impuestos, declaracion]
 
   - id: gobmx
     nombre: gob.mx / CURP / RENAPO
     sector: gobierno
     oficiales: [gob.mx, curp.gob.mx, consultas.curp.gob.mx, renapo.gob.mx]
-    nombres: [curp, renapo]                             # propuesta
-    cortos: []
-    contexto: []
+    nombres: []
+    cortos: [curp, renapo]                              # como subcadena chocan dentro de otras palabras
+    contexto: [gob, consulta, consultas, tramite, tramites, acta, nacimiento, registro, identidad, poblacion,
+               descarga, descargar, imprimir]
 
   - id: programas-sociales
     nombre: Programas para el Bienestar
@@ -53,8 +59,8 @@ marcas:
   - id: bbva
     nombre: BBVA México
     sector: banca
-    oficiales: [bbva.mx, bbva.com.mx, bbvanet.com.mx]
-    nombres: [bbva, bancomer, netcash]                  # propuesta: netcash es producto de BBVA
+    oficiales: [bbva.mx, bbva.com.mx, bbvanet.com.mx, bbva.com, bbva.es]
+    nombres: [bbva, bancomer]                           # sin netcash: atrapa páginas «...netcash» ajenas
     cortos: []
     contexto: []
 
@@ -69,8 +75,9 @@ marcas:
   - id: santander
     nombre: Santander México
     sector: banca
-    oficiales: [santander.com.mx]
-    nombres: [santander, supernet]
+    oficiales: [santander.com.mx, santander.com, santander.pt, santander.co.uk, santander.cl, santander.com.br,
+                santander.com.ar, santanderbank.com, bancosantander.es]
+    nombres: [santander]                                # sin supernet: atrapa proveedores de internet
     cortos: []
     contexto: []
 
@@ -85,7 +92,7 @@ marcas:
   - id: hsbc
     nombre: HSBC México
     sector: banca
-    oficiales: [hsbc.com.mx]
+    oficiales: [hsbc.com.mx, hsbc.com, hsbc.co.uk]
     nombres: [hsbc]
     cortos: []
     contexto: []
@@ -93,7 +100,7 @@ marcas:
   - id: scotiabank
     nombre: Scotiabank México
     sector: banca
-    oficiales: [scotiabank.com.mx]
+    oficiales: [scotiabank.com.mx, scotiabank.com, scotiabank.cl, scotiabank.com.pe]
     nombres: [scotiabank]
     cortos: [scotia]                                    # propuesta: como subcadena atrapa Nova Scotia
     contexto: [banco, bank, mexico, cuenta]
@@ -113,6 +120,7 @@ marcas:
     nombres: [coppel, bancoppel]
     cortos: []
     contexto: []
+    no_confundir: [copper]                              # cobre en inglés: 22 de 37 typos de coppel (muestra del 8-dic)
 
   - id: inbursa
     nombre: Inbursa
@@ -133,7 +141,10 @@ marcas:
   - id: mercado-pago
     nombre: Mercado Pago / Mercado Libre
     sector: pagos
-    oficiales: [mercadopago.com.mx, mercadolibre.com.mx]
+    oficiales: [mercadopago.com.mx, mercadolibre.com.mx, mercadolibre.com, mercadolibre.com.ar, mercadolibre.cl,
+                mercadolibre.com.co, mercadolibre.com.pe, mercadolibre.com.uy, mercadolibre.com.ec,
+                mercadolivre.com.br, mercadopago.com, mercadopago.com.ar, mercadopago.com.br, mercadopago.cl,
+                mercadopago.com.co, mercadopago.com.pe, mercadopago.com.uy]
     nombres: [mercadopago, mercadolibre]
     cortos: [meli]                                      # propuesta: como subcadena choca (camelia, melissa)
     contexto: [envio, pago, compra, cuenta]
@@ -150,9 +161,10 @@ marcas:
     nombre: IMSS
     sector: gobierno
     oficiales: [imss.gob.mx]
-    nombres: [imss]
-    cortos: []
-    contexto: []
+    nombres: []
+    cortos: [imss]                                      # como subcadena atrapa «claims», «muslims», «kimss»
+    contexto: [gob, seguro, social, nss, afiliacion, semanas, cotizadas, incapacidad, pension, pensiones, clinica,
+               umf, cita, citas]
 
   - id: issste
     nombre: ISSSTE
@@ -216,10 +228,15 @@ inexistentes:
   - {etiqueta: pensionbienestar, marca: programas-sociales, verificado: 2026-11-25}
   - {etiqueta: mibienestar, marca: programas-sociales, verificado: 2026-11-25}
 
-# Palabras de engaño: +1 cada una (hasta engano_max de reglas.yaml). Propuesta.
+# Palabras de engaño: +1 cada una (hasta engano_max de reglas.yaml). En español (alertas de SAT, Banxico y CONDUSEF)
+# y, desde 0.2.0, en inglés: los kits globales y las herramientas de CT usan estas (phishing_catcher, Akamai).
 engano: [login, acceso, verifica, verificar, verificacion, valida, validar, validacion, actualiza, actualizar,
          seguridad, cita, citas, devolucion, reembolso, pago, pagos, bloqueo, desbloqueo, aclaracion, aclaraciones,
-         soporte, alerta, aviso, cancelacion, premio, token]
+         soporte, alerta, aviso, cancelacion, premio, token, oficial,
+         online, access, alert, verify, update, confirm, activate, secure, support, official, pin]
 
-# TLD abusados: vacío hasta que André lo llene en la Tarea 5 con una fuente citada en FUENTES.md (D23).
-tlds_abusados: []
+# TLD abusados (+1, nunca basta solo): los 20 de mayor «TLD Phishing Score» (dominios de phishing por cada 10,000
+# delegados) de Interisle, Cybercrime Information Center, 1-may-2025 a 30-abr-2026 (leído el 7-dic-2026). Por
+# tasa, no por conteo: por conteo encabeza .com. Ver FUENTES.md. Es una foto: se revisa con cada edición.
+tlds_abusados: [xin, win, icu, garden, cfd, pro, help, mom, rest, mobi, qpon, live, ink, best, lat, cyou, top, wang,
+                life, homes]

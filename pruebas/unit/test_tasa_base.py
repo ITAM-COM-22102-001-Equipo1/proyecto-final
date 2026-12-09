@@ -107,9 +107,9 @@ def test_celdas_debajo_de_5(det):
     eventos = [ev([f"bbva-seguridad{i}.com"], idx=i, cuando=dia1) for i in range(5)]
     eventos += [ev(["bbva-login.com"], idx=10, cuando=dia2), ev(["hsbc-login.com"], idx=11, cuando=dia2)]
     m = medir(eventos, det, horas_cubiertas=48)
-    # 2 días × marcas del catálogo de prueba (6); solo (bbva, día 1) llega a 5
+    # 2 días × marcas del catálogo de prueba (7); solo (bbva, día 1) llega a 5
     debajo, total = celdas_debajo_de_5(m, cota="baja")
-    assert (debajo, total) == (11, 12)
+    assert (debajo, total) == (13, 14)
 
 
 def test_sensibilidad_dv_cambia_conteos(det):

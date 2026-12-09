@@ -10,6 +10,10 @@ Reglas del spec §5.3 y de la Tarea 3 del Plan 2. Decisiones que no están en el
 - Lo que depende de qué va junto a qué (un corto con su contexto, la estructura de gob.mx, la etiqueta oficial
   de un estado) se evalúa dentro de cada SAN, no mezclando las etiquetas de SANs distintos.
 - `homoglifo` no busca marcas cortas (`nu`, `sat`) ni palabras que necesitan contexto: serían subcadenas.
+- La distancia de edición depende del largo de la etiqueta oficial (`distancia_desde`): Moore y Edelman (FC 2010)
+  midieron que a 1 edición casi todo es typo desde 5 letras, y a 2 ediciones solo desde 10.
+- Una señal tiene nivel: «senal» desde el umbral; «mencion» entre `umbral_mencion` y el umbral (una marca sin
+  segundo indicio). Con `umbral_mencion == umbral` no hay menciones.
 - La atribución por estado pide exactamente un estado. Nivel 1: la etiqueta oficial del estado pegada a gob.mx
   (`cdmx.gob.mx.pagos.com`); nivel 2: un token de estado y un servicio estatal; lo demás, nivel 3.
 
@@ -60,6 +64,7 @@ class Senal:
     estado: str | None
     nivel_atribucion: int
     detector_version: str
+    nivel: str = "senal"  # "senal" o "mencion"
 
 
 def _etiqueta_oficial(oficial: str, oficiales: tuple[str, ...]) -> str | None:
@@ -73,6 +78,11 @@ def _etiqueta_oficial(oficial: str, oficiales: tuple[str, ...]) -> str | None:
     if registrado == oficial or registrado in oficiales:
         return registrado.split(".", 1)[0]
     return oficial[: -len(registrado) - 1].split(".")[-1]
+
+
+def _distancia_permitida(largo: int, distancia_desde: dict[int, int]) -> int:
+    """La mayor distancia cuyo largo mínimo alcanza la etiqueta oficial; 0 si ninguna."""
+    return max((d for d, minimo in distancia_desde.items() if largo >= minimo), default=0)
 
 
 def _unicos(valores) -> list:
@@ -97,22 +107,23 @@ class Detector:
         reglas = cat.reglas
         self._pesos = reglas.pesos
         self._umbral = reglas.umbral
+        self._umbral_mencion = reglas.umbral_mencion
         self._engano_max = reglas.engano_max
         self._dv_corta = timedelta(days=reglas.dv_corta_dias)
         self._termino_dv = str(reglas.dv_corta_dias)
-        self._distancia_max = reglas.distancia_max
-        self._distancia_largo_minimo = reglas.distancia_largo_minimo
 
         self._nombres = [(n, m.id) for m in cat.marcas for n in m.nombres]
         self._nombre_exacto = dict(self._nombres)
         self._cortos = {c: m.id for m in cat.marcas for c in m.cortos}
         self._contexto = {m.id: frozenset(m.contexto) for m in cat.marcas}
+        self._no_confundir = {m.id: frozenset(m.no_confundir) for m in cat.marcas}
 
         etiquetas_oficiales = _unicos((e, m.id) for m in cat.marcas for o in m.oficiales
                                       if (e := _etiqueta_oficial(o, m.oficiales)))
-        # Una etiqueta oficial que también es corto (`bienestar`) necesita contexto: su typo también.
-        self._distancia = [(e, m) for e, m in etiquetas_oficiales
-                           if len(e) >= reglas.distancia_largo_minimo and e not in self._cortos]
+        # Cada etiqueta oficial con la distancia que le toca por su largo. Una que también es corto (`bienestar`)
+        # necesita contexto: su typo también.
+        self._distancia = [(e, m, d) for e, m in etiquetas_oficiales
+                           if e not in self._cortos and (d := _distancia_permitida(len(e), reglas.distancia_desde))]
         # Un token que ya es palabra de una marca no se mide contra otra (`telcel` está a 2 de `telmex`).
         self._sin_distancia = {n for n, _ in self._nombres} | set(self._cortos) | {e for e, _ in etiquetas_oficiales}
 
@@ -193,17 +204,17 @@ class Detector:
                 if objetivo in esq and termino not in etiqueta:
                     suma(marca, "homoglifo", termino)
 
-        # distancia_edicion: un token largo a 1..distancia_max de la etiqueta de un oficial largo,
-        # salvo que la marca ya haya salido por marca_token u homoglifo.
+        # distancia_edicion: un token a 1..d de la etiqueta de un oficial, con d según el largo del oficial,
+        # salvo que la marca ya haya salido por marca_token u homoglifo o que el token esté en su `no_confundir`.
         identificadas = set(por_marca)
         for t in toks:
-            if len(t) < self._distancia_largo_minimo or t in self._sin_distancia:
+            if t in self._sin_distancia:
                 continue
-            for oficial, marca in self._distancia:
-                if marca in identificadas or abs(len(t) - len(oficial)) > self._distancia_max:
+            for oficial, marca, maxima in self._distancia:
+                if marca in identificadas or t in self._no_confundir[marca] or abs(len(t) - len(oficial)) > maxima:
                     continue
-                d = DamerauLevenshtein.distance(t, oficial, score_cutoff=self._distancia_max)
-                if 1 <= d <= self._distancia_max:
+                d = DamerauLevenshtein.distance(t, oficial, score_cutoff=maxima)
+                if 1 <= d <= maxima:
                     suma(marca, "distancia_edicion", oficial)
 
         # estructura_gob: gob.mx, gob-mx, gob_mx o gobmx dentro de un SAN (con su sufijo) que no es *.gob.mx.
@@ -289,15 +300,16 @@ class Detector:
     # --- señal ------------------------------------------------------------------------------------------
 
     def finalizar(self, c: Candidato, *, no_visto_24h: bool, llave_repetida: bool) -> Senal | None:
-        """Suma las dos reglas que dependen de la base y aplica el umbral."""
+        """Suma las dos reglas que dependen de la base y aplica los umbrales: señal, mención o nada."""
         evidencia = dict(c.puntos)
         for regla, activa in (("no_visto_24h", no_visto_24h), ("llave_repetida", llave_repetida)):
             if activa and self._pesos[regla] > 0:
                 evidencia[regla] = self._pesos[regla]
         score = sum(evidencia.values())
-        if score < self._umbral:
+        if score < self._umbral_mencion:
             return None
-        return Senal(c.marca, c.dominio, score, evidencia, c.estado, c.nivel_atribucion, self.version)
+        nivel = "senal" if score >= self._umbral else "mencion"
+        return Senal(c.marca, c.dominio, score, evidencia, c.estado, c.nivel_atribucion, self.version, nivel)
 
 
 def cargar_detector(directorio: Path = ESTATICOS) -> Detector:

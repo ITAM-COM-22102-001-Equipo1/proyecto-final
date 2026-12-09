@@ -4,8 +4,10 @@ marca_estructura_gob: gobmx
 marca_estatal: gobierno-estatal
 marcas:
   - {id: bbva, nombre: BBVA, sector: banca, oficiales: [bbva.mx], nombres: [bbva, bancomer], cortos: [], contexto: []}
-  - {id: banorte, nombre: Banorte, sector: banca, oficiales: [banorte.com], nombres: [banorte], cortos: [], contexto: []}
+  - {id: banorte, nombre: Banorte, sector: banca, oficiales: [banorte.com], nombres: [banorte], cortos: [], contexto: [],
+     no_confundir: [banorta]}
   - {id: sat, nombre: SAT, sector: gobierno, oficiales: [sat.gob.mx], nombres: [], cortos: [sat], contexto: [gob, cfdi, factura]}
+  - {id: scotiabank, nombre: Scotiabank, sector: banca, oficiales: [scotiabank.com.mx], nombres: [scotiabank], cortos: [], contexto: []}
   - {id: hsbc, nombre: HSBC, sector: banca, oficiales: [hsbc.com.mx], nombres: [hsbc], cortos: [], contexto: []}
   - {id: gobmx, nombre: gob.mx, sector: gobierno, oficiales: [gob.mx], nombres: [], cortos: [], contexto: []}
   - {id: gobierno-estatal, nombre: Gobiernos estatales, sector: gobierno, oficiales: [], nombres: [], cortos: [], contexto: []}

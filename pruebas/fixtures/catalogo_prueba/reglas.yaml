@@ -19,5 +19,7 @@ pesos:
 
 engano_max: 2
 dv_corta_dias: 90
-distancia_max: 2               # Damerau-Levenshtein
-distancia_largo_minimo: 6
+umbral_mencion: 4              # igual al umbral: sin nivel «mención» (las pruebas que lo usan lo bajan)
+distancia_desde:               # Damerau-Levenshtein permitida según el largo de la etiqueta oficial
+  1: 5
+  2: 10

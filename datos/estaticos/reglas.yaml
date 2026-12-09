@@ -1,26 +1,31 @@
-# Pesos y umbral del detector (Plan 2). Valores iniciales: los del spec §5.3, tal cual.
-# André los calibra en la Tarea 5 (D23) con la tasa base a la vista; cualquier cambio sube `version`
-# y cambia el `detector_version` de las señales nuevas.
+# Pesos y umbrales del detector (Plan 2). Cualquier cambio sube `version` y cambia el `detector_version`
+# de las señales nuevas.
+#
+# 0.2.0 (7-dic-2026, D23): calibración de André con la tasa base del 4-dic, su revisión de 625 filas y el reporte
+# «Domain impersonation detection methods». El principio: un indicio que dispara en casi todo vale 0; un disfraz
+# basta solo; una marca sola necesita compañía y, sin ella, queda como «mención».
 
-version: "0.1.0"
-umbral: 4                      # propuesta del spec §5.3
+version: "0.2.0"
+umbral: 4                      # señal
+umbral_mencion: 3              # de 3 a umbral-1: «mención» (marca sin segundo indicio); se guarda y se cuenta aparte
 
 pesos:
   # Identidad: sin al menos una de estas no hay candidato ("sin marca no hay señal").
-  marca_token: 3
-  distancia_edicion: 3
-  homoglifo: 3
-  estructura_gob: 3
+  marca_token: 3               # la marca sola no pasa el umbral: necesita engaño, TLD abusado o llave repetida
+  distancia_edicion: 4         # disfraz: basta solo
+  homoglifo: 4                 # disfraz: basta solo
+  estructura_gob: 4            # disfraz: basta solo
   oficial_inexistente: 4
-  servicio_estatal: 3          # propuesta (D23): token de estado + servicio estatal
+  servicio_estatal: 3          # token de estado + servicio estatal: como una marca sola
   # Apoyo: solo suman a un candidato que ya tiene identidad.
   engano: 1                    # por palabra, hasta engano_max
-  tld_abusado: 1
-  dv_corta: 1                  # el reporte B recomienda 0; decide André (D23)
+  tld_abusado: 1               # nunca basta solo
+  dv_corta: 0                  # 90 días es el default de la web pequeña: >90 % de los dominios benignos (AlSabah, RAID 2022)
   llave_repetida: 2
-  no_visto_24h: 1
+  no_visto_24h: 0              # verdadero para casi todo dominio (renuevan cada 60-90 días): no informa
 
 engano_max: 2
 dv_corta_dias: 90
-distancia_max: 2               # Damerau-Levenshtein
-distancia_largo_minimo: 6      # propuesta: con etiquetas oficiales más cortas (hsbc, bbva) la distancia 2 atrapa palabras comunes
+distancia_desde:               # Damerau-Levenshtein permitida según el largo de la etiqueta oficial
+  1: 5                         # Moore y Edelman (FC 2010): a 1 edición, >90 % typos desde 5 letras
+  2: 10                        # a 2 ediciones, ~55 % a 7-9 letras y ~2/3 a 10; antes de 10 es ruido

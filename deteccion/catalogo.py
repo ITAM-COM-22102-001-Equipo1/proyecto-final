@@ -54,6 +54,7 @@ class Marca:
     nombres: tuple[str, ...]
     cortos: tuple[str, ...]
     contexto: tuple[str, ...]
+    no_confundir: tuple[str, ...] = ()  # palabras comunes que no cuentan como typo de esta marca (`copper`)
 
 
 @dataclass(frozen=True)
@@ -78,8 +79,8 @@ class Reglas:
     pesos: dict[str, int]
     engano_max: int
     dv_corta_dias: int
-    distancia_max: int
-    distancia_largo_minimo: int
+    umbral_mencion: int  # de umbral_mencion a umbral - 1: «mención»; desde umbral: «señal»
+    distancia_desde: dict[int, int]  # distancia de edición → largo mínimo de la etiqueta oficial
 
 
 @dataclass(frozen=True)
@@ -156,16 +157,20 @@ def _marcas(datos: dict) -> tuple[Marca, ...]:
             nombres=_tupla(archivo, donde, crudo.get("nombres")),
             cortos=_tupla(archivo, donde, crudo.get("cortos")),
             contexto=_tupla(archivo, donde, crudo.get("contexto")),
+            no_confundir=_tupla(archivo, donde, crudo.get("no_confundir")),
         )
         for nombre in m.nombres:
             if not _NOMBRE.match(nombre) or sum(c.isalpha() for c in nombre) < LETRAS_MINIMAS:
                 raise _falla(archivo, f"{donde}: el nombre {nombre!r} debe tener al menos {LETRAS_MINIMAS} letras "
                                       "(minúsculas, dígitos o guiones); si es más corto o choca, va en `cortos`")
-        for palabra in (*m.cortos, *m.contexto):
+        for palabra in (*m.cortos, *m.contexto, *m.no_confundir):
             if not _PALABRA.match(palabra):
                 raise _falla(archivo, f"{donde}: {palabra!r} debe ser una sola palabra en minúsculas, sin separadores")
         if m.cortos and not m.contexto:
             raise _falla(archivo, f"{donde}: tiene cortos {list(m.cortos)} pero no tiene `contexto`")
+        for palabra in m.no_confundir:
+            if palabra in (*m.nombres, *m.cortos):
+                raise _falla(archivo, f"{donde}: {palabra!r} es palabra de identidad, no puede ir en `no_confundir`")
         for palabra in (*m.nombres, *m.cortos):
             if palabra in duenos and duenos[palabra] != id_:
                 raise _falla(archivo, f"la palabra de identidad {palabra!r} es de {duenos[palabra]!r} y de {id_!r}")
@@ -221,15 +226,23 @@ def _reglas(datos: dict) -> Reglas:
         if not isinstance(peso, int) or peso < 0:
             raise _falla(archivo, f"el peso de {regla!r} debe ser un entero ≥ 0")
     enteros = {}
-    for campo in ("umbral", "engano_max", "dv_corta_dias", "distancia_max", "distancia_largo_minimo"):
+    for campo in ("umbral", "engano_max", "dv_corta_dias", "umbral_mencion"):
         valor = datos.get(campo)
         if not isinstance(valor, int) or valor < 0:
             raise _falla(archivo, f"{campo!r} debe ser un entero ≥ 0")
         enteros[campo] = valor
+    if enteros["umbral_mencion"] > enteros["umbral"]:
+        raise _falla(archivo, "'umbral_mencion' no puede pasar el umbral (igual al umbral: sin nivel «mención»)")
+    distancia = datos.get("distancia_desde")
+    if (not isinstance(distancia, dict) or not distancia
+            or not all(isinstance(d, int) and d >= 1 and isinstance(n, int) and n >= 1 for d, n in distancia.items())
+            or [distancia[d] for d in sorted(distancia)] != sorted(distancia.values())):
+        raise _falla(archivo, "'distancia_desde' debe mapear distancias ≥ 1 a largos ≥ 1 que no bajan al subir "
+                              f"la distancia, como {{1: 5, 2: 10}}; no {distancia!r}")
     version = datos.get("version")
     if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
         raise _falla(archivo, f"`version` debe ser un texto como \"0.1.0\", no {version!r}")
-    return Reglas(version=version, pesos=dict(pesos), **enteros)
+    return Reglas(version=version, pesos=dict(pesos), distancia_desde=dict(distancia), **enteros)
 
 
 def _plataformas(directorio: Path) -> frozenset[str]:

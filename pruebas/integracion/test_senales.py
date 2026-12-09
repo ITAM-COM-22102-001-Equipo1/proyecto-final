@@ -22,11 +22,11 @@ PLATAFORMA = "plataforma-prueba.com"  # en plataformas.txt del catálogo de prue
 
 PRUEBA = Path(__file__).parents[1] / "fixtures" / "catalogo_prueba"
 FILAS = ("SELECT detectado_en, dominio, score, evidencia, detector_version, sans, not_before, log_id, idx, "
-         "tbs_sha256, spki_sha256 FROM ct.senales WHERE marca = %s")
+         "tbs_sha256, spki_sha256, nivel FROM ct.senales WHERE marca = %s")
 
 
 class Prueba:
-    def __init__(self, sesion, directorio: Path, log_id: str):
+    def __init__(self, sesion, directorio: Path, log_id: str, reglas: dict | None = None):
         u = uuid.uuid4().hex[:8]
         self.marca, self.nombre = f"test-{u}", f"zqxw{u}"
         catalogo = directorio / "catalogo"
@@ -36,6 +36,14 @@ class Prueba:
                                  "oficiales": [f"{self.nombre}.com.mx"], "nombres": [self.nombre],
                                  "cortos": [], "contexto": []})
         (catalogo / "marcas.yaml").write_text(yaml.safe_dump(marcas, allow_unicode=True))
+        if reglas:
+            datos = yaml.safe_load((catalogo / "reglas.yaml").read_text())
+            for clave, valor in reglas.items():
+                if clave in datos["pesos"]:
+                    datos["pesos"][clave] = valor
+                else:
+                    datos[clave] = valor
+            (catalogo / "reglas.yaml").write_text(yaml.safe_dump(datos, allow_unicode=True))
         self.det = cargar_detector(catalogo)
         self.sesion, self.log_id, self.log_b = sesion, log_id, f"{log_id}-b"
         self.store = Store(sesion, detector=self.det)
@@ -68,6 +76,14 @@ class Prueba:
 @pytest.fixture
 def prueba(sesion_ingestor, log_prueba, tmp_path):
     p = Prueba(sesion_ingestor, tmp_path, log_prueba)
+    yield p
+    p.limpiar()
+
+
+@pytest.fixture
+def con_menciones(sesion_ingestor, log_prueba, tmp_path):
+    """Como en reglas 0.2.0: sin no_visto_24h ni dv_corta, y una marca sola (3) queda como mención."""
+    p = Prueba(sesion_ingestor, tmp_path, log_prueba, reglas={"umbral_mencion": 3, "no_visto_24h": 0, "dv_corta": 0})
     yield p
     p.limpiar()
 
@@ -212,3 +228,40 @@ def test_precert_y_final_en_el_mismo_bloque_dejan_la_primera_evaluacion(prueba):
     assert prueba.escribir(final, precert)["senales"] == 2
     [fila] = prueba.filas()
     assert fila.idx == 50
+
+
+# --- nivel «mención» (reglas 0.2.0, 7-dic) -------------------------------------------------------------------
+
+def test_mencion_se_escribe_con_su_nivel_y_su_llave_no_cuenta(con_menciones):
+    p = con_menciones
+    n = p.nombre
+    a = p.ev(60, (f"{n}-portal.com",))
+    b = p.ev(61, (f"{n}-tienda.com",), spki_sha256=a.spki_sha256)
+    conteos = p.escribir(a, b)
+    assert (conteos["senales"], conteos["menciones"]) == (0, 2)
+    filas = {f.dominio: f for f in p.filas()}
+    assert {d: f.nivel for d, f in filas.items()} == {f"{n}-portal.com": "mencion", f"{n}-tienda.com": "mencion"}
+    assert "llave_repetida" not in filas[f"{n}-tienda.com"].evidencia  # la llave de una mención no corrobora
+    assert not list(p.sesion.execute("SELECT dominio FROM ct.llaves_senal WHERE spki_sha256 = %s",
+                                     (bytes.fromhex(a.spki_sha256),)))
+
+
+def test_senal_y_mencion_conviven_y_la_senal_corrobora(con_menciones):
+    p = con_menciones
+    n = p.nombre
+    a = p.ev(62, (f"{n}-login.com",))                                    # marca + engaño: 4, señal
+    b = p.ev(63, (f"{n}-tienda.com",), spki_sha256=a.spki_sha256)       # marca + llave de una señal: 5, señal
+    c = p.ev(64, (f"{n}-portal.com",))                                   # solo la marca: 3, mención
+    conteos = p.escribir(a, b, c)
+    assert (conteos["senales"], conteos["menciones"]) == (2, 1)
+    assert {f.dominio: (f.nivel, f.score) for f in p.filas()} == {
+        f"{n}-login.com": ("senal", 4), f"{n}-tienda.com": ("senal", 5), f"{n}-portal.com": ("mencion", 3)}
+
+
+def test_repetir_un_bloque_cuenta_la_mencion_como_mencion(con_menciones):
+    p = con_menciones
+    a = p.ev(65, (f"{p.nombre}-portal.com",))
+    p.escribir(a)
+    conteos = p.escribir(a)
+    assert (conteos["senales"], conteos["menciones"]) == (0, 1)
+    assert [f.nivel for f in p.filas()] == ["mencion"]

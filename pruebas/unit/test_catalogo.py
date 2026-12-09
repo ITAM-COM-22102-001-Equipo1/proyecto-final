@@ -82,6 +82,18 @@ def test_corto_con_separador_es_invalido(tmp_path):
         cargar_catalogo(_variante(tmp_path, "marcas.yaml", cambiar))
 
 
+@pytest.mark.parametrize("palabra", ["ban-orta", "Banorta", "banorte"])
+def test_no_confundir_invalido(tmp_path, palabra):  # una palabra sin separadores que no sea de identidad
+    d = _variante(tmp_path, "marcas.yaml", lambda m: _marca(m, "banorte")["no_confundir"].append(palabra))
+    with pytest.raises(CatalogoInvalido, match=rf"marcas\.yaml.*'{palabra}'"):
+        cargar_catalogo(d)
+
+
+def test_no_confundir_se_lee(real):
+    assert next(m for m in real.marcas if m.id == "coppel").no_confundir == ("copper",)
+    marcas = {m.id: m.no_confundir for m in cargar_catalogo(PRUEBA).marcas}
+    assert (marcas["banorte"], marcas["hsbc"]) == (("banorta",), ())
+
 def test_nombre_de_menos_de_4_letras_es_invalido(tmp_path):
     d = _variante(tmp_path, "marcas.yaml", lambda m: _marca(m, "hsbc")["nombres"].append("hsb"))
     with pytest.raises(CatalogoInvalido, match=r"marcas\.yaml.*'hsb'"):
@@ -129,7 +141,8 @@ def test_version_cambia_si_cambia_un_peso(tmp_path):
 def test_verificar_dns_reporta_lo_esperado_y_las_diferencias():
     cat = cargar_catalogo(PRUEBA)
     resuelven = {o for e in cat.estados for o in e.oficiales} | {
-        "bbva.mx", "banorte.com", "sat.gob.mx", "gob.mx", "portal-prueba.org.mx", "buengobierno.gob.mx"}
+        "bbva.mx", "banorte.com", "scotiabank.com.mx", "sat.gob.mx", "gob.mx", "portal-prueba.org.mx",
+        "buengobierno.gob.mx"}
     # falta hsbc.com.mx a propósito
     filas = verificar_dns(cat, resuelve=lambda nombre: nombre in resuelven)
     por_nombre = {f.nombre: f for f in filas}
@@ -143,3 +156,23 @@ def test_extraer_oficiales_toma_dominios_registrables_fuera_de_gobmx():
     js = ('{name:"A",url:"https://www.aifa.aero/"},{name:"B",url:"https://www.sat.gob.mx/x"},'
           '{name:"C",url:"http://portal.fgr.org.mx/a"},{name:"D",url:"https://aifa.aero/otra"}')
     assert dominios_fuera_de_gobmx(js) == ["aifa.aero", "fgr.org.mx"]
+
+
+# --- calibración 0.2.0 (7-dic) ------------------------------------------------------------------------------
+
+def test_umbral_de_mencion_no_puede_pasar_el_umbral(tmp_path):
+    d = _variante(tmp_path, "reglas.yaml", lambda r: r.update(umbral_mencion=5))
+    with pytest.raises(CatalogoInvalido, match=r"reglas\.yaml.*umbral_mencion"):
+        cargar_catalogo(d)
+
+
+@pytest.mark.parametrize("distancia", [None, {}, {0: 5}, {1: 0}, {1: 10, 2: 5}, {"uno": 5}])
+def test_distancia_desde_invalida(tmp_path, distancia):
+    d = _variante(tmp_path, "reglas.yaml", lambda r: r.update(distancia_desde=distancia))
+    with pytest.raises(CatalogoInvalido, match=r"reglas\.yaml.*distancia_desde"):
+        cargar_catalogo(d)
+
+
+def test_catalogo_de_prueba_lee_la_distancia_por_largo():
+    cat = cargar_catalogo(PRUEBA)
+    assert cat.reglas.distancia_desde == {1: 5, 2: 10} and cat.reglas.umbral_mencion == 4

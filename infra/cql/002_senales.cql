@@ -3,8 +3,10 @@
 -- `senales` guarda todos los SANs del certificado para que el WCC de Neo4j pueda agrupar dominios aunque
 -- `entradas` ya haya caducado. Los permisos vienen del keyspace (GRANT ... ON KEYSPACE ct en init_db.py).
 
--- Dominios que superan el umbral del score (Lente 1). detectado_en = not_before del certificado: el precert,
--- el final y sus copias en los dos logs caen en la misma fila, como en por_dominio (D8).
+-- Dominios que superan el umbral de mención del score (Lente 1). detectado_en = not_before del certificado: el
+-- precert, el final y sus copias en los dos logs caen en la misma fila, como en por_dominio (D8).
+-- nivel: «senal» desde el umbral; «mencion» entre umbral_mencion y el umbral (una marca sin segundo indicio).
+-- El tablero y Neo4j cuentan cada nivel por separado.
 CREATE TABLE IF NOT EXISTS ct.senales (
     marca            text,
     detectado_en     timestamp,
@@ -23,6 +25,7 @@ CREATE TABLE IF NOT EXISTS ct.senales (
     idx              bigint,
     estado           text,
     nivel_atribucion int,
+    nivel            text,
     PRIMARY KEY ((marca), detectado_en, dominio)
 ) WITH CLUSTERING ORDER BY (detectado_en DESC, dominio ASC)
   AND compaction = {'class': 'UnifiedCompactionStrategy'};

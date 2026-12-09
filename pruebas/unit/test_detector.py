@@ -273,3 +273,95 @@ def test_nivel_1_con_la_etiqueta_oficial_del_estado(det):
 def test_nivel_1_pide_la_etiqueta_entera(det):
     [c] = det.candidatos(ev(["hotel-cdmx.gobmx-x.com"]))
     assert c.nivel_atribucion != 1
+
+
+# --- calibración 0.2.0 (7-dic, D23): distancia según el largo del oficial y nivel «mención» ---------------------
+
+def _con_reglas(det, **cambios):
+    import dataclasses
+
+    from deteccion.detector import Detector
+    return Detector(dataclasses.replace(det.cat, reglas=dataclasses.replace(det.cat.reglas, **cambios)))
+
+
+def test_distancia_dos_no_alcanza_a_un_oficial_de_menos_de_diez_letras(det):  # Moore y Edelman (FC 2010)
+    assert det.candidatos(ev(["bannortte.com"])) == []      # 2 de `banorte` (7 letras)
+    assert det.candidatos(ev(["bannorte.com"]))              # 1 de `banorte` sí
+
+
+def test_distancia_dos_desde_diez_letras(det):
+    assert "distancia_edicion:scotiabank" in det.candidatos(ev(["scotiaabbank.com"]))[0].puntos  # 2 de 10 letras
+    assert det.candidatos(ev(["scottiaabbank.com"])) == []   # 3: ya no
+
+
+def test_distancia_uno_no_alcanza_a_un_oficial_de_cuatro_letras(det):
+    assert det.candidatos(ev(["hsbd.com", "bbvb.com"])) == []
+
+
+def test_mencion_entre_los_dos_umbrales(det):
+    d = _con_reglas(det, umbral_mencion=3)
+    [c] = d.candidatos(ev(["bbva-noticias.com"]))            # 3 puntos: solo la marca
+    s = d.finalizar(c, no_visto_24h=False, llave_repetida=False)
+    assert (s.score, s.nivel) == (3, "mencion")
+    s = d.finalizar(c, no_visto_24h=False, llave_repetida=True)
+    assert (s.score, s.nivel) == (5, "senal")
+
+
+def test_debajo_del_umbral_de_mencion_no_hay_nada(det):
+    d = _con_reglas(det, umbral_mencion=4)                   # sin nivel mención: como en 0.1.0
+    [c] = d.candidatos(ev(["bbva-noticias.com"]))
+    assert d.finalizar(c, no_visto_24h=False, llave_repetida=False) is None
+    assert d.finalizar(c, no_visto_24h=True, llave_repetida=False).nivel == "senal"
+
+
+def test_no_confundir_apaga_la_distancia_solo_para_esa_palabra(det):  # D23: `copper` no es `coppel`
+    assert det.candidatos(ev(["banorta-q1.com"])) == []
+    assert "distancia_edicion:banorte" in det.candidatos(ev(["banorts-q1.com"]))[0].puntos
+    assert det.candidatos(ev(["banorta-banorte-q1.com"]))[0].puntos == {"marca_token:banorte": 3}
+
+# --- catálogo real 0.2.0 (D23, 7-dic): las decisiones de André sobre palabras, con nombres sintéticos ---------
+
+@pytest.fixture(scope="module")
+def real():
+    return cargar_detector()
+
+
+def _marcas(d, sans, **kw):
+    return {c.marca for c in d.candidatos(ev(sans, **kw))}
+
+
+def test_real_palabras_genericas_piden_contexto(real):
+    assert "imss" not in _marcas(real, ["kimss-tienda-q1.com", "imss-q1.com"])
+    assert "imss" in _marcas(real, ["imss-nss-q1.com"])
+    assert "sat" not in _marcas(real, ["mi-efirma-q1.com", "unternehmensefirma-q1.de"])
+    assert "sat" in _marcas(real, ["efirma-cfdi-q1.com"])
+    assert "gobmx" not in _marcas(real, ["recurpera-q1.com", "renapo-q1.com"])
+    assert "gobmx" in _marcas(real, ["curp-consulta-q1.com"])
+
+
+def test_real_sin_supernet_ni_netcash(real):
+    assert _marcas(real, ["supernet-q1.com", "dollarnetcash-q1.com"]) == set()
+
+
+def test_real_sitios_oficiales_del_extranjero(real):
+    assert _marcas(real, ["www.santander.pt", "x.mercadolivre.com.br", "scotiabank.com", "bbva.es"]) == set()
+
+
+def test_real_engano_en_ingles_y_tld_abusado(real):
+    [c] = real.candidatos(ev(["bbva-online-q1.xin"]))
+    assert c.puntos == {"marca_token:bbva": 3, "engano:online": 1, "tld_abusado:xin": 1}
+
+
+def test_real_pesos_de_la_calibracion(real):
+    [c] = real.candidatos(ev(["bbva-q1.com"], validacion="DV", dias=90))
+    assert c.puntos == {"marca_token:bbva": 3}                                  # dv_corta pesa 0
+    s = real.finalizar(c, no_visto_24h=True, llave_repetida=False)
+    assert (s.score, s.nivel) == (3, "mencion")                                 # no_visto_24h pesa 0
+    assert real.finalizar(c, no_visto_24h=False, llave_repetida=True).nivel == "senal"
+    [t] = real.candidatos(ev(["bannorte-q1.com"]))
+    assert real.finalizar(t, no_visto_24h=False, llave_repetida=False).nivel == "senal"  # un disfraz basta
+
+
+def test_real_copper_no_es_coppel(real):
+    assert "coppel" not in _marcas(real, ["copper-q1.com"])
+    assert "coppel" in _marcas(real, ["copel-q1.com"])

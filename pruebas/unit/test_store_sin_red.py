@@ -120,3 +120,39 @@ def test_serial_a_bytes_acepta_hex_impar_y_negativo():
     assert serial_a_bytes("80") == b"\x00\x80"  # como en DER: el bit alto no lo vuelve negativo
     assert serial_a_bytes("-5") == b"\xfb"
     assert serial_a_bytes(None) is None
+
+
+class DetectorQueMenciona:
+    """Un candidato por evento; `finalizar` lo deja en el nivel que se le pida."""
+
+    version = "prueba"
+
+    def __init__(self, nivel):
+        self.nivel = nivel
+
+    def candidatos(self, ev):
+        from deteccion.detector import Candidato
+        return [Candidato("marca-prueba", ev.sans[0], ev.sans[0], {"marca_token:x": 3}, None, 3)]
+
+    def finalizar(self, c, *, no_visto_24h, llave_repetida):
+        from deteccion.detector import Senal
+        return Senal(c.marca, c.dominio, 3, dict(c.puntos), None, 3, self.version, self.nivel)
+
+
+def _senales_escritas(enviadas):
+    return [v for cql, v in enviadas if cql.split()[2] == "ct.senales"]
+
+
+def test_mencion_se_escribe_con_su_nivel_y_sin_llave(enviadas):
+    conteos = Store(SesionFalsa(), detector=DetectorQueMenciona("mencion")).write_block([_evento(7, ("a.example.com",))])
+    assert (conteos["senales"], conteos["menciones"]) == (0, 1)
+    [fila] = _senales_escritas(enviadas)
+    assert fila[-1] == "mencion"
+    assert "ct.llaves_senal" not in _tablas(enviadas)
+
+
+def test_senal_se_escribe_con_su_nivel_y_su_llave(enviadas):
+    conteos = Store(SesionFalsa(), detector=DetectorQueMenciona("senal")).write_block([_evento(7, ("a.example.com",))])
+    assert (conteos["senales"], conteos["menciones"]) == (1, 0)
+    assert _senales_escritas(enviadas)[0][-1] == "senal"
+    assert _tablas(enviadas).count("ct.llaves_senal") == 1

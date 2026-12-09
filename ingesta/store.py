@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 
 BUCKET = 65536  # índices por partición de `entradas`; múltiplo de 256, así que un bloque cabe en una
 FILAS_POR_LLAVE = 1000  # señales leídas por llave para llave_repetida; basta con encontrar una de otro certificado
+_NO_ESCRITA = object()  # la fila de senales no existe (una fila de 0.1.0 existe con nivel None)
 
 
 def lotes_por_particion(events: list[Event]) -> dict[tuple[str, int], list[Event]]:
@@ -113,11 +114,11 @@ class Store:
             self._senal = session.prepare(
                 "INSERT INTO ct.senales (marca, detectado_en, dominio, tbs_sha256, spki_sha256, score, evidencia, "
                 "detector_version, sans, issuer_cn, validation_type, not_before, not_after, log_id, idx, estado, "
-                "nivel_atribucion) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                "nivel_atribucion, nivel) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
             self._llave = session.prepare(
                 "INSERT INTO ct.llaves_senal (spki_sha256, dominio, tbs_sha256, log_id, idx) VALUES (?, ?, ?, ?, ?)")
             self._senal_escrita = session.prepare(
-                "SELECT dominio FROM ct.senales WHERE marca = ? AND detectado_en = ? AND dominio = ?")
+                "SELECT nivel FROM ct.senales WHERE marca = ? AND detectado_en = ? AND dominio = ?")
             self._certificado_anterior = session.prepare(
                 "SELECT not_before FROM ct.por_dominio WHERE dominio_registrado = ? AND not_before < ? LIMIT 1")
             self._senales_de_la_llave = session.prepare(
@@ -176,11 +177,13 @@ class Store:
           certificado (el final, la copia del otro log) solo la cuenta.
         - no_visto_24h: ningún otro certificado del dominio con not_before anterior, ni en por_dominio ni en el
           bloque. Solo aplica si el dominio de la señal es el registrable; en plataformas fuera de la PSL es falsa.
+        - Una mención (nivel «mencion») se escribe en senales, pero su llave no va a llaves_senal: solo las señales
+          cuentan para llave_repetida.
         - llave_repetida: la llave ya está en otra señal, de otro certificado y otro dominio, escrita antes en el
           log (las filas de llaves_senal de entradas posteriores del mismo log son de un intento anterior de este
           bloque y no cuentan) o antes en el mismo bloque.
         """
-        conteos: dict[str, int | str] = {"candidatos": 0, "senales": 0, "errores_detector": 0}
+        conteos: dict[str, int | str] = {"candidatos": 0, "senales": 0, "menciones": 0, "errores_detector": 0}
         primer_error: tuple[int, str] | None = None
 
         def error(ev: Event, e: Exception) -> None:
@@ -203,10 +206,14 @@ class Store:
             del_bloque: dict[str, list[tuple[str, bytes | None]]] = defaultdict(list)  # llave → (dominio, tbs)
             for ev, c in pares:
                 tbs, llave = _hex(ev.tbs_sha256), ev.spki_sha256
-                if (c.marca, ev.not_before, c.dominio) in escritas:
-                    conteos["senales"] += 1
-                    if llave:
-                        del_bloque[llave].append((c.dominio, tbs))
+                escrita = escritas.get((c.marca, ev.not_before, c.dominio), _NO_ESCRITA)
+                if escrita is not _NO_ESCRITA:
+                    if escrita == "mencion":
+                        conteos["menciones"] += 1
+                    else:  # las filas de 0.1.0 no tienen nivel: todas eran señales
+                        conteos["senales"] += 1
+                        if llave:
+                            del_bloque[llave].append((c.dominio, tbs))
                     continue
                 no_visto = (c.dominio == c.dominio_registrado
                             and not primer_not_before.get(c.dominio, ev.not_before) < ev.not_before
@@ -224,9 +231,13 @@ class Store:
                     continue
                 valores = (senal.marca, ev.not_before, senal.dominio, tbs, _hex(llave), senal.score,
                            senal.evidencia, senal.detector_version, list(ev.sans), ev.issuer_cn, ev.validation_type,
-                           ev.not_before, ev.not_after, ev.log_id, ev.idx, senal.estado, senal.nivel_atribucion)
+                           ev.not_before, ev.not_after, ev.log_id, ev.idx, senal.estado, senal.nivel_atribucion,
+                           senal.nivel)
                 sentencias.append((self._senal, tuple(_o_unset(v) for v in valores)))
-                escritas.add((senal.marca, ev.not_before, senal.dominio))
+                escritas[(senal.marca, ev.not_before, senal.dominio)] = senal.nivel
+                if senal.nivel == "mencion":
+                    conteos["menciones"] += 1
+                    continue
                 if llave and tbs is not None:
                     sentencias.append((self._llave, (bytes.fromhex(llave), senal.dominio, tbs, ev.log_id, ev.idx)))
                     del_bloque[llave].append((senal.dominio, tbs))
@@ -235,8 +246,9 @@ class Store:
             conteos["primer_idx_error_detector"], conteos["detalle_error_detector"] = primer_error
         return conteos
 
-    def _leer_previos(self, pares: list[tuple[Event, Candidato]]) -> tuple[set, set, dict[str, list]]:
-        """Lo que la base ya sabe de los candidatos, en una sola tanda de lecturas: qué señales ya están escritas,
+    def _leer_previos(self, pares: list[tuple[Event, Candidato]]) -> tuple[dict, set, dict[str, list]]:
+        """Lo que la base ya sabe de los candidatos, en una sola tanda de lecturas: qué señales ya están escritas
+        (con su nivel),
         qué dominios tienen un certificado anterior a cada not_before y qué señales usan cada llave."""
         claves = list(dict.fromkeys((c.marca, ev.not_before, c.dominio) for ev, c in pares))
         fechas = list(dict.fromkeys((c.dominio, ev.not_before) for ev, c in pares
@@ -246,7 +258,7 @@ class Store:
                      + [(self._senales_de_la_llave, (bytes.fromhex(k),)) for k in llaves])
         filas = iter([list(r.result_or_exc) for r in execute_concurrent(
             self.session, consultas, concurrency=self.concurrencia, raise_on_first_error=True)])
-        escritas = {k for k in claves if next(filas)}
+        escritas = {k: fila[0].nivel for k in claves if (fila := next(filas))}
         con_anterior = {f for f in fechas if next(filas)}
         por_llave = {k: next(filas) for k in llaves}
         return escritas, con_anterior, por_llave
