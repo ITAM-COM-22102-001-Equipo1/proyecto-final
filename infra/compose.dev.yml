@@ -50,11 +50,20 @@ services:
     <<: *consumidor
     command: ["--log", "parcelyard2027h1"]
 
+  consumidor-elephant2027h2:
+    <<: *consumidor
+    command: ["--log", "elephant2027h2"]
+
+  consumidor-parcelyard2027h2:
+    <<: *consumidor
+    command: ["--log", "parcelyard2027h2"]
+
   # Verificador continuo de cobertura (D11): procesa cada bucket completo una vez y escribe conteos_bucket.
   verificador:
     <<: *consumidor
     entrypoint: ["python", "-m", "ingesta.verificador"]
-    command: ["--continuo", "--log", "elephant2027h1", "--log", "parcelyard2027h1"]
+    command: ["--continuo", "--log", "elephant2027h1", "--log", "parcelyard2027h1",
+              "--log", "elephant2027h2", "--log", "parcelyard2027h2"]
     mem_limit: 256m
 
 volumes:

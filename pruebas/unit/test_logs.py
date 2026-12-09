@@ -90,10 +90,21 @@ def test_error_http_se_propaga():
 
 def test_cargar_logs_lee_config():
     logs = cargar_logs()
-    assert set(logs) == {"elephant2027h1", "parcelyard2027h1"}
-    assert isinstance(logs["elephant2027h1"], RFC6962Log)
-    assert isinstance(logs["parcelyard2027h1"], TiledLog)
+    # 2027h2 desde el 9-dic: desde el 13-dic los certificados de 200 días vencen después del 1-jul-2027
+    assert set(logs) == {"elephant2027h1", "parcelyard2027h1", "elephant2027h2", "parcelyard2027h2"}
+    assert isinstance(logs["elephant2027h1"], RFC6962Log) and isinstance(logs["elephant2027h2"], RFC6962Log)
+    assert isinstance(logs["parcelyard2027h1"], TiledLog) and isinstance(logs["parcelyard2027h2"], TiledLog)
     assert all(log.log_id == clave for clave, log in logs.items())
+
+
+@pytest.mark.parametrize("compose", ["compose.yml", "compose.dev.yml"])
+def test_cada_log_tiene_consumidor_y_verificador(compose):
+    import yaml
+    servicios = yaml.safe_load((Path(__file__).parents[2] / "infra" / compose).read_text())["services"]
+    verificados = servicios["verificador"]["command"]
+    for log_id in cargar_logs():
+        assert servicios[f"consumidor-{log_id}"]["command"] == ["--log", log_id]
+        assert log_id in verificados
 
 
 

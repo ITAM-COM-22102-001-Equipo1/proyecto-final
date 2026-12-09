@@ -136,6 +136,15 @@ docker compose up -d consumidor-elephant2027h1 consumidor-parcelyard2027h1 verif
 
 En la VM nunca se corre la carpeta `pruebas/integracion` completa ni el `init_db` de la Mac (`--rf 1 --ttl 7200`).
 
+Shards 2027h2 (9-dic). Desde el 13-dic los certificados de 200 días vencen después del 1-jul-2027 y van a 2027h2. Ese día tenían 34,918 (Elephant) y 12,206 (ParcelYard) entradas, así que el checkpoint va desde 0 y no desde la punta:
+
+```bash
+docker compose build consumidor-elephant2027h2 consumidor-parcelyard2027h2 verificador   # la lista de logs va dentro de la imagen
+docker compose run --rm consumidor-elephant2027h2 --log elephant2027h2 --crear-checkpoint 0
+docker compose run --rm consumidor-parcelyard2027h2 --log parcelyard2027h2 --crear-checkpoint 0
+docker compose up -d consumidor-elephant2027h2 consumidor-parcelyard2027h2 verificador   # el verificador se recrea con los 4 logs
+```
+
 ### Neo4j (bajo demanda)
 
 Neo4j arranca en solo lectura salvo que `NEO4J_SOLO_LECTURA` esté definida y vacía; cambiar de modo recrea el contenedor y `/data` se conserva. Esos son los únicos dos valores válidos: el valor se pasa tal cual a `server.databases.read_only`, que es una lista de nombres de base, así que `NEO4J_SOLO_LECTURA=true` dejaría `neo4j` en escritura. Nunca se pone en el `.env`. El esquema y el fixture de los tests se aplican una vez, en escritura (hecho el 21-nov; salida en `pruebas/resultados/2026-11-21-2356Z-neo4j-esquema.txt`):
