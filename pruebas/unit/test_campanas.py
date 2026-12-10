@@ -1,13 +1,16 @@
 """Aristas de campañas con exclusiones y componentes (Plan 3, Tarea 3). Nombres inventados, catálogo de prueba."""
 
+import re
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
 from deteccion.catalogo import cargar_catalogo
 from ingesta.dominios import normalizar_san
-from procesamiento.campanas import (EXCLUSIONES, MAX_DOMINIOS_POR_CERT, Arista, aristas, cargar_exclusiones,
-                                    componentes, main)
+from procesamiento.campanas import (EXCLUSIONES, MAX_DOMINIOS_POR_CERT, MAX_DOMINIOS_POR_LLAVE, Arista, aristas,
+                                    bajan_sin_llave_repetida, cargar_exclusiones, componentes, dominios_por_llave,
+                                    main, solo_por_llave)
 from procesamiento.senales import SenalCompleta
 
 PRUEBA = Path(__file__).resolve().parents[1] / "fixtures" / "catalogo_prueba"
@@ -87,6 +90,53 @@ def test_llave_de_cert_de_plataforma_no_une():
     assert a == [] and excl["plataforma"] == 2
 
 
+def test_comodin_de_plataforma_no_une_ni_es_puente():
+    """`*.plataforma-prueba.com` y `*.github.io` se normalizan al ápice, que `partes` no evalúa: igual es plataforma."""
+    casos = [("*.plataforma-prueba.com", PLAT), ("*.github.io", PLAT),  # lista del catálogo; sufijo privado de la PSL
+             ("*.zqplataforma.mx", PLAT | {"zqplataforma.*"})]  # ápice de una plataforma «nombre.*» de la lista
+    for comodin, plataformas in casos:
+        filas = [senal(D1, (D1, comodin), tbs=b"\x0a" * 32, spki=b"\x0c" * 32),
+                 senal(D2, (D2, comodin), tbs=b"\x0b" * 32, spki=b"\x0d" * 32)]
+        a, excl = aristas(filas, plataformas, frozenset())
+        assert a == [] and excl["plataforma"] == 2, comodin
+
+
+def test_llave_vacia_no_une():
+    filas = [senal(D1, tbs=b"\x0a" * 32, spki=b""), senal(D2, tbs=b"\x0b" * 32, spki=b"")]
+    a, excl = aristas(filas, PLAT, frozenset())
+    assert a == [] and sum(excl.values()) == 0
+
+
+def _misma_llave(n, spki=b"\x0c" * 32):
+    """n certificados distintos, cada uno de un dominio distinto, todos con la misma llave."""
+    return [senal(f"zq{i}banco.com", tbs=bytes([i + 1]) * 32, spki=spki) for i in range(n)]
+
+
+_DE_PLATAFORMA_CON_LA_LLAVE = senal("zq99banco.com", ("zq99banco.com", "x.plataforma-prueba.com"), tbs=b"\xff" * 32,
+                                    spki=b"\x0c" * 32)
+
+
+def test_llave_en_mas_de_n_dominios_no_une():
+    a, excl = aristas(_misma_llave(11), PLAT, frozenset(), max_por_llave=10)
+    assert [x for x in a if x.motivo == "llave"] == [] and excl["llave_compartida"] == 1
+    a, excl = aristas(_misma_llave(10), PLAT, frozenset(), max_por_llave=10)  # 10 dominios: no pasa del tope
+    assert len(a) == 9 and excl["llave_compartida"] == 0
+
+
+def test_llave_vista_en_cert_excluido_no_une():
+    filas = _misma_llave(2) + [_DE_PLATAFORMA_CON_LA_LLAVE]
+    a, excl = aristas(filas, PLAT, frozenset(), excluir_llaves_de_excluidos=True)
+    assert a == [] and excl["llave_de_excluido"] == 1 and excl["plataforma"] == 1
+
+
+def test_por_omision_las_llaves_unen_como_antes():
+    assert MAX_DOMINIOS_POR_LLAVE is None
+    filas = _misma_llave(11) + [_DE_PLATAFORMA_CON_LA_LLAVE]
+    a, excl = aristas(filas, PLAT, frozenset())
+    assert len(a) == 10 and {x.motivo for x in a} == {"llave"} and {x.a for x in a} == {"zq0banco.com"}
+    assert excl == {"plataforma": 1}
+
+
 def test_mencion_no_entra_a_las_aristas():
     a, excl = aristas([senal(D1, (D1, D2), nivel="mencion")], PLAT, frozenset())
     assert a == [] and sum(excl.values()) == 0
@@ -138,6 +188,41 @@ def test_cli_reporte_solo_conteos(tmp_path, capsys):
     assert main(["--resumen", "--reporte", str(reporte)], sesion=SesionFalsa(filas), cat=cat) == 0
     texto = reporte.read_text() + capsys.readouterr().out
     assert "zq" not in texto and "plataforma-prueba" not in texto
-    assert "| filas leídas | 3 |" in texto and "| duplicados colapsados por certificado | 1 |" in texto
-    assert "| componentes | 1 |" in texto and "| faltantes | 0 |" in texto
+    assert "| filas leídas | <5 |" in texto and "| duplicados colapsados por certificado | <5 |" in texto
+    assert "| componentes | <5 |" in texto and "| faltantes | 0 |" in texto
     assert main(["--resumen", "--reporte", str(reporte)], sesion=SesionFalsa(filas, faltantes=2), cat=cat) == 2
+
+
+def test_cli_reporte_pasa_los_conteos_por_la_celda(tmp_path):
+    """Cuatro certificados multiinquilino y componentes chicos: ningún conteo de 1 a 4 sale en el reporte."""
+    multi = [cruda(f"zq{i}pago.com", tuple(f"zq{i}x{j}banco.com" for j in range(11)) + (f"zq{i}pago.com",),
+                   bytes([0x40 + i]) * 32) for i in range(4)]
+    filas = multi + [cruda(D1, (D1, D2), b"\x01" * 32), cruda(D2, (D2,), b"\x02" * 32), cruda(D3, (D3,), b"\x03" * 32)]
+    reporte = tmp_path / "r.md"
+    assert main(["--resumen", "--reporte", str(reporte)], sesion=SesionFalsa(filas), cat=cargar_catalogo(PRUEBA)) == 0
+    texto = reporte.read_text(encoding="utf-8")
+    assert "| motivo multiinquilino | <5 |" in texto
+    celdas = [c.strip() for linea in texto.splitlines() if linea.startswith("|") for c in linea.strip("|").split("|")]
+    assert not [c for c in celdas if re.fullmatch(r"[1-4]", c)], "ninguna celda de 1 a 4"
+    tamanos = next(linea for linea in texto.splitlines() if linea.startswith("| tamaños mayores"))
+    assert not re.search(r"(?<![<\d])[1-4](?!\d)", tamanos.split("|")[2]), tamanos
+
+
+def test_medidas_para_d32_d37():
+    """Lo que André necesita para D32/D37: el grupo mayor de una llave, los componentes unidos solo por llave y
+    cuántos dominios del componente mayor bajarían del umbral sin `llave_repetida`."""
+    llave = b"\x0c" * 32
+
+    def con(s, score, evidencia):
+        return replace(s, score=score, evidencia=evidencia)
+
+    filas = [con(senal(D1, tbs=b"\x0a" * 32, spki=llave), 6, {"marca_token": 4, "llave_repetida": 2}),  # 4: se queda
+             con(senal(D2, tbs=b"\x0b" * 32, spki=llave), 4, {"marca_token": 2, "llave_repetida": 2}),  # 2: baja
+             con(senal(D3, tbs=b"\x0d" * 32, spki=llave), 5, {"marca_token": 3, "llave_repetida": 2}),  # 3, pero…
+             con(senal(D3, tbs=b"\x0e" * 32, spki=None), 4, {"marca_token": 4}),  # …otra señal de D3 pasa sola
+             senal("zq4banco.com", ("zq4banco.com", "zq5banco.com"), tbs=b"\x0f" * 32, spki=None)]
+    a, _ = aristas(filas, PLAT, frozenset())
+    comps = componentes([D1, D2, D3, "zq4banco.com"], a)
+    assert max(map(len, dominios_por_llave(filas, PLAT, frozenset()).values())) == 3
+    assert solo_por_llave(comps, a) == 1  # {D1, D2, D3}; {zq4, zq5} se une por certificado
+    assert bajan_sin_llave_repetida(filas, comps[0], PLAT, umbral=4) == 1
