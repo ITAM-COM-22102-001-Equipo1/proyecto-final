@@ -5,13 +5,18 @@ Los nombres de CA y de organizaciones emisoras son públicos (vienen en cada cer
 
 import csv
 from collections import namedtuple
+from pathlib import Path
 
+import pytest
+
+from deteccion.catalogo import cargar_catalogo
 from procesamiento.emisores import COLUMNAS, armar_mapa, cargar_emisores, cn_y_o, main, nombre_publico, problemas
 
 FilaEmisor = namedtuple("FilaEmisor", "issuer_cn issuer_dn")
 FilaConteo = namedtuple("FilaConteo", "bucket")
 FilaCheckpoint = namedtuple("FilaCheckpoint", "log_id")
 FilaCN = namedtuple("FilaCN", "issuer_cn")
+CAT = cargar_catalogo(Path(__file__).resolve().parents[1] / "fixtures" / "catalogo_prueba")
 
 
 def test_cn_y_o_del_dn():
@@ -82,3 +87,54 @@ def test_cli_lee_gob_mx_y_los_dos_buckets_mas_recientes(tmp_path, capsys):
     assert cargar_emisores(salida) == {"R11": "Let's Encrypt", "WE1": "Google Trust Services"}
     out = capsys.readouterr().out
     assert "2 CN con mapa" in out and "1 CN de senales sin mapa" in out
+
+
+class SesionSinEntradas(SesionFalsa):
+    """Una segunda sesión: `gob_mx` solo trae R11 y los buckets ya no tienen entradas (WE1 no se ve)."""
+
+    def execute(self, consulta, parametros=()):
+        texto = getattr(consulta, "query_string", consulta)
+        if "ct.entradas" in texto:
+            self.consultas.append((texto, parametros))
+            return []
+        return super().execute(consulta, parametros)
+
+
+def test_cli_conserva_nombres_revisados_y_cn_ya_mapeados(tmp_path):
+    salida = tmp_path / "emisores.csv"
+    assert main(["--salida", str(salida)], sesion=SesionFalsa(), cat=CAT) == 0
+    # André revisa un nombre entre corridas; la segunda corrida ya no ve WE1.
+    texto = salida.read_text()
+    assert "R11,Let's Encrypt,Let's Encrypt\n" in texto
+    salida.write_text(texto.replace("R11,Let's Encrypt,Let's Encrypt", "R11,Let's Encrypt,ISRG Let's Encrypt"))
+    assert main(["--salida", str(salida)], sesion=SesionSinEntradas(), cat=CAT) == 0
+    assert cargar_emisores(salida) == {"R11": "ISRG Let's Encrypt", "WE1": "Google Trust Services"}
+
+
+def test_cli_agrega_solo_cn_nuevos_como_propuesta(tmp_path, capsys):
+    salida = tmp_path / "emisores.csv"
+    salida.write_text("issuer_cn,organizacion,nombre_publico\nR11,Let's Encrypt,ISRG Let's Encrypt\n")
+    assert main(["--salida", str(salida)], sesion=SesionFalsa(), cat=CAT) == 0
+    assert cargar_emisores(salida) == {"R11": "ISRG Let's Encrypt", "WE1": "Google Trust Services"}
+    assert "1 CN nuevos" in capsys.readouterr().out
+
+
+def test_cargar_emisores_valida_cada_nombre_publico(tmp_path):
+    ruta = tmp_path / "emisores.csv"
+    for malo in ("", "GoDaddy.com", "Sectigo Limited", "zq1banco.com", "Fraude CA"):
+        ruta.write_text(f"issuer_cn,organizacion,nombre_publico\nCN Ficticio,Organizacion Secreta,{malo}\n")
+        with pytest.raises(ValueError, match="CN Ficticio") as error:
+            cargar_emisores(ruta)
+        assert "Organizacion Secreta" not in str(error.value) and (not malo or malo not in str(error.value))
+    ruta.write_text("issuer_cn,organizacion,nombre_publico\nCN Ficticio,Uno,Uno\nCN Ficticio,Dos,Dos\n")
+    with pytest.raises(ValueError, match="CN Ficticio"):
+        cargar_emisores(ruta)
+
+
+def test_cli_no_escribe_si_el_mapa_existente_no_pasa(tmp_path, capsys):
+    salida = tmp_path / "emisores.csv"
+    original = "issuer_cn,organizacion,nombre_publico\nR11,Let's Encrypt,Lets.Encrypt\n"
+    salida.write_text(original)
+    assert main(["--salida", str(salida)], sesion=SesionFalsa(), cat=CAT) == 1
+    assert salida.read_text() == original
+    assert "R11" in capsys.readouterr().err

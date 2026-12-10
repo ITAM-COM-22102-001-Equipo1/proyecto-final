@@ -8,7 +8,7 @@ import csv
 import hashlib
 import json
 from collections import namedtuple
-from dataclasses import astuple, fields
+from dataclasses import astuple, fields, replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -104,23 +104,38 @@ def test_estatal_por_estados_yaml_oficial_o_token():
     assert filas["edomex.gob.mx"].cve_ent == "15"
 
 
+def test_propuesta_por_token_dice_token():
+    """`<token>.gob.mx` es una adivinanza, no un portal de estados.yaml: su fuente lo dice (ags.gob.mx y
+    colima.gob.mx no son los portales oficiales que lista estados.yaml)."""
+    filas = por_dominio(proponer({"ags.gob.mx": 2, "colima.gob.mx": 1, "aguascalientes.gob.mx": 3,
+                                  "col.gob.mx": 4}, {}, {}, ESTADOS))
+    assert {d: (f.cve_ent, f.fuente) for d, f in filas.items()} == {
+        "ags.gob.mx": ("01", "token"), "colima.gob.mx": ("06", "token"),
+        "aguascalientes.gob.mx": ("01", "estados.yaml"), "col.gob.mx": ("06", "estados.yaml")}
+
+
 def test_estatal_gana_a_siglas_iguales():
     [f] = proponer({"jalisco.gob.mx": 1}, instituciones([contrato("06JAL", "JALISCO")]), {}, ESTADOS)
     assert f.orden == "estatal"
 
 
-def test_clave_por_orden_y_unica():
+def test_clave_por_orden_y_misma_clave_para_cada_dominio(tmp_path):
+    """Una institución con dos dominios: los dos llevan su clave (la llave del mapa es el dominio, no la clave)."""
     inst = instituciones([contrato("06ZQ1", "ZQ1", "Instituto Ficticio Uno"), contrato("06ZQ1", "ZQ1")])
-    # zq1 (por siglas) y zqinstituto (por el directorio) caen en la misma clave: se queda la de más certificados.
+    # zq1 (por siglas) y zqinstituto (por el directorio) caen en la misma clave: las dos filas la proponen.
     filas = por_dominio(proponer({"zq1.gob.mx": 2, "zqinstituto.gob.mx": 5, "zq4.gob.mx": 1, "jalisco.gob.mx": 3},
                                  inst, {"zqinstituto.gob.mx": "Instituto Ficticio Uno"}, ESTADOS))
-    assert filas["zqinstituto.gob.mx"].clave == "06ZQ1" and filas["zqinstituto.gob.mx"].orden == "APF"
-    assert (filas["zq1.gob.mx"].clave, filas["zq1.gob.mx"].orden) == ("OTR-zq1.gob.mx", "otro")
+    assert {d: (f.clave, f.orden, f.fuente) for d, f in filas.items() if f.orden == "APF"} == {
+        "zqinstituto.gob.mx": ("06ZQ1", "APF", "directorio"), "zq1.gob.mx": ("06ZQ1", "APF", "siglas")}
+    assert (filas["zq1.gob.mx"].siglas, filas["zq1.gob.mx"].nombre) == (
+        filas["zqinstituto.gob.mx"].siglas, filas["zqinstituto.gob.mx"].nombre)
     assert filas["zq4.gob.mx"].clave == "OTR-zq4.gob.mx" and filas["zq4.gob.mx"].fuente == ""
     assert filas["jalisco.gob.mx"].clave == "EST-14-JALISCO"
-    claves = [f.clave for f in filas.values()]
-    assert len(claves) == len(set(claves))
     assert all(f.cve_ent == "" for f in filas.values() if f.orden != "estatal")
+    # Revisadas tal cual, las dos filas cargan: son coherentes.
+    salida = tmp_path / "dependencias_gobmx.csv"
+    escribir(salida, [replace(f, estado_revision="revisado") for f in filas.values()])
+    assert {d.clave for d in cargar_dependencias(salida).values() if d.orden == "APF"} == {"06ZQ1"}
 
 
 def test_todo_sale_propuesta_y_ordenado_por_certificados():
@@ -201,7 +216,9 @@ def test_cli_escribe_el_csv_e_imprime_solo_conteos(tmp_path, capsys):
                                                      "zq5.gob.mx": "otro"}
     salida_std = capsys.readouterr()
     assert salida_std.out.splitlines() == ["dominios registrados: 3", "con propuesta APF: 1",
-                                           "con propuesta estatal: 1", "sin propuesta: 1"]
+                                           "claves APF propuestas en más de un dominio: 0",
+                                           "con propuesta estatal: 1", "estatales solo por token (adivinanza): 0",
+                                           "sin propuesta: 1"]
     assert salida_std.err == ""
     texto = salida.read_text(encoding="utf-8")
     assert RFC_UNO not in texto and RFC_DOS not in texto and PROVEEDOR_UNO not in texto

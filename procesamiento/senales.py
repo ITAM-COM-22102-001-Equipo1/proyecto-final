@@ -140,14 +140,17 @@ class CertGobMx:
     log_timestamp: datetime | None
 
 
-def leer_gob_mx(sesion, desde: datetime | None = None) -> list[CertGobMx]:
-    """Toda la tabla (es chica), de 1,000 en 1,000. Con `desde`, solo certificados con `not_before >= desde`."""
+def leer_gob_mx(sesion, desde: datetime | None = None, hasta: datetime | None = None) -> list[CertGobMx]:
+    """Toda la tabla (es chica), de 1,000 en 1,000. Con `desde` y `hasta`, solo certificados con
+    `desde <= not_before < hasta` (un `not_before` nulo queda fuera en cuanto hay un límite)."""
     consulta = SimpleStatement("SELECT dominio_registrado, fqdn, tbs_sha256, sans, not_before, not_after, issuer_dn, "
                                "issuer_cn, validation_type, log_id, idx, log_timestamp FROM ct.gob_mx", fetch_size=1000)
     salida = []
     for f in sesion.execute(consulta):
         not_before = _utc(f.not_before)
-        if desde is not None and (not_before is None or not_before < desde):
+        if (desde is not None or hasta is not None) and not_before is None:
+            continue
+        if (desde is not None and not_before < desde) or (hasta is not None and not_before >= hasta):
             continue
         salida.append(CertGobMx(f.dominio_registrado, f.fqdn, f.tbs_sha256, _sans(f.sans), not_before,
                                 _utc(f.not_after), f.issuer_dn, f.issuer_cn, f.validation_type, f.log_id, f.idx,

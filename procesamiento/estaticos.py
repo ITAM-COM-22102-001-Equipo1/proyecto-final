@@ -53,12 +53,13 @@ EstadoRevision = Literal["propuesta", "revisado"]
 
 @dataclass(frozen=True)
 class Dependencia:
-    dominio: str  # dominio registrado bajo gob.mx
+    dominio: str  # dominio registrado bajo gob.mx (la llave del mapa: única)
     clave: str  # clave_institucion en APF; EST-<cve_ent>-<siglas>, MUN-<dominio> u OTR-<dominio> en el resto
     siglas: str
     nombre: str
     orden: Orden
     estado_revision: EstadoRevision
+    cve_ent: str | None = None  # clave INEGI de la entidad, solo con orden estatal (capa gobmx_estatal, D33)
 
 
 COLUMNAS_DEPENDENCIAS = ("dominio", "clave", "siglas", "nombre", "orden", "cve_ent", "certificados", "fuente",
@@ -67,7 +68,7 @@ ORDENES = frozenset(get_args(Orden))
 ESTADOS_REVISION = frozenset(get_args(EstadoRevision))
 
 
-def _revisar_dependencia(r: dict[str, str], vistos: set[str], claves: set[str]) -> None:
+def _revisar_dependencia(r: dict[str, str], vistos: set[str]) -> None:
     d = r["dominio"]
     if d in vistos:
         raise ValueError(f"dominio repetido: {d}")
@@ -82,26 +83,37 @@ def _revisar_dependencia(r: dict[str, str], vistos: set[str], claves: set[str]) 
         raise ValueError(f"{d}: cve_ent solo va con orden estatal")
     if r["estado_revision"] not in ESTADOS_REVISION:
         raise ValueError(f"{d}: estado_revision {r['estado_revision']!r} no es propuesta ni revisado")
-    if not r["clave"] or r["clave"] in claves:
-        raise ValueError(f"{d}: clave vacía o repetida: {r['clave']!r}")
+    if not r["clave"]:
+        raise ValueError(f"{d}: clave vacía")
+    if r["orden"] == "estatal" and (r["clave"] != (esperada := f"EST-{cve}-{r['siglas']}") or not r["siglas"]):
+        raise ValueError(f"{d}: la clave de un estatal es EST-<cve_ent>-<siglas> ({esperada!r}), no {r['clave']!r}")
     vistos.add(d)
-    claves.add(r["clave"])
 
 
 def cargar_dependencias(ruta: Path = DEPENDENCIAS, solo_revisadas: bool = True) -> dict[str, Dependencia]:
     """Dominio registrado → dependencia (D31). Revisa todas las filas, también las propuestas; con
-    `solo_revisadas`, devuelve solo las que André marcó `revisado` (el resto cae en «Sin dependencia asignada»)."""
+    `solo_revisadas`, devuelve solo las que André marcó `revisado` (el resto cae en «Sin dependencia asignada»).
+
+    La llave es el dominio: una institución con dos dominios lleva dos filas con la misma clave. Entre las filas
+    revisadas, las que comparten clave deben decir lo mismo de la institución (siglas, nombre, orden y cve_ent),
+    porque se cargan como un solo nodo `:Dependencia`; las propuestas no se cargan y no se comparan."""
     with ruta.open(newline="", encoding="utf-8") as f:
         lector = csv.DictReader(f)
         if tuple(lector.fieldnames or ()) != COLUMNAS_DEPENDENCIAS:
             raise ValueError(f"{ruta.name}: las columnas deben ser {','.join(COLUMNAS_DEPENDENCIAS)}")
         filas = list(lector)
     vistos: set[str] = set()
-    claves: set[str] = set()
+    por_clave: dict[str, tuple[str, tuple[str, str, str, str]]] = {}
     salida = {}
     for r in filas:
-        _revisar_dependencia(r, vistos, claves)
+        _revisar_dependencia(r, vistos)
+        if r["estado_revision"] == "revisado":
+            datos = (r["siglas"], r["nombre"], r["orden"], r["cve_ent"])
+            primero, previos = por_clave.setdefault(r["clave"], (r["dominio"], datos))
+            if previos != datos:
+                raise ValueError(f"la clave {r['clave']!r} lleva siglas, nombre, orden o cve_ent distintos en "
+                                 f"{primero} y en {r['dominio']}")
         if not solo_revisadas or r["estado_revision"] == "revisado":
             salida[r["dominio"]] = Dependencia(r["dominio"], r["clave"], r["siglas"], r["nombre"], r["orden"],
-                                               r["estado_revision"])
+                                               r["estado_revision"], r["cve_ent"] or None)
     return salida

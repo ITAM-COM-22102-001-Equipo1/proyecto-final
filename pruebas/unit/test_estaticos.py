@@ -58,17 +58,36 @@ def test_dependencias_orden_valido_y_cve_ent_solo_estatal(tmp_path):
             cargar_dependencias(_csv(tmp_path, malo), solo_revisadas=False)
 
 
-def test_dependencias_clave_unica(tmp_path):
-    with pytest.raises(ValueError, match="clave"):
-        cargar_dependencias(_csv(tmp_path, APF, {**OTR, "clave": APF["clave"]}), solo_revisadas=False)
+def test_dependencias_clave_coherente(tmp_path):
+    """Ruling contra el plan (antes test_dependencias_clave_unica): la llave del mapa es el dominio; varias filas
+    pueden compartir clave (una institución con dos dominios) si dicen lo mismo de ella."""
+    dos = {**APF, "dominio": "zq1bis.gob.mx"}
+    deps = cargar_dependencias(_csv(tmp_path, APF, dos))
+    assert {d: x.clave for d, x in deps.items()} == {"zq1.gob.mx": "06ZQ1", "zq1bis.gob.mx": "06ZQ1"}
+    for campo, valor in (("siglas", "ZQ9"), ("nombre", "Instituto Ficticio Nueve"), ("orden", "autonomo")):
+        with pytest.raises(ValueError, match="06ZQ1"):
+            cargar_dependencias(_csv(tmp_path, APF, {**dos, campo: valor}))
     with pytest.raises(ValueError, match="clave"):
         cargar_dependencias(_csv(tmp_path, {**APF, "clave": ""}), solo_revisadas=False)
+    # Una propuesta que no cuadra no se carga y no estorba (André la corrige al revisarla).
+    assert set(cargar_dependencias(_csv(tmp_path, APF, {**dos, "nombre": "Otro", "estado_revision": "propuesta"}))) \
+        == {"zq1.gob.mx"}
+
+
+def test_clave_estatal_lleva_cve_ent_y_siglas(tmp_path):
+    [d] = cargar_dependencias(_csv(tmp_path, EST), solo_revisadas=False).values()
+    assert d.cve_ent == "14"
+    [d] = cargar_dependencias(_csv(tmp_path, APF), solo_revisadas=False).values()
+    assert d.cve_ent is None
+    for clave in ("JALISCO", "EST-15-JALISCO", "EST-14-JAL", "EST-14-"):
+        with pytest.raises(ValueError, match="EST-14-JALISCO"):
+            cargar_dependencias(_csv(tmp_path, {**EST, "clave": clave}), solo_revisadas=False)
 
 
 def test_solo_revisadas_ignora_propuestas(tmp_path):
     ruta = _csv(tmp_path, APF, EST, OTR)
     assert cargar_dependencias(ruta) == {
-        "zq1.gob.mx": Dependencia("zq1.gob.mx", "06ZQ1", "ZQ1", "Instituto Ficticio Uno", "APF", "revisado")}
+        "zq1.gob.mx": Dependencia("zq1.gob.mx", "06ZQ1", "ZQ1", "Instituto Ficticio Uno", "APF", "revisado", None)}
     assert len(cargar_dependencias(ruta, solo_revisadas=False)) == 3
 
 

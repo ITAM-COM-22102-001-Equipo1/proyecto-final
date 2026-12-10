@@ -4,6 +4,7 @@ Las pruebas de producción, con el Neo4j de la VM en solo lectura, están en pru
 """
 
 import csv
+import hashlib
 from collections import namedtuple
 from dataclasses import astuple, fields
 from datetime import date, datetime, timedelta, timezone
@@ -17,10 +18,11 @@ from neo4j.exceptions import ClientError
 from analisis.contrato import Prohibidos, acusaciones, fugas_en
 from deteccion.catalogo import cargar_catalogo
 from procesamiento.campanas import MAX_DOMINIOS_POR_CERT
-from procesamiento.cargar_neo4j import (CLAVE_PROVEEDOR, ETIQUETAS, SIN_MAPA, Grafo, armar_grafo, borrar_modelo,
-                                        cargar, main)
+import procesamiento.cargar_neo4j as cn
+from procesamiento.cargar_neo4j import (CLAVE_PROVEEDOR, CON_CELDA, ETIQUETAS, RELACIONES, SIN_MAPA, Grafo,
+                                        _cypher_relacion, armar_grafo, armar_reporte, borrar_modelo, cargar, main)
 from procesamiento.emisores import COLUMNAS, EMISORES, SUFIJOS_SOCIETARIOS
-from procesamiento.estaticos import Dependencia
+from procesamiento.estaticos import Dependencia, cargar_dependencias
 from procesamiento.limpieza import (CONTRATOS_CSV, DEFINITIVO, LISTA_CSV, PRESUNTO, SENTENCIA, Contrato, Fila69B,
                                     fecha_lista, situacion_para_consulta)
 from procesamiento.senales import CertGobMx, SenalCompleta
@@ -47,9 +49,10 @@ def senal(dominio=D1, sans=None, tbs=TBS1, spki=b"\x0a" * 32, marca="bbva", nive
     return SenalCompleta(**base)
 
 
-def gob(dominio="sat.gob.mx", fqdn="portal.sat.gob.mx", tbs=b"\x0b" * 32, issuer_cn="CA Prueba"):
-    return CertGobMx(dominio, fqdn, tbs, (fqdn,), AHORA, AHORA + timedelta(days=90), f"CN={issuer_cn},O=Prueba",
-                     issuer_cn, "DV", "log-a", 9, AHORA)
+def gob(dominio="sat.gob.mx", fqdn="portal.sat.gob.mx", tbs=b"\x0b" * 32, issuer_cn="CA Prueba", sans=None,
+        not_before=AHORA):
+    return CertGobMx(dominio, fqdn, tbs, sans or (fqdn,), not_before, not_before + timedelta(days=90),
+                     f"CN={issuer_cn},O=Prueba", issuer_cn, "DV", "log-a", 9, AHORA)
 
 
 def contrato(id_="C-1", rfc=RFC_UNO, moneda="MXN", importe="1000.50", clave="06101"):
@@ -138,8 +141,55 @@ def test_opera_y_dependencia_del_mapa_revisado():
     assert rels(g, "OPERA") == [("06101", "sat.gob.mx")]
     assert nodos(g, "Dependencia", "clave") == {
         "06101": {"clave": "06101", "siglas": "SAT", "nombre": "Servicio de Administración Tributaria",
-                  "orden": "APF"}}
+                  "orden": "APF", "cve_ent": None}}
     assert rels(g, "DE") == [("C-1", "06101")]
+
+
+def _deps_csv(tmp_path: Path, *filas: str) -> Path:
+    ruta = tmp_path / "dependencias.csv"
+    ruta.write_text("dominio,clave,siglas,nombre,orden,cve_ent,certificados,fuente,estado_revision\n"
+                    + "".join(f + "\n" for f in filas), encoding="utf-8")
+    return ruta
+
+
+def test_mapa_revisado_no_cambia_el_orden_de_una_dependencia_compradora():
+    """Una clave que compra en los contratos es APF: un renglón revisado que le dé otro orden es un error (si no,
+    sus contratos saldrían del cruce APF de la consulta 4)."""
+    dep = Dependencia("zq1.gob.mx", "06ZQ1", "ZQ1", "Instituto Ficticio Uno", "autonomo", "revisado")
+    with pytest.raises(ValueError, match="06ZQ1"):
+        armar(contratos=[contrato(clave="06ZQ1")], dependencias={"zq1.gob.mx": dep})
+    apf = Dependencia("zq1.gob.mx", "06ZQ1", "ZQ1", "Instituto Ficticio Uno", "APF", "revisado")
+    g = armar(contratos=[contrato(clave="06ZQ1")], dependencias={"zq1.gob.mx": apf})
+    assert nodos(g, "Dependencia", "clave")["06ZQ1"]["orden"] == "APF"
+
+
+def test_dos_dominios_de_la_misma_dependencia_cargan(tmp_path):
+    deps = cargar_dependencias(_deps_csv(
+        tmp_path, "zq1.gob.mx,06ZQ1,ZQ1,Instituto Ficticio Uno,APF,,9,siglas,revisado",
+        "zq1bis.gob.mx,06ZQ1,ZQ1,Instituto Ficticio Uno,APF,,2,directorio,revisado"))
+    g = armar(contratos=[contrato(clave="06ZQ1")], dependencias=deps)
+    assert list(nodos(g, "Dependencia", "clave")) == ["06ZQ1"]
+    assert rels(g, "OPERA") == [("06ZQ1", "zq1.gob.mx"), ("06ZQ1", "zq1bis.gob.mx")]
+    assert {"zq1.gob.mx", "zq1bis.gob.mx"} <= set(nodos(g, "Dominio", "nombre"))
+
+
+def test_clave_apf_revisada_que_no_esta_en_contratos_se_cuenta():
+    """Una clave APF mal tecleada (6101 por 06101) no puede quedar como nodo huérfano en silencio."""
+    deps = {"zq1.gob.mx": Dependencia("zq1.gob.mx", "6101", "ZQ1", "Instituto Ficticio Uno", "APF", "revisado"),
+            "jalisco.gob.mx": Dependencia("jalisco.gob.mx", "EST-14-JALISCO", "JALISCO", "Jalisco", "estatal",
+                                          "revisado", "14")}
+    g = armar(contratos=[contrato(clave="06101")], dependencias=deps)
+    assert g.claves_apf_sin_contratos == ["6101"]
+    assert g.medidas["claves APF revisadas que no están en los contratos"] == 1
+
+
+def test_dependencia_estatal_conserva_cve_ent(tmp_path):
+    deps = cargar_dependencias(_deps_csv(tmp_path, "jalisco.gob.mx,EST-14-JALISCO,JALISCO,Jalisco,estatal,14,5,"
+                                                   "estados.yaml,revisado"))
+    assert deps["jalisco.gob.mx"].cve_ent == "14"
+    g = armar(dependencias=deps)
+    assert nodos(g, "Dependencia", "clave") == {"EST-14-JALISCO": {
+        "clave": "EST-14-JALISCO", "siglas": "JALISCO", "nombre": "Jalisco", "orden": "estatal", "cve_ent": "14"}}
 
 
 def test_contrato_usd_sin_importe_mxn():
@@ -211,6 +261,51 @@ def test_nombre_publico_de_ca_pasa_validar():
         assert fugas_en(nombre, vacio, dominios_por_patron=True) == [] and acusaciones(nombre) == []
 
 
+def test_fqdn_de_gob_mx_pertenece_a_un_solo_dominio():
+    """El ápice `gob.mx` no es un dominio registrable: no se vuelve `:Dominio` (todo *.gob.mx caería en él por
+    sufijo). Cada EN_CERT de gob_mx lleva los FQDN de ESE dominio registrado en ese certificado."""
+    t, solo_apice = b"\x0b" * 32, b"\x0c" * 32
+    sans = ("portal.zq1.gob.mx", "*.zq1.gob.mx", "gob.mx", "www.zq2.gob.mx")
+    g = armar(gob_mx=[gob("zq1.gob.mx", "portal.zq1.gob.mx", t, sans=sans),
+                      gob("zq1.gob.mx", "*.zq1.gob.mx", t, sans=sans),
+                      gob("gob.mx", "gob.mx", t, sans=sans),
+                      gob("zq2.gob.mx", "www.zq2.gob.mx", t, sans=sans),
+                      gob("gob.mx", "gob.mx", solo_apice, sans=("gob.mx",))])
+    assert "gob.mx" not in nodos(g, "Dominio", "nombre")
+    en_cert = {(r["a"], r["b"]): r["props"].get("fqdns") for r in g.relaciones["EN_CERT"]}
+    assert en_cert == {("zq1.gob.mx", t.hex()): ["portal.zq1.gob.mx", "zq1.gob.mx"],
+                       ("zq2.gob.mx", t.hex()): ["www.zq2.gob.mx"]}
+    todos = [f for fs in en_cert.values() for f in fs]
+    assert len(todos) == len(set(todos))
+    assert set(nodos(g, "Certificado", "tbs_sha256")) == {t.hex()}  # un certificado solo del ápice no queda suelto
+    assert g.medidas["filas de gob_mx con dominio no registrable (ápice gob.mx)"] == 2
+
+
+def test_en_69b_se_crea_una_por_fila():
+    assert "CREATE (a)-[r:EN_69B]->(b)" in _cypher_relacion("EN_69B")
+    assert all(f"MERGE (a)-[r:{t}]->(b)" in _cypher_relacion(t) for t in RELACIONES if t != "EN_69B")
+
+
+def test_proveedor_presunto_lleva_fecha_de_presuncion():
+    presunto = Fila69B(RFC_UNO, PRESUNTO, date(2019, 6, 1), None, None, None, None)
+    g = armar(contratos=[contrato("C-1", RFC_UNO)], lista69b=[presunto])
+    [p] = g.nodos["Proveedor"]
+    assert (p["situacion_69b"], p["fecha_lista"]) == (PRESUNTO, date(2019, 6, 1))
+
+
+def test_proveedor_con_rfc_que_no_es_moral_no_se_carga():
+    fisica = RFC_LIMPIEZA[3]  # 13 caracteres: persona física, nunca debió llegar a los limpios
+    for rfc in (fisica, RFC_UNO.lower(), RFC_UNO[:-1]):
+        with pytest.raises(ValueError) as error:
+            armar(contratos=[contrato("C-1", RFC_UNO), contrato("C-2", rfc)])
+        assert rfc not in str(error.value) and "1 contrato" in str(error.value)
+
+
+def test_llave_vacia_no_crea_llave():
+    g = armar([senal(D1, tbs=TBS1, spki=b""), senal(D2, tbs=TBS2, spki=b"")])
+    assert g.nodos["Llave"] == [] and g.relaciones["USA_LLAVE"] == []
+
+
 # --- cargar y borrar_modelo -----------------------------------------------------------------------------------
 
 class Resultado(SimpleNamespace):
@@ -229,27 +324,36 @@ class SesionNeo4jFalsa:
 
     def run(self, consulta, parametros=None, **_):
         self.driver.corridas.append((self.database, consulta))
+        self.driver.bitacora.append(("run", consulta))
         contadores = SimpleNamespace(nodes_deleted=self.driver.borrados.get(consulta.split(":")[1].split(")")[0], 0))
         return SimpleNamespace(consume=lambda: SimpleNamespace(counters=contadores))
 
 
 class DriverFalso:
-    """Guarda cada consulta. `acceso` es lo que responde SHOW DATABASE; `existentes`, los nodos del modelo."""
+    """Guarda cada consulta. `acceso` es lo que responde SHOW DATABASE; `existentes`, los nodos del modelo.
+    `bitacora` guarda en orden lo que pasa por `session.run` y por `execute_query`. Una escritura crea tantos nodos
+    o relaciones como filas manda, salvo en la consulta que contiene `pierde_en` (crea una menos)."""
 
-    def __init__(self, acceso="read-write", existentes=0, falla_en=None, borrados=None):
-        self.acceso, self.existentes, self.falla_en = acceso, existentes, falla_en
+    def __init__(self, acceso="read-write", existentes=0, falla_en=None, borrados=None, pierde_en=None):
+        self.acceso, self.existentes, self.falla_en, self.pierde_en = acceso, existentes, falla_en, pierde_en
         self.borrados = borrados or {}
-        self.consultas, self.corridas = [], []
+        self.consultas, self.corridas, self.bitacora = [], [], []
 
     def execute_query(self, consulta, parametros=None, database_=None, **_):
         self.consultas.append((database_, consulta, parametros))
+        self.bitacora.append(("execute_query", consulta))
         if consulta.startswith("SHOW DATABASE"):
             return Resultado(records=[{"access": self.acceso}])
         if consulta.startswith("MATCH (n) WHERE"):
             return Resultado(records=[{"n": self.existentes}])
         if self.falla_en and self.falla_en in consulta:
             raise ClientError(f"Node(7) already exists with label `Proveedor` and property `rfc` = '{RFC_UNO}'")
-        return Resultado(records=[])
+        n = len((parametros or {}).get("filas", ()))
+        if self.pierde_en and self.pierde_en in consulta:
+            n -= 1
+        es_rel = "]->" in consulta
+        contadores = SimpleNamespace(nodes_created=0 if es_rel else n, relationships_created=n if es_rel else 0)
+        return Resultado(records=[], summary=SimpleNamespace(counters=contadores))
 
     def session(self, database=None, **_):
         return SesionNeo4jFalsa(self, database)
@@ -276,6 +380,18 @@ def test_cargar_reporta_etiqueta_y_lote_sin_filas():
     mensaje = str(error.value)
     assert "Proveedor" in mensaje and "lote 1" in mensaje
     assert RFC_UNO not in mensaje and error.value.__cause__ is None and error.value.__suppress_context__
+
+
+def test_cargar_cuenta_lo_creado_y_falla_si_no_cuadra():
+    """Un MATCH que no encuentra su nodo no crea la relación y no da error: el conteo debe ser lo creado, no lo
+    mandado, y una diferencia detiene la carga (sin filas en el mensaje; Proveedor y EN_69B por la celda)."""
+    g = armar([senal(D1, (D1, D2))], contratos=[contrato("C-1")], lista69b=[fila69b()])
+    assert cargar(DriverFalso(), g)["EN_CERT"] == 2
+    with pytest.raises(RuntimeError, match=r"EN_CERT: 2 mandadas, 1 creadas"):
+        cargar(DriverFalso(pierde_en="[r:EN_CERT]"), g)
+    with pytest.raises(RuntimeError) as error:
+        cargar(DriverFalso(pierde_en="[r:EN_69B]"), g)
+    assert "EN_69B: <5 mandadas, 0 creadas" in str(error.value)
 
 
 def test_cargar_relaciones_despues_de_los_nodos():
@@ -324,20 +440,28 @@ class SesionCassandraFalsa:
         self.consultas.append(texto)
         assert texto.lstrip().upper().startswith("SELECT")
         if "ct.senales" in texto:
-            return [f for f in self.senales if f.marca == parametros[0]]
+            filas = [f for f in self.senales if f.marca == parametros[0]]
+            if "detectado_en < %s" in texto:  # como Cassandra: el driver devuelve fechas sin zona, en UTC
+                filas = [f for f in filas if f.detectado_en.replace(tzinfo=timezone.utc) < parametros[-1]]
+            return filas
         if "ct.gob_mx" in texto:
             return self.gob_mx
         raise AssertionError(texto)
 
 
-def _sesion_con_datos():
-    a = astuple(senal(D1, (D1, D2)))
-    sin_zona = [x.replace(tzinfo=None) if isinstance(x, datetime) else x for x in a]
-    fila = FilaSenal(*sin_zona)._replace(sans=list(sin_zona[8]), evidencia={})
-    g = gob()
-    filag = FilaGobMx(g.dominio_registrado, g.fqdn, g.tbs_sha256, list(g.sans), AHORA.replace(tzinfo=None),
-                      None, g.issuer_dn, g.issuer_cn, g.validation_type, g.log_id, g.idx, None)
-    return SesionCassandraFalsa([fila], [filag])
+def _fila_senal(s: SenalCompleta) -> FilaSenal:
+    sin_zona = [x.replace(tzinfo=None) if isinstance(x, datetime) else x for x in astuple(s)]
+    return FilaSenal(*sin_zona)._replace(sans=list(sin_zona[8]), evidencia={})
+
+
+def _fila_gob(g: CertGobMx) -> FilaGobMx:
+    return FilaGobMx(g.dominio_registrado, g.fqdn, g.tbs_sha256, list(g.sans), g.not_before.replace(tzinfo=None),
+                     None, g.issuer_dn, g.issuer_cn, g.validation_type, g.log_id, g.idx, None)
+
+
+def _sesion_con_datos(senales=(), gob_mx=()):
+    return SesionCassandraFalsa([_fila_senal(s) for s in (senal(D1, (D1, D2)), *senales)],
+                                [_fila_gob(g) for g in (gob(), *gob_mx)])
 
 
 def _limpios(tmp_path: Path) -> Path:
@@ -405,6 +529,103 @@ def test_cli_con_reemplazar_borra_carga_y_reporta_solo_conteos(tmp_path, capsys)
         assert fugas_en(t, prohibidos) == []
     assert "| Proveedor | <5 |" in texto and "| EN_69B | <5 |" in texto
     assert "| Contrato | 3 |" in texto and "| OPERA | 1 |" in texto
+    assert "| claves APF revisadas que no están en los contratos | 0 |" in texto
+    assert "| filas de gob_mx con dominio no registrable (ápice gob.mx) | 0 |" in texto
+
+
+def _cli(tmp_path, d, *extra, sesion=None):
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    reporte = tmp_path / "carga.md"
+    codigo = main(["--limpios", str(_limpios(tmp_path)), "--reporte", str(reporte), *extra, *_estaticos(tmp_path)],
+                  driver=d, sesion=sesion or _sesion_con_datos(), cat=CAT)
+    return codigo, reporte
+
+
+def _filas_mandadas(d: DriverFalso, etiqueta: str) -> list[dict]:
+    return [f for _, c, p in d.consultas if f"(n:{etiqueta} " in c for f in p["filas"]]
+
+
+def test_cli_borra_antes_de_cargar(tmp_path):
+    d = DriverFalso(existentes=5)
+    assert _cli(tmp_path, d, "--reemplazar")[0] == 0
+    borrados = [i for i, (_, c) in enumerate(d.bitacora) if "DETACH DELETE" in c]
+    escrituras = [i for i, (_, c) in enumerate(d.bitacora) if "MERGE" in c or "CREATE" in c]
+    assert borrados and escrituras and max(borrados) < min(escrituras)
+
+
+def test_salida_no_despeja_las_celdas(tmp_path, capsys):
+    """El total por pantalla no puede dejar sacar por resta el conteo de Proveedor o EN_69B que oculta el reporte."""
+    import re
+
+    codigo, reporte = _cli(tmp_path, DriverFalso(), "--reemplazar")
+    assert codigo == 0
+    conteos = dict(re.findall(r"^\| (\w+) \| (\d+|<5) \|$", reporte.read_text(), re.MULTILINE))
+    assert conteos["EN_69B"] == "<5" and conteos["Proveedor"] == "<5"
+    nodos = sum(int(conteos[e]) for e in ETIQUETAS if e not in CON_CELDA)
+    relaciones = sum(int(conteos[t]) for t in RELACIONES if t not in CON_CELDA)
+    assert f"{nodos} nodos y {relaciones} relaciones" in capsys.readouterr().out
+
+
+def test_borrados_por_pantalla_no_despejan_la_celda(tmp_path, capsys):
+    """Recargar con --reemplazar borra los nodos de la carga anterior (con sus Proveedor): el número de borrados
+    tampoco puede incluirlos, o se restaría de los conteos visibles del reporte anterior."""
+    d = DriverFalso(existentes=5, borrados={"Dominio": 7, "Proveedor": 2})
+    codigo, reporte = _cli(tmp_path, d, "--reemplazar")
+    assert codigo == 0
+    salida = capsys.readouterr().out
+    assert "7 nodos borrados antes" in salida
+    assert "| nodos del modelo borrados antes de cargar (sin Proveedor) | 7 |" in reporte.read_text()
+
+
+def test_reporte_se_lee_de_vuelta():
+    conteos = {**{e: 7 for e in ETIQUETAS}, **{t: 3 for t in RELACIONES}}
+    texto = armar_reporte(AHORA, [("filas", 1)], conteos)
+    assert cn.leer_conteos_reporte(texto) == {k: ("<5" if k in CON_CELDA and v < 5 else v)
+                                              for k, v in conteos.items()}
+
+
+def test_carga_registra_la_configuracion(tmp_path):
+    d = DriverFalso()
+    assert _cli(tmp_path, d, "--hasta", "2026-12-11T15:00Z")[0] == 0
+    [carga] = _filas_mandadas(d, "Carga")
+    sha = lambda nombre: hashlib.sha256((tmp_path / nombre).read_bytes()).hexdigest()
+    assert (cn.REGLA_D28, cn.FUENTE_D29) == ("sin_reversa", "dof_definitivo")  # recomendaciones de D28 y D29
+    assert {k: v for k, v in carga.items() if k != "cargado_en"} == {
+        "id": "actual", "sha256_exclusiones_wcc": sha("exclusiones.txt"), "sha256_emisores": sha("emisores.csv"),
+        "sha256_dependencias": sha("dependencias.csv"), "max_dominios_por_cert": MAX_DOMINIOS_POR_CERT,
+        "regla_d28": cn.REGLA_D28, "fuente_d29": cn.FUENTE_D29, "version_codigo": cn.version_codigo(),
+        "hasta": datetime(2026, 12, 11, 15, tzinfo=timezone.utc)}
+    assert carga["cargado_en"].tzinfo is not None
+
+
+def test_version_codigo_del_archivo(tmp_path):
+    assert cn.version_codigo(tmp_path / "no_existe") is None
+    (tmp_path / "VERSION_CODIGO").write_text("a" * 40 + "\n")
+    assert cn.version_codigo(tmp_path / "VERSION_CODIGO") == "a" * 40
+
+
+def test_carga_respeta_hasta(tmp_path):
+    tarde = AHORA + timedelta(days=1)
+    t_tarde = b"\x0d" * 32
+    sesion = _sesion_con_datos(senales=[senal(D3, tbs=TBS3, detectado_en=tarde, not_before=tarde)],
+                               gob_mx=[gob("zq9.gob.mx", "www.zq9.gob.mx", tbs=t_tarde, not_before=tarde)])
+    d = DriverFalso()
+    assert _cli(tmp_path, d, "--hasta", (AHORA + timedelta(hours=1)).isoformat(), sesion=sesion)[0] == 0
+    dominios = {f["nombre"] for f in _filas_mandadas(d, "Dominio")}
+    certs = {f["tbs_sha256"] for f in _filas_mandadas(d, "Certificado")}
+    assert D1 in dominios and D3 not in dominios and "zq9.gob.mx" not in dominios
+    assert (b"\x0b" * 32).hex() in certs and t_tarde.hex() not in certs and TBS3.hex() not in certs
+    d = DriverFalso()
+    assert _cli(tmp_path / "x", d, "--hasta", (tarde + timedelta(hours=1)).isoformat(), sesion=sesion)[0] == 0
+    assert {D3, "zq9.gob.mx"} <= {f["nombre"] for f in _filas_mandadas(d, "Dominio")}
+
+
+@pytest.mark.parametrize("hasta", ["2026-12-11T15:00", "2026-12-11", "2026-12-11T15:00-06:00", "mañana"])
+def test_hasta_exige_utc_con_zona(tmp_path, hasta):
+    d = DriverFalso()
+    with pytest.raises(SystemExit):
+        _cli(tmp_path, d, "--hasta", hasta)
+    assert d.escrituras() == []
 
 
 def test_esquema_tiene_una_restriccion_por_etiqueta_del_modelo():

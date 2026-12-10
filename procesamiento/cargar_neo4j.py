@@ -1,49 +1,59 @@
 """Modelo del grafo y carga a Neo4j (Plan 3, Tarea 6; spec §5.4).
 
     ~/.local/bin/uv run --env-file .env python -m procesamiento.cargar_neo4j --limpios datos/privado/limpios \\
-        [--reemplazar] --reporte pruebas/resultados/AAAA-MM-DD-HHMMZ-carga-neo4j.md
+        [--reemplazar] [--hasta AAAA-MM-DDTHH:MMZ] --reporte pruebas/resultados/AAAA-MM-DD-HHMMZ-carga-neo4j.md
 
-Modelo (spec §5.4 más `:Llave` y `:Lista69B`):
-- `(:Dominio {nombre, senal, gob_mx})-[:EN_CERT]->(:Certificado {tbs_sha256, not_before, not_after,
-  validation_type, plataforma, con_senal, fqdns, log_id, idx})-[:EMITIDO_POR]->(:CA {nombre})`
+Modelo (spec §5.4 más `:Llave`, `:Lista69B` y `:Carga`):
+- `(:Dominio {nombre, senal, gob_mx})-[:EN_CERT {fqdns}]->(:Certificado {tbs_sha256, not_before, not_after,
+  validation_type, plataforma, con_senal, fqdns, log_id, idx})-[:EMITIDO_POR]->(:CA {nombre})`. `EN_CERT.fqdns`
+  solo existe en las relaciones que vienen de `gob_mx`: los FQDN (sin `*.`) de ese dominio registrado en ese
+  certificado. El ápice `gob.mx` no es `:Dominio`.
 - `(:Certificado)-[:USA_LLAVE]->(:Llave {spki_sha256})`
 - `(:Dominio)-[:IMITA {score, detectado_en, estado, nivel_atribucion, detector_version}]->(:Marca {nombre})`
-- `(:Dependencia {clave, siglas, nombre, orden})-[:OPERA]->(:Dominio)`
+- `(:Dependencia {clave, siglas, nombre, orden, cve_ent})-[:OPERA]->(:Dominio)`: una OPERA por dominio revisado;
+  varios dominios pueden compartir clave.
 - `(:Proveedor {rfc, situacion_69b, fecha_lista})-[:GANO]->(:Contrato {...})-[:DE]->(:Dependencia)`
 - `(:Proveedor)-[:EN_69B {situacion, fecha_presuncion, ...}]->(:Lista69B {corte})`
+- `(:Carga {id: "actual", sha256_exclusiones_wcc, sha256_emisores, sha256_dependencias, max_dominios_por_cert,
+  regla_d28, fuente_d29, version_codigo, hasta, cargado_en})`: con qué se calcularon los valores que dependen de
+  una decisión.
 
 Solo entran filas «senal»: las menciones nunca llegan al grafo. Un certificado se marca `plataforma` con la misma
 regla que deja fuera sus aristas en `procesamiento.campanas` (plataforma, exclusión o multiinquilino). Solo
 personas morales: un contrato sin RFC no tiene `GANO`, y `:Proveedor` no lleva nombre.
 
 El CLI revisa que la base esté en escritura y que no haya nodos del modelo (o que se pida `--reemplazar`) antes de
-escribir. Por pantalla y en el reporte salen solo conteos; los de `:Proveedor` y `EN_69B` pasan por `celda`. Con un
-error del driver se reporta la etiqueta y el número de lote, nunca filas.
+escribir. Por pantalla y en el reporte salen solo conteos de lo creado (y la carga falla si no es lo mandado); los
+de `:Proveedor` y `EN_69B` pasan por `celda` y no entran a los totales por pantalla. Con un error del driver se
+reporta la etiqueta y el número de lote, nunca filas.
 """
 
 import argparse
+import hashlib
 import os
+import re
 import sys
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from neo4j.exceptions import DriverError, Neo4jError
 
+from analisis.contrato import SIN_MAPA  # la CA de un CN que no está en emisores.csv (o de un certificado sin CN)
 from analisis.supresion import celda
 from deteccion.catalogo import Catalogo, cargar_catalogo
 from deteccion.validacion import clave_del_dominio
-from ingesta.dominios import normalizar_san
+from ingesta.dominios import dominio_registrado, normalizar_san
 from procesamiento.campanas import EXCLUSIONES, MAX_DOMINIOS_POR_CERT, cargar_exclusiones, motivo_de_exclusion
 from procesamiento.emisores import EMISORES, cargar_emisores
-from procesamiento.estaticos import DEPENDENCIAS, Dependencia, cargar_dependencias
-from procesamiento.limpieza import Contrato, Fila69B, cargar_limpios, fecha_lista, situacion_para_consulta
+from procesamiento.estaticos import DEPENDENCIAS, RAIZ, Dependencia, cargar_dependencias
+from procesamiento.limpieza import (Contrato, Fila69B, FuenteListado, ReglaD28, cargar_limpios, fecha_lista,
+                                    situacion_para_consulta)
 from procesamiento.senales import CertGobMx, SenalCompleta, leer_gob_mx, leer_senales_completas, limpiar, separar
 
 BASE = "neo4j"
 URI = os.environ.get("NEO4J_URI", "bolt://127.0.0.1:7687")
-SIN_MAPA = "sin_mapa"  # la CA de un CN que no está en emisores.csv (o de un certificado sin CN)
 LOTE = 1000
 
 # D39 (a), pendiente de André: el RFC va en claro en `:Proveedor {rfc}` (restricción `proveedor_rfc`). La opción (b)
@@ -57,10 +67,18 @@ def clave_proveedor(rfc: str) -> str:
     return rfc
 
 
+# D28 y D29 (pendientes de André): las opciones con que se calculan `situacion_69b` y `fecha_lista` de
+# `:Proveedor`. Viven aquí para pasarlas explícitas a `procesamiento.limpieza` y dejarlas en `:Carga`.
+REGLA_D28: ReglaD28 = "sin_reversa"
+FUENTE_D29: FuenteListado = "dof_definitivo"
+RFC_MORAL = re.compile(r"[A-ZÑ&]{3}\d{6}[A-Z0-9]{3}")  # el patrón completo de persona moral (12)
+VERSION_CODIGO = RAIZ / "VERSION_CODIGO"  # SHA del código sincronizado a la VM (en .gitignore)
+CARGA = "actual"  # `:Carga {id}`: un solo nodo con la configuración de la última carga
+
 # Etiqueta → propiedad clave (una restricción de unicidad por cada una en infra/neo4j/esquema.cypher).
 CLAVES = {"Dominio": "nombre", "Certificado": "tbs_sha256", "CA": "nombre", "Marca": "nombre",
           "Llave": "spki_sha256", "Dependencia": "clave", "Proveedor": CLAVE_PROVEEDOR, "Contrato": "id",
-          "Lista69B": "corte"}
+          "Lista69B": "corte", "Carga": "id"}
 ETIQUETAS = tuple(CLAVES)
 # Relación → (etiqueta de origen, etiqueta de destino).
 RELACIONES = {"EN_CERT": ("Dominio", "Certificado"), "EMITIDO_POR": ("Certificado", "CA"),
@@ -70,14 +88,23 @@ RELACIONES = {"EN_CERT": ("Dominio", "Certificado"), "EMITIDO_POR": ("Certificad
 # Una relación por fila de la 69-B (D28): dos filas del mismo RFC son dos relaciones, y sus fechas pueden ser
 # nulas, así que no se pueden usar en un MERGE. Se crean con CREATE: el CLI solo carga sobre un modelo vacío.
 UNA_POR_FILA = frozenset({"EN_69B"})
+CON_CELDA = frozenset({"Proveedor", "EN_69B"})  # pasan por la regla de celdas en el reporte y por pantalla
 
 
 @dataclass
 class Grafo:
     """Filas por etiqueta (un diccionario de propiedades por nodo) y por relación (`{"a", "b", "props"}`, con las
-    claves de los nodos de origen y destino)."""
+    claves de los nodos de origen y destino). `medidas` son conteos para el reporte (lo que se dejó fuera y por
+    qué); `claves_apf_sin_contratos`, las claves APF del mapa revisado que no compran en ningún contrato (una clave
+    mal tecleada, como 6101 por 06101, quedaría como un nodo huérfano)."""
     nodos: dict[str, list[dict]] = field(default_factory=dict)
     relaciones: dict[str, list[dict]] = field(default_factory=dict)
+    medidas: dict[str, int] = field(default_factory=dict)
+    claves_apf_sin_contratos: list[str] = field(default_factory=list)
+
+
+NO_REGISTRABLES = "filas de gob_mx con dominio no registrable (ápice gob.mx)"
+APF_SIN_CONTRATOS = "claves APF revisadas que no están en los contratos"
 
 
 def _hexa(valor: bytes) -> str:
@@ -106,7 +133,17 @@ def armar_grafo(senales: list[SenalCompleta], gob_mx: list[CertGobMx], contratos
       lo leído (`separar`), porque dos marcas pueden compartir certificado y cada una lleva su IMITA.
     - IMITA es una por dominio y marca: `detectado_en` es la primera detección y `score` el mayor; `estado`,
       `nivel_atribucion` y `detector_version` son los de la primera detección.
+    - Una fila de `gob_mx` cuyo `dominio_registrado` no es registrable (el ápice `gob.mx`, que la ingesta guarda
+      así) no crea `:Dominio` ni EN_CERT: se cuenta en `medidas`. Cada EN_CERT de `gob_mx` lleva `fqdns`, los FQDN
+      (sin `*.`) de ESE dominio registrado en ese certificado.
+    - Una clave que compra en los contratos es APF: un renglón revisado del mapa que le dé otro orden es un error.
+      Varios dominios pueden compartir clave: un nodo `:Dependencia` y una OPERA por dominio.
+    - Todo RFC de proveedor debe tener el patrón completo de persona moral; si no, error (sin el RFC).
     """
+    mal_rfc = sum(1 for c in contratos if c.rfc is not None and not RFC_MORAL.fullmatch(c.rfc))
+    if mal_rfc:
+        raise ValueError(f"{mal_rfc} contrato(s) con un RFC de proveedor que no tiene la forma de persona moral "
+                         "(12 caracteres): revisa la limpieza; no se arma el grafo")
     con_senal, _menciones = separar(senales)
     limpias, _ = limpiar(con_senal)
 
@@ -121,7 +158,7 @@ def armar_grafo(senales: list[SenalCompleta], gob_mx: list[CertGobMx], contratos
         return emisores.get(cn, SIN_MAPA) if cn else SIN_MAPA
 
     certificados: dict[str, dict] = {}
-    en_cert: dict[tuple[str, str], None] = {}
+    en_cert: dict[tuple[str, str], dict] = {}  # (dominio, tbs) → propiedades de la relación
     emitido: dict[str, str] = {}
     usa_llave: dict[tuple[str, str], None] = {}
 
@@ -140,8 +177,8 @@ def armar_grafo(senales: list[SenalCompleta], gob_mx: list[CertGobMx], contratos
         certificado(tbs, _fqdns(c.sans), c, senal=True)
         for clave in _claves(c.sans, plataformas):
             dominio(clave)
-            en_cert[(clave, tbs)] = None
-        if c.spki_sha256 is not None:
+            en_cert.setdefault((clave, tbs), {})
+        if c.spki_sha256:  # una llave vacía cuenta como ninguna (como en procesamiento.campanas)
             usa_llave[(tbs, _hexa(c.spki_sha256))] = None
 
     imita: dict[tuple[str, str], dict] = {}
@@ -149,7 +186,7 @@ def armar_grafo(senales: list[SenalCompleta], gob_mx: list[CertGobMx], contratos
         centro = clave_del_dominio(s.dominio, plataformas) or s.dominio
         dominio(centro, senal=True)
         if s.tbs_sha256 is not None and _hexa(s.tbs_sha256) in certificados:
-            en_cert[(centro, _hexa(s.tbs_sha256))] = None
+            en_cert.setdefault((centro, _hexa(s.tbs_sha256)), {})
         nuevo = {"score": s.score, "detectado_en": s.detectado_en, "estado": s.estado,
                  "nivel_atribucion": s.nivel_atribucion, "detector_version": s.detector_version}
         previo = imita.get((centro, s.marca))
@@ -161,10 +198,16 @@ def armar_grafo(senales: list[SenalCompleta], gob_mx: list[CertGobMx], contratos
             previo.update(nuevo)
         previo["score"] = score
 
+    no_registrables = 0
     for g in gob_mx:
+        if dominio_registrado(g.dominio_registrado) != g.dominio_registrado:  # el ápice gob.mx: es un sufijo
+            no_registrables += 1
+            continue
         tbs = _hexa(g.tbs_sha256)
         dominio(g.dominio_registrado, gob=True)
-        en_cert[(g.dominio_registrado, tbs)] = None
+        fqdns = en_cert.setdefault((g.dominio_registrado, tbs), {}).setdefault("fqdns", [])
+        if (f := normalizar_san(g.fqdn)) is not None and f not in fqdns:
+            fqdns.append(f)
         if tbs not in certificados:  # si también tiene señal, ya quedó con con_senal = true
             certificado(tbs, _fqdns(g.sans), g, senal=False)
 
@@ -172,14 +215,21 @@ def armar_grafo(senales: list[SenalCompleta], gob_mx: list[CertGobMx], contratos
     for c in contratos:
         if c.clave_institucion:
             deps.setdefault(c.clave_institucion, {"clave": c.clave_institucion, "siglas": c.siglas,
-                                                  "nombre": c.institucion, "orden": "APF"})
-    opera = []
-    for nombre, d in dependencias.items():  # el mapa revisado (D31) gana sobre lo que dicen los contratos
-        deps[d.clave] = {"clave": d.clave, "siglas": d.siglas, "nombre": d.nombre, "orden": d.orden}
+                                                  "nombre": c.institucion, "orden": "APF", "cve_ent": None})
+    compradoras = set(deps)
+    opera, sin_contratos = [], {}
+    for nombre, d in dependencias.items():  # el mapa revisado (D31) gana sobre los contratos en siglas y nombre
+        if d.clave in compradoras and d.orden != "APF":
+            raise ValueError(f"la clave {d.clave} compra en los contratos (es APF) y el mapa revisado le da orden "
+                             f"{d.orden!r}: corrige dependencias_gobmx.csv")
+        if d.orden == "APF" and d.clave not in compradoras:
+            sin_contratos[d.clave] = None
+        deps[d.clave] = {"clave": d.clave, "siglas": d.siglas, "nombre": d.nombre, "orden": d.orden,
+                         "cve_ent": d.cve_ent}
         dominio(nombre, gob=True)
         opera.append(_rel(d.clave, nombre))
 
-    situaciones = situacion_para_consulta(lista69b)  # D28 vive solo en procesamiento.limpieza
+    situaciones = situacion_para_consulta(lista69b, REGLA_D28, FUENTE_D29)  # D28 vive en procesamiento.limpieza
     proveedores: dict[str, dict] = {}
     nodos_contrato: dict[str, dict] = {}
     gano, de = [], []
@@ -196,7 +246,7 @@ def armar_grafo(senales: list[SenalCompleta], gob_mx: list[CertGobMx], contratos
         if k not in proveedores:
             fila = situaciones.get(c.rfc)
             proveedores[k] = {CLAVE_PROVEEDOR: k, "situacion_69b": fila.situacion if fila else None,
-                              "fecha_lista": fecha_lista(fila) if fila else None}
+                              "fecha_lista": fecha_lista(fila, FUENTE_D29) if fila else None}
         gano.append(_rel(k, c.id))
 
     corte = corte_69b.isoformat()
@@ -218,7 +268,7 @@ def armar_grafo(senales: list[SenalCompleta], gob_mx: list[CertGobMx], contratos
             "Lista69B": [{"corte": corte}],
         },
         relaciones={
-            "EN_CERT": [_rel(a, b) for a, b in en_cert],
+            "EN_CERT": [_rel(a, b, **props) for (a, b), props in en_cert.items()],
             "EMITIDO_POR": [_rel(t, n) for t, n in emitido.items()],
             "USA_LLAVE": [_rel(t, k) for t, k in usa_llave],
             "IMITA": [{"a": d, "b": m, "props": p} for (d, m), p in imita.items()],
@@ -226,7 +276,9 @@ def armar_grafo(senales: list[SenalCompleta], gob_mx: list[CertGobMx], contratos
             "GANO": gano,
             "DE": de,
             "EN_69B": en_69b,
-        })
+        },
+        medidas={NO_REGISTRABLES: no_registrables, APF_SIN_CONTRATOS: len(sin_contratos)},
+        claves_apf_sin_contratos=sorted(sin_contratos))
 
 
 # --- escritura ------------------------------------------------------------------------------------------------
@@ -243,30 +295,45 @@ def _cypher_relacion(tipo: str) -> str:
             f"{verbo} (a)-[r:{tipo}]->(b) SET r += f.props")
 
 
+def _visible(nombre: str, n: int) -> object:
+    """El conteo como puede salir por pantalla o al reporte: Proveedor y EN_69B pasan por la celda."""
+    return celda(n) if nombre in CON_CELDA else n
+
+
 def cargar(driver, grafo: Grafo, lote: int = LOTE) -> dict[str, int]:
-    """`UNWIND $filas … MERGE` por lotes: primero todos los nodos, luego las relaciones. Devuelve filas mandadas por
-    etiqueta y por relación. Con un error del driver lanza RuntimeError con la etiqueta y el número de lote, sin
-    el mensaje del servidor (puede traer el valor de una propiedad)."""
+    """`UNWIND $filas … MERGE` por lotes: primero todos los nodos, luego las relaciones. Devuelve lo CREADO por
+    etiqueta y por relación (los contadores del servidor), y lanza RuntimeError si no es lo mandado: el CLI carga
+    sobre un modelo vacío y sin filas repetidas, así que una diferencia es un MATCH que no encontró su nodo (la
+    relación no se crea y Neo4j no da error) o un MERGE que unió dos filas. Con un error del driver lanza
+    RuntimeError con la etiqueta y el número de lote, sin el mensaje del servidor (puede traer el valor de una
+    propiedad)."""
     desconocidas = (set(grafo.nodos) - set(CLAVES)) | (set(grafo.relaciones) - set(RELACIONES))
     if desconocidas:
         raise ValueError(f"etiquetas o relaciones fuera del modelo: {sorted(desconocidas)}")
-    trabajos = [(e, grafo.nodos[e], _cypher_nodo(e)) for e in ETIQUETAS if e in grafo.nodos]
-    trabajos += [(t, grafo.relaciones[t], _cypher_relacion(t)) for t in RELACIONES if t in grafo.relaciones]
+    trabajos = [(e, grafo.nodos[e], _cypher_nodo(e), "nodes_created") for e in ETIQUETAS if e in grafo.nodos]
+    trabajos += [(t, grafo.relaciones[t], _cypher_relacion(t), "relationships_created")
+                 for t in RELACIONES if t in grafo.relaciones]
     conteos = {}
-    for nombre, filas, cypher in trabajos:
+    for nombre, filas, cypher, contador in trabajos:
         total = -(-len(filas) // lote)
+        creados = 0
         for n, inicio in enumerate(range(0, len(filas), lote), 1):
             try:
-                driver.execute_query(cypher, {"filas": filas[inicio:inicio + lote]}, database_=BASE)
+                resultado = driver.execute_query(cypher, {"filas": filas[inicio:inicio + lote]}, database_=BASE)
             except (Neo4jError, DriverError) as error:
                 codigo = getattr(error, "code", None) or type(error).__name__
                 raise RuntimeError(f"falló la carga de {nombre}, lote {n} de {total} ({codigo})") from None
-        conteos[nombre] = len(filas)
+            creados += getattr(resultado.summary.counters, contador)
+        if creados != len(filas):
+            raise RuntimeError(f"{nombre}: {_visible(nombre, len(filas))} mandadas, {_visible(nombre, creados)} "
+                               "creadas; la base quedó a medias (vuelve a cargar con --reemplazar tras corregir)")
+        conteos[nombre] = creados
     return conteos
 
 
-def borrar_modelo(driver) -> int:
-    """Borra los nodos del modelo, etiqueta por etiqueta, en lotes de 10,000. Nunca toca `:PruebaAcceso`.
+def borrar_modelo(driver, por_etiqueta: dict[str, int] | None = None) -> int:
+    """Borra los nodos del modelo, etiqueta por etiqueta, en lotes de 10,000. Nunca toca `:PruebaAcceso`. Devuelve
+    el total y, si se le pasa `por_etiqueta`, lo llena con lo borrado de cada etiqueta.
 
     `IN TRANSACTIONS` solo corre en una transacción implícita (`session.run`): dentro de `execute_query` o de
     `execute_write` falla."""
@@ -276,32 +343,78 @@ def borrar_modelo(driver) -> int:
             resumen = sesion.run(f"MATCH (n:{etiqueta}) CALL (n) {{ DETACH DELETE n }} "
                                  "IN TRANSACTIONS OF 10000 ROWS").consume()
             borrados += resumen.counters.nodes_deleted
+            if por_etiqueta is not None:
+                por_etiqueta[etiqueta] = resumen.counters.nodes_deleted
     return borrados
 
 
 # --- CLI ------------------------------------------------------------------------------------------------------
-
-CON_CELDA = frozenset({"Proveedor", "EN_69B"})  # pasan por la regla de celdas en el reporte
-
 
 def _tabla(encabezado: tuple[str, str], filas: list[tuple[str, object]]) -> list[str]:
     return [f"| {encabezado[0]} | {encabezado[1]} |", "|---|---|"] + [f"| {k} | {v} |" for k, v in filas] + [""]
 
 
 def armar_reporte(ahora: datetime, entradas: list[tuple[str, object]], conteos: dict[str, int]) -> str:
-    def valor(nombre: str) -> object:
-        n = conteos.get(nombre, 0)
-        return celda(n) if nombre in CON_CELDA else n
-
+    """Markdown con solo conteos. Las tablas «Nodos» y «Relaciones» traen lo creado en la base (lo que compara
+    `test_conteos_de_la_base_coinciden_con_el_reporte`) y se leen de vuelta con `leer_conteos_reporte`."""
     lineas = [f"# Carga del grafo a Neo4j ({ahora:%Y-%m-%d %H:%MZ})", "",
               "Plan 3, Tarea 6. Solo conteos: ningún dominio, RFC ni nombre. Generado con "
               "`python -m procesamiento.cargar_neo4j`. Los conteos de `:Proveedor` y `EN_69B` pasan por la regla de "
-              "celdas (de 1 a 4 sale «<5»). El RFC va en claro en `:Proveedor` (D39 (a), pendiente de André).", "",
+              "celdas (de 1 a 4 sale «<5»). El RFC va en claro en `:Proveedor` (D39 (a), pendiente de André). Los "
+              "nodos y relaciones son los creados en la base (contadores del servidor), no solo los mandados.", "",
               "## Entradas", ""]
     lineas += _tabla(("medida", "valor"), entradas)
-    lineas += ["## Nodos", ""] + _tabla(("etiqueta", "nodos"), [(e, valor(e)) for e in ETIQUETAS])
-    lineas += ["## Relaciones", ""] + _tabla(("relación", "relaciones"), [(t, valor(t)) for t in RELACIONES])
+    lineas += ["## Nodos", ""] + _tabla(("etiqueta", "nodos"), [(e, _visible(e, conteos.get(e, 0)))
+                                                               for e in ETIQUETAS])
+    lineas += ["## Relaciones", ""] + _tabla(("relación", "relaciones"), [(t, _visible(t, conteos.get(t, 0)))
+                                                                         for t in RELACIONES])
     return "\n".join(lineas)
+
+
+def leer_conteos_reporte(texto: str) -> dict[str, int | str]:
+    """Etiqueta o relación → conteo (entero, o «<5» si pasó por la celda), de las tablas «Nodos» y «Relaciones»."""
+    salida: dict[str, int | str] = {}
+    seccion = None
+    for linea in texto.splitlines():
+        if linea.startswith("## "):
+            seccion = linea[3:].strip()
+        elif seccion in ("Nodos", "Relaciones") and (m := re.fullmatch(r"\| (\w+) \| (\d+|<5) \|", linea)):
+            if m.group(1) in CLAVES or m.group(1) in RELACIONES:
+                salida[m.group(1)] = m.group(2) if m.group(2) == "<5" else int(m.group(2))
+    return salida
+
+
+def version_codigo(ruta: Path = VERSION_CODIGO) -> str | None:
+    """El SHA del código sincronizado (lo escribe la Mac antes del rsync); None si no está."""
+    if not ruta.exists():
+        return None
+    return ruta.read_text().strip() or None
+
+
+def _sha256(ruta: Path) -> str:
+    return hashlib.sha256(ruta.read_bytes()).hexdigest()
+
+
+def metadatos_carga(emisores: Path, dependencias: Path, exclusiones: Path, hasta: datetime,
+                    ahora: datetime) -> dict:
+    """El nodo `:Carga {id: "actual"}`: con qué archivos y opciones se calcularon los valores que dependen de una
+    decisión (plataforma: exclusiones y MAX_DOMINIOS_POR_CERT; situacion_69b y fecha_lista: D28 y D29; nombres de
+    CA: emisores.csv; dependencias: el mapa revisado), qué código cargó y hasta cuándo se leyó el stream."""
+    return {"id": CARGA, "sha256_exclusiones_wcc": _sha256(exclusiones), "sha256_emisores": _sha256(emisores),
+            "sha256_dependencias": _sha256(dependencias), "max_dominios_por_cert": MAX_DOMINIOS_POR_CERT,
+            "regla_d28": REGLA_D28, "fuente_d29": FUENTE_D29, "version_codigo": version_codigo(),
+            "hasta": hasta, "cargado_en": ahora}
+
+
+def hasta_utc(texto: str) -> datetime:
+    """`--hasta`: fecha y hora ISO con zona UTC (`2026-12-16T15:00Z` o `+00:00`). Sin zona o con otra, error."""
+    try:
+        valor = datetime.fromisoformat(texto)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"no es una fecha y hora ISO: {texto!r}") from None
+    if valor.utcoffset() != timedelta(0):
+        raise argparse.ArgumentTypeError(f"--hasta va en UTC con zona (por ejemplo 2026-12-16T15:00Z): {texto!r}")
+    return valor.astimezone(timezone.utc)
 
 
 def _acceso(driver) -> str:
@@ -323,6 +436,9 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
     args.add_argument("--emisores", type=Path, default=EMISORES)
     args.add_argument("--dependencias", type=Path, default=DEPENDENCIAS)
     args.add_argument("--exclusiones", type=Path, default=EXCLUSIONES)
+    args.add_argument("--hasta", type=hasta_utc, default=None,
+                      help="fecha y hora UTC con zona (2026-12-16T15:00Z): solo señales con detectado_en anterior y "
+                           "certificados de gob_mx con not_before anterior; por omisión, la hora de la carga")
     opciones = args.parse_args(argv)
 
     propio = driver is None
@@ -351,16 +467,27 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
 
             sesion = conectar("analista", os.environ["CASS_ANALISTA_PASS"])
         ahora = datetime.now(timezone.utc)
-        emisores = cargar_emisores(opciones.emisores)
-        dependencias = cargar_dependencias(opciones.dependencias, solo_revisadas=True)
-        exclusiones = cargar_exclusiones(opciones.exclusiones)
+        hasta = opciones.hasta or ahora
         contratos, lectura = cargar_limpios(opciones.limpios)
-        filas = leer_senales_completas(sesion, [m.id for m in cat.marcas])
-        gob_mx = leer_gob_mx(sesion)
-        grafo = armar_grafo(filas, gob_mx, contratos, lectura.filas, dependencias, emisores, cat.plataformas,
-                            exclusiones, lectura.corte)
+        filas = leer_senales_completas(sesion, [m.id for m in cat.marcas], hasta=hasta)
+        gob_mx = leer_gob_mx(sesion, hasta=hasta)
+        try:  # mensajes con CN, claves o conteos; nunca un RFC, un dominio con señal ni un proveedor
+            emisores = cargar_emisores(opciones.emisores)
+            dependencias = cargar_dependencias(opciones.dependencias, solo_revisadas=True)
+            exclusiones = cargar_exclusiones(opciones.exclusiones)
+            grafo = armar_grafo(filas, gob_mx, contratos, lectura.filas, dependencias, emisores, cat.plataformas,
+                                exclusiones, lectura.corte)
+        except ValueError as error:
+            print(f"ALTO: {error}", file=sys.stderr)
+            return 1
+        grafo.nodos["Carga"] = [metadatos_carga(opciones.emisores, opciones.dependencias, opciones.exclusiones,
+                                                hasta, ahora)]
 
-        borrados = borrar_modelo(driver) if opciones.reemplazar else 0
+        por_etiqueta: dict[str, int] = {}
+        if opciones.reemplazar:
+            borrar_modelo(driver, por_etiqueta)
+        # Sin Proveedor: lo borrado es la carga anterior, y su total menos su reporte despejaría la celda.
+        borrados = sum(n for e, n in por_etiqueta.items() if e not in CON_CELDA)
         try:
             conteos = cargar(driver, grafo)
         except RuntimeError as error:
@@ -369,23 +496,27 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
 
         senales, menciones = separar(filas)
         certs = grafo.nodos["Certificado"]
-        entradas = [("filas de senales leídas", len(filas)), ("filas «senal»", len(senales)),
+        entradas = [("hasta (UTC; señales por detectado_en, gob_mx por not_before)", f"{hasta:%Y-%m-%d %H:%MZ}"),
+                    ("filas de senales leídas", len(filas)), ("filas «senal»", len(senales)),
                     ("filas «mencion» (no entran al grafo)", len(menciones)),
                     ("filas de gob_mx leídas", len(gob_mx)),
+                    (NO_REGISTRABLES, grafo.medidas[NO_REGISTRABLES]),
                     ("certificados con señal", sum(c["con_senal"] for c in certs)),
                     ("certificados con señal marcados plataforma (no unen dominios)",
                      sum(c["con_senal"] and c["plataforma"] for c in certs)),
                     ("CN del emisor en emisores.csv", len(emisores)),
                     ("dependencias revisadas del mapa (D31)", len(dependencias)),
+                    (APF_SIN_CONTRATOS, grafo.medidas[APF_SIN_CONTRATOS]),
                     ("contratos de TI (limpios)", len(contratos)),
                     ("corte de la 69-B", lectura.corte.isoformat()),
-                    ("nodos del modelo borrados antes de cargar", borrados)]
+                    ("nodos del modelo borrados antes de cargar (sin Proveedor)", borrados)]
         opciones.reporte.parent.mkdir(parents=True, exist_ok=True)
         opciones.reporte.write_text(armar_reporte(ahora, entradas, conteos))
-        nodos = sum(conteos.get(e, 0) for e in ETIQUETAS)
-        relaciones = sum(conteos.get(t, 0) for t in RELACIONES)
-        print(f"{nodos} nodos y {relaciones} relaciones cargados ({borrados} nodos borrados antes) "
-              f"→ {opciones.reporte}")
+        # Sin Proveedor ni EN_69B: el total por pantalla menos lo visible del reporte despejaría su celda.
+        nodos = sum(conteos.get(e, 0) for e in ETIQUETAS if e not in CON_CELDA)
+        relaciones = sum(conteos.get(t, 0) for t in RELACIONES if t not in CON_CELDA)
+        print(f"{nodos} nodos y {relaciones} relaciones cargados, sin contar {' ni '.join(sorted(CON_CELDA))} "
+              f"(en el reporte, por la celda); {borrados} nodos borrados antes → {opciones.reporte}")
         return 0
     finally:
         if propio:

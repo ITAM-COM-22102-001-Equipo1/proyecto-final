@@ -41,7 +41,7 @@ class FilaSemilla:
     orden: str
     cve_ent: str
     certificados: int
-    fuente: str  # de dónde salió la propuesta: siglas, directorio, siglas+directorio, estados.yaml o vacío
+    fuente: str  # de dónde salió la propuesta: siglas, directorio, siglas+directorio, estados.yaml, token o vacío
     estado_revision: str
 
 
@@ -102,16 +102,21 @@ def _indice(insts: Iterable[Institucion], llave) -> dict[str, set[str]]:
     return salida
 
 
-def _estados_por_dominio(estados: Iterable[Estado]) -> dict[str, Estado]:
-    """Los portales oficiales de cada estado y `<token>.gob.mx` de cada token; el oficial gana."""
-    salida: dict[str, Estado] = {}
+TOKEN = "token"  # fuente de una propuesta estatal que solo adivina `<token>.gob.mx`
+OFICIAL = "estados.yaml"  # fuente de una propuesta estatal que es un portal oficial de estados.yaml
+
+
+def _estados_por_dominio(estados: Iterable[Estado]) -> dict[str, tuple[Estado, str]]:
+    """Dominio → (estado, fuente): los portales oficiales de cada estado («estados.yaml») y `<token>.gob.mx` de cada
+    token («token», una adivinanza que André confirma); el oficial gana."""
+    salida: dict[str, tuple[Estado, str]] = {}
     estados = list(estados)
     for e in estados:
         for t in e.tokens:
-            salida.setdefault(f"{t}.gob.mx", e)
+            salida.setdefault(f"{t}.gob.mx", (e, TOKEN))
     for e in estados:
         for o in e.oficiales:
-            salida[o] = e
+            salida[o] = (e, OFICIAL)
     return salida
 
 
@@ -127,24 +132,26 @@ def _candidatas(dominio: str, nombre_dir: str, por_siglas, por_nombre) -> dict[s
 
 def proponer(certificados: Mapping[str, int], instituciones_: Mapping[str, Institucion], nombres: Mapping[str, str],
              estados: Iterable[Estado]) -> list[FilaSemilla]:
-    """Una fila por dominio, de más a menos certificados. Primero estatal (estados.yaml); luego APF si las siglas
-    y el nombre del directorio apuntan a una sola clave (si dos dominios caen en la misma, se la queda el de más
-    certificados); si no, `otro` con clave OTR-<dominio>. Todo sale `propuesta`."""
+    """Una fila por dominio, de más a menos certificados. Primero estatal (portal oficial de estados.yaml o
+    `<token>.gob.mx`, con su fuente); luego APF si las siglas y el nombre del directorio apuntan a una sola clave
+    (dos dominios pueden caer en la misma: cada uno la lleva, porque una institución puede tener varios dominios);
+    si no, `otro` con clave OTR-<dominio>. Todo sale `propuesta`."""
     por_estado = _estados_por_dominio(estados)
     por_siglas = _indice(instituciones_.values(), lambda i: _compacto(i.siglas))
     por_nombre = _indice(instituciones_.values(), lambda i: _nombre_normal(i.nombre))
-    filas, usadas = [], set()
+    filas = []
     for d in sorted(certificados, key=lambda x: (-certificados[x], x)):
         n = certificados[d]
-        if e := por_estado.get(d):
+        if estado := por_estado.get(d):
+            e, fuente = estado
             etiqueta = d.split(".")[0].upper()
             filas.append(FilaSemilla(d, f"EST-{e.clave}-{etiqueta}", etiqueta, e.nombre, "estatal", e.clave, n,
-                                     "estados.yaml", "propuesta"))
+                                     fuente, "propuesta"))
             continue
         nombre_dir = nombres.get(d, "")
         candidatas = _candidatas(d, nombre_dir, por_siglas, por_nombre)
-        if len(candidatas) == 1 and (clave := next(iter(candidatas))) not in usadas:
-            usadas.add(clave)
+        if len(candidatas) == 1:
+            clave = next(iter(candidatas))
             i = instituciones_[clave]
             filas.append(FilaSemilla(d, clave, i.siglas, i.nombre, "APF", "", n, "+".join(candidatas[clave]),
                                      "propuesta"))
@@ -185,9 +192,12 @@ def main(argv: list[str] | None = None, *, sesion=None, descargas: Path = PRIVAD
                      nombres_del_directorio(js), cargar_catalogo().estados)
     escribir(opciones.salida, filas)
     por_orden = Counter(f.orden for f in filas)
+    por_clave_apf = Counter(f.clave for f in filas if f.orden == "APF")
     print(f"dominios registrados: {len(filas)}")
     print(f"con propuesta APF: {por_orden['APF']}")
+    print(f"claves APF propuestas en más de un dominio: {sum(n > 1 for n in por_clave_apf.values())}")
     print(f"con propuesta estatal: {por_orden['estatal']}")
+    print(f"estatales solo por token (adivinanza): {sum(f.fuente == TOKEN for f in filas)}")
     print(f"sin propuesta: {len(filas) - por_orden['APF'] - por_orden['estatal']}")
     return 0
 

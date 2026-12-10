@@ -96,7 +96,7 @@ Grupos de 3 o más dominios con señal que comparten certificado o llave.
 
 ### `consulta_3`
 
-Un renglón por régimen y autoridad certificadora: `{regimen, ca, senales, entradas, por_millon}`. `ca` es el nombre público de la autoridad u «Otras». `entradas` es un entero sin suprimir. `por_millon` es señales por millón de entradas, y sale `null` si `senales` no es un entero. Por régimen, la suma de `senales` es `regimenes[].senales`.
+Un renglón por régimen y autoridad certificadora: `{regimen, ca, senales, entradas, por_millon}`. `ca` es el nombre público de la autoridad, «Otras» o `sin_mapa` (certificados cuyo emisor todavía no tiene nombre público en el mapa de emisores). `entradas` es un entero sin suprimir. `por_millon` es señales por millón de entradas, y sale `null` si `senales` no es un entero. Por régimen, la suma de `senales` es `regimenes[].senales`.
 
 ### `consulta_4`
 

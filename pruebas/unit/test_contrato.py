@@ -71,6 +71,17 @@ def test_ca_fuera_del_vocabulario_falla(doc):
     assert len(problemas) == 1 and "consulta_3" in problemas[0]
 
 
+def test_sin_mapa_es_vocabulario_de_ca(doc):
+    """La CA de un CN sin fila en emisores.csv se llama como el nodo `:CA` que arma la carga; el export no puede
+    fallar por ella, sea sintético o real."""
+    from procesamiento.cargar_neo4j import SIN_MAPA
+
+    doc["consulta_3"][0]["ca"] = SIN_MAPA
+    assert validar(doc) == []
+    doc["sintetico"] = False
+    assert not any(p.startswith("consulta_3[0].ca") for p in validar(doc))
+
+
 def test_ejemplo_no_nombra_ca_ni_dependencias_reales(doc):
     assert doc["notas"][0]["texto"].startswith("DATOS SINTÉTICOS: ninguna cifra de este archivo es real")
     for clave, valor in _textos(doc):

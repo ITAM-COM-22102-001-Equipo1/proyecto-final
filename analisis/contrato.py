@@ -28,7 +28,8 @@ NACIONAL = "Nacional"  # renglón nacional de la consulta 5
 OTRAS = "Otras"  # CA o dependencias que se juntan
 SIN_DEPENDENCIA = "Sin dependencia asignada"  # subdominios gob.mx que nadie revisó (D31)
 OTRAS_MARCAS = "otras"  # serie y renglón de las marcas chicas
-ESPECIALES = {"marca": {OTRAS_MARCAS}, "ca": {OTRAS}, "dependencia": {NACIONAL, OTRAS, SIN_DEPENDENCIA}}
+SIN_MAPA = "sin_mapa"  # la CA de un CN que no está en emisores.csv (el mismo nombre del nodo `:CA` en Neo4j)
+ESPECIALES = {"marca": {OTRAS_MARCAS}, "ca": {OTRAS, SIN_MAPA}, "dependencia": {NACIONAL, OTRAS, SIN_DEPENDENCIA}}
 # Solo valen en un documento con `sintetico: true`.
 DEL_EJEMPLO = {
     "ca": {f"CA de ejemplo {letra}" for letra in "ABCDE"},

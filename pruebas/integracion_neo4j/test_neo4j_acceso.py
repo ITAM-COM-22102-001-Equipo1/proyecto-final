@@ -32,6 +32,7 @@ RESTRICCIONES = {
     "contrato_id": (["Contrato"], ["id"]),
     "llave_spki": (["Llave"], ["spki_sha256"]),
     "lista69b_corte": (["Lista69B"], ["corte"]),
+    "carga_id": (["Carga"], ["id"]),
 }
 
 ESCRITURAS = {

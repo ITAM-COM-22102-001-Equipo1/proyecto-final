@@ -8,9 +8,20 @@ Se corren EN LA VM, con la base en solo lectura y después de `python -m procesa
 Solo afirman conteos y booleanos: ningún dominio, RFC ni nombre sale en un mensaje de error.
 """
 
+from pathlib import Path
+
+import pytest
+
+from analisis.supresion import celda
 from deteccion.catalogo import cargar_catalogo
-from procesamiento.cargar_neo4j import CLAVE_PROVEEDOR, CLAVES, ETIQUETAS
+from procesamiento.campanas import EXCLUSIONES, MAX_DOMINIOS_POR_CERT
+from procesamiento.cargar_neo4j import (CARGA, CLAVE_PROVEEDOR, CLAVES, CON_CELDA, ETIQUETAS, FUENTE_D29, REGLA_D28,
+                                        RELACIONES, RFC_MORAL, _sha256, leer_conteos_reporte, version_codigo)
+from procesamiento.emisores import EMISORES
+from procesamiento.estaticos import DEPENDENCIAS
 from pruebas.integracion_neo4j.test_neo4j_acceso import RESTRICCIONES
+
+RESULTADOS = Path(__file__).resolve().parents[1] / "resultados"
 
 
 def consulta(driver, cypher: str, **parametros) -> list:
@@ -24,7 +35,7 @@ def test_modelo_cargado_tiene_cada_etiqueta(solo_lectura):
 
 
 def test_restricciones_del_modelo(solo_lectura):
-    assert len(RESTRICCIONES) == 9
+    assert len(RESTRICCIONES) == 10
     assert {e[0]: p[0] for e, p in RESTRICCIONES.values()} == CLAVES
     registros = consulta(solo_lectura, "SHOW CONSTRAINTS YIELD name, type, labelsOrTypes, properties "
                                        "RETURN name, type, labelsOrTypes, properties")
@@ -44,7 +55,45 @@ def test_cada_imita_apunta_a_una_marca_del_catalogo(solo_lectura):
 
 
 def test_ningun_proveedor_con_rfc_de_13(solo_lectura):
-    # D39 (a), pendiente de André: con el RFC en claro, toda clave de :Proveedor es un RFC de persona moral (12).
+    # D39 (a), pendiente de André: con el RFC en claro, toda clave de :Proveedor tiene el patrón completo de
+    # persona moral (12), no solo su largo. `=~` de Cypher compara la cadena entera.
     r = consulta(solo_lectura, f"MATCH (p:Proveedor) RETURN count(p) AS total, "
-                               f"sum(CASE WHEN size(p.{CLAVE_PROVEEDOR}) = 12 THEN 0 ELSE 1 END) AS otros")[0]
+                               f"sum(CASE WHEN p.{CLAVE_PROVEEDOR} =~ $moral THEN 0 ELSE 1 END) AS otros",
+                 moral=RFC_MORAL.pattern)[0]
     assert r["total"] > 0 and r["otros"] == 0
+
+
+def test_apice_gob_mx_no_es_dominio(solo_lectura):
+    r = consulta(solo_lectura, "MATCH (d:Dominio {nombre: 'gob.mx'}) RETURN count(d) AS n")[0]
+    assert r["n"] == 0
+
+
+def _ultimo_reporte() -> Path:
+    reportes = sorted(RESULTADOS.glob("*-carga-neo4j.md"))
+    if not reportes:
+        pytest.fail("no hay pruebas/resultados/*-carga-neo4j.md: corre antes procesamiento.cargar_neo4j")
+    return reportes[-1]
+
+
+def test_conteos_de_la_base_coinciden_con_el_reporte(solo_lectura):
+    """Por etiqueta y por relación, lo que hay en la base es lo que dice el último reporte de carga (Proveedor y
+    EN_69B comparados por la celda, como salen en el reporte)."""
+    reporte = leer_conteos_reporte(_ultimo_reporte().read_text())
+    assert set(reporte) == set(ETIQUETAS) | set(RELACIONES)
+    base = {e: consulta(solo_lectura, f"MATCH (n:{e}) RETURN count(n) AS n")[0]["n"] for e in ETIQUETAS}
+    base |= {t: consulta(solo_lectura, f"MATCH ()-[r:{t}]->() RETURN count(r) AS n")[0]["n"] for t in RELACIONES}
+    distintos = [k for k, n in base.items() if (celda(n) if k in CON_CELDA else n) != reporte[k]]
+    assert distintos == [], f"la base no coincide con el reporte en: {distintos}"
+
+
+def test_grafo_cargado_con_la_configuracion_actual(solo_lectura):
+    """`:Carga` dice con qué archivos y opciones se calcularon los valores que dependen de una decisión: si alguno
+    cambió desde la carga, hay que recargar antes de consultar."""
+    [r] = consulta(solo_lectura, "MATCH (c:Carga {id: $id}) RETURN c", id=CARGA)
+    c = dict(r["c"])
+    actual = {"sha256_exclusiones_wcc": _sha256(EXCLUSIONES), "sha256_emisores": _sha256(EMISORES),
+              "sha256_dependencias": _sha256(DEPENDENCIAS), "max_dominios_por_cert": MAX_DOMINIOS_POR_CERT,
+              "regla_d28": REGLA_D28, "fuente_d29": FUENTE_D29, "version_codigo": version_codigo()}
+    distintos = [k for k, v in actual.items() if c.get(k) != v]
+    assert distintos == [], f"el grafo se cargó con otra configuración; recarga con --reemplazar: {distintos}"
+    assert c.get("hasta") is not None

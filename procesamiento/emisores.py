@@ -8,6 +8,10 @@ guardan el CN). `nombre_publico` es la propuesta de Claude y la revisa André: s
 sufijos societarios («GoDaddy», no «GoDaddy.com, Inc.»), para que pase `analisis.contrato.validar` sin agregar
 excepciones al patrón de dominios. Es el nombre del nodo `:CA` en Neo4j y el vocabulario cerrado de `ca`.
 
+Volver a correrlo no borra la revisión: las filas que ya están en el archivo se quedan tal cual (también las de CN
+que esta corrida no ve) y solo se agregan los CN nuevos, como propuesta. Si una fila existente no pasa la compuerta,
+sale con 1 y no escribe nada.
+
 Solo lee, como `analista`. Por pantalla salen conteos y la ruta; los nombres de CA son públicos, pero no hace falta.
 """
 
@@ -103,13 +107,35 @@ def armar_mapa(pares: Iterable[tuple[str | None, str | None]]) -> dict[str, tupl
     return salida
 
 
-def cargar_emisores(ruta: Path = EMISORES) -> dict[str, str]:
-    """`issuer_cn` → `nombre_publico` (el nombre del nodo `:CA`)."""
+def leer_mapa(ruta: Path = EMISORES) -> dict[str, tuple[str, str]]:
+    """`issuer_cn` → (organización, nombre público), revisando cada fila: un CN repetido o un `nombre_publico` que
+    no pasaría la compuerta (vacío, con forma de dominio, con sufijo societario, RFC o vocabulario prohibido) es un
+    error que nombra el CN y el motivo, nunca el nombre ni la organización."""
     with ruta.open(newline="", encoding="utf-8") as f:
         lector = csv.DictReader(f)
         if tuple(lector.fieldnames or ()) != COLUMNAS:
             raise ValueError(f"{ruta.name}: las columnas deben ser {','.join(COLUMNAS)}")
-        return {fila["issuer_cn"]: fila["nombre_publico"] for fila in lector}
+        salida: dict[str, tuple[str, str]] = {}
+        for fila in lector:
+            cn = fila["issuer_cn"]
+            if cn in salida:
+                raise ValueError(f"{ruta.name}: el CN {cn!r} está repetido")
+            if motivos := problemas(fila["nombre_publico"] or ""):
+                raise ValueError(f"{ruta.name}: el nombre_publico del CN {cn!r} no pasa la compuerta "
+                                 f"({', '.join(motivos)})")
+            salida[cn] = (fila["organizacion"], fila["nombre_publico"])
+    return salida
+
+
+def cargar_emisores(ruta: Path = EMISORES) -> dict[str, str]:
+    """`issuer_cn` → `nombre_publico` (el nombre del nodo `:CA`). Revisa cada fila (ver `leer_mapa`)."""
+    return {cn: nombre for cn, (_, nombre) in leer_mapa(ruta).items()}
+
+
+def combinar(existente: dict[str, tuple[str, str]], nuevo: dict[str, tuple[str, str]]) -> dict[str, tuple[str, str]]:
+    """El mapa existente gana: cada fila conserva su organización y su `nombre_publico` (revisado por André) y se
+    queda aunque su CN no se vea en esta corrida. Solo se agregan los CN nuevos, con la propuesta de Claude."""
+    return {**{cn: v for cn, v in nuevo.items() if cn not in existente}, **existente}
 
 
 def escribir_emisores(ruta: Path, mapa: dict[str, tuple[str, str]]) -> None:
@@ -146,18 +172,25 @@ def main(argv: list[str] | None = None, *, sesion=None, cat: Catalogo | None = N
         from ingesta.conexion import conectar
 
         sesion = conectar("analista", os.environ["CASS_ANALISTA_PASS"])
-    mapa = armar_mapa(_pares(sesion))
-    malos = sum(bool(problemas(n)) for _, n in mapa.values())
+    try:
+        existente = leer_mapa(opciones.salida) if opciones.salida.exists() else {}
+    except ValueError as error:
+        print(f"ALTO: {error}; no se escribe nada", file=sys.stderr)
+        return 1
+    propuesta = {cn: v for cn, v in armar_mapa(_pares(sesion)).items() if cn not in existente}
+    malos = sum(bool(problemas(n)) for _, n in propuesta.values())
     if malos:
         print(f"ALTO: {malos} nombres públicos no pasarían la compuerta; no se escribe nada", file=sys.stderr)
         return 1
+    mapa = combinar(existente, propuesta)
     cns = set()
     for marca in cat.marcas:
         cns |= {f.issuer_cn for f in sesion.execute("SELECT issuer_cn FROM ct.senales WHERE marca = %s", (marca.id,))
                 if f.issuer_cn}
     opciones.salida.parent.mkdir(parents=True, exist_ok=True)
     escribir_emisores(opciones.salida, mapa)
-    print(f"{len(mapa)} CN con mapa; {len(cns - set(mapa))} CN de senales sin mapa → {opciones.salida}")
+    print(f"{len(mapa)} CN con mapa ({len(propuesta)} CN nuevos, como propuesta; {len(existente)} se conservan); "
+          f"{len(cns - set(mapa))} CN de senales sin mapa → {opciones.salida}")
     return 0
 
 
