@@ -218,10 +218,10 @@ def _primera(*fechas: date | None) -> date | None:
     return min((d for d in fechas if d), default=None)
 
 
-def _publicacion(v: list[str], i: int, conteos: Counter, corte: date) -> date | None:
+def _publicacion(v: list[str], i: int, conteos: Counter, tope: date) -> date | None:
     """La fecha de la columna i; su oficio está a la izquierda. Una fecha escrita que no se lee, o que cae fuera
-    de [2014, corte], se cuenta."""
-    d = fecha_sat(v[i], v[i - 1], corte)
+    de [2014, fecha de lectura], se cuenta."""
+    d = fecha_sat(v[i], v[i - 1], tope)
     if d is None and v[i].strip():
         conteos["fecha_ilegible"] += 1
     return d
@@ -238,6 +238,9 @@ def leer_69b(ruta: Path) -> Lectura69B:
     filas = []
     with ruta.open(encoding="cp1252", newline="") as f:
         corte = _corte(f.readline())
+        # El tope es la fecha de lectura, no el corte del preámbulo: el DOF publica los definitivos después de la
+        # página del SAT, y la lista ya trae esas fechas (92 de noviembre con corte al 31-oct-2026).
+        tope = datetime.now(timezone.utc).date()
         f.readline()  # título del listado
         lector = csv.reader(f)
         _revisar_encabezado_69b(next(lector))
@@ -255,8 +258,8 @@ def leer_69b(ruta: Path) -> Lectura69B:
                 conteos[_DESCARTE_69B[tipo]] += 1
                 continue
             bloques = (_PRESUNTOS, _DESVIRTUADOS, _DEFINITIVOS, _SENTENCIAS)
-            pag = {b: _publicacion(v, b + 1, conteos, corte) for b in bloques}
-            dof = {b: _publicacion(v, b + 3, conteos, corte) for b in bloques}
+            pag = {b: _publicacion(v, b + 1, conteos, tope) for b in bloques}
+            dof = {b: _publicacion(v, b + 3, conteos, tope) for b in bloques}
             filas.append(Fila69B(rfc, situacion, _primera(pag[_PRESUNTOS], dof[_PRESUNTOS]), dof[_DEFINITIVOS],
                                  dof[_DESVIRTUADOS] or pag[_DESVIRTUADOS], dof[_SENTENCIAS] or pag[_SENTENCIAS],
                                  pag[_DEFINITIVOS]))
@@ -675,7 +678,7 @@ def armar_reporte(fecha: date, archivos: dict[str, str], lectura: Lectura69B, po
                f"| personas físicas descartadas | {por_tipo['fisicas']} |",
                f"| RFC con otra forma (no válido) | {por_tipo['invalido']} |",
                f"| filas con otro número de columnas (no se leen) | {celda(c69['columnas_distintas'])} |",
-               f"| fechas ilegibles o fuera de [2014, corte] (campos) | {celda(c69['fecha_ilegible'])} |", "",
+               f"| fechas ilegibles o fuera de [2014, fecha de lectura] (campos) | {celda(c69['fecha_ilegible'])} |", "",
                "## Contratos de TI de la APF", "",
                "Todo cuenta filas: «repetidos» son filas cuyo código ya salió en el mismo archivo; sin fecha, "
                "importe ilegible y sin código, filas de TI que no se cargan. La suma de TI de los archivos es igual "

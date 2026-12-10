@@ -11,7 +11,7 @@ import re
 import shutil
 from collections import Counter
 from dataclasses import astuple, replace
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -250,7 +250,7 @@ def test_reporte_pasa_los_conteos_por_la_celda(tmp_path, monkeypatch):
     reporte = (tmp_path / "reporte.md").read_text(encoding="utf-8")
     assert "Conteo previo de D40" in reporte
     assert re.search(r"\| personas físicas descartadas \| <5 \|", reporte)
-    assert re.search(r"\| fechas ilegibles o fuera de \[2014, corte\] \(campos\) \| <5 \|", reporte)  # 1 aquí
+    assert re.search(r"\| fechas ilegibles o fuera de \[2014, fecha de lectura\] \(campos\) \| <5 \|", reporte)  # 1 aquí
     # D40 del fixture: solo EEE… (1 RFC, 2 contratos fuera de TI, después de su listado)
     fuera = next(t for s, t in _d40(reporte) if s == "Contratos APF fuera de TI" and t)
     assert fuera == [{"RFC definitivos con contrato": "<5", "Contratos": "<5", "Fechados por inicio": 0}]
@@ -557,3 +557,18 @@ def test_fechas_fuera_de_rango_se_cuentan(tmp_path):
     lectura = leer_69b(tmp_path / "l.csv")
     assert lectura.conteos["fecha_ilegible"] == 2  # 1 del fixture + 1
     assert next(f for f in lectura.filas if f.rfc == "FFF060606FF6").fecha_definitivo is None
+
+
+def test_69b_acepta_publicaciones_dof_posteriores_al_corte(tmp_path):
+    # El DOF publica los definitivos después de la página del SAT: la lista trae fechas DOF posteriores al corte
+    # de su preámbulo (en la VM, 92 de noviembre con corte al 31-oct). El tope es la fecha de lectura, no el corte.
+    lista = LISTA.read_bytes().decode("cp1252")
+    corte = leer_69b(LISTA).corte
+    dof = corte + timedelta(days=15)
+    extra = (f"10,FFF060606FF6,PROVEEDOR FICTICIO SIETE,Definitivo,,,,,,,,,,{corte:%d/%m/%Y},,"
+             f"{dof:%d/%m/%Y},,,,\r\n")
+    (tmp_path / "l.csv").write_bytes((lista + extra).encode("cp1252"))
+    lectura = leer_69b(tmp_path / "l.csv")
+    fila = next(f for f in lectura.filas if f.rfc == "FFF060606FF6")
+    assert fila.fecha_definitivo == dof
+    assert lectura.conteos["fecha_ilegible"] == leer_69b(LISTA).conteos["fecha_ilegible"]
