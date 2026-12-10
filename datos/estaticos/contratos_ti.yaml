@@ -1,0 +1,52 @@
+# Filtro de contratos de TI (spec §5.4; Plan 3, Tarea 4, D30).
+# Un contrato es de TI si es de la APF, alguna de sus partidas está en `partidas` Y su título trae alguna
+# de las `palabras`. La partida sola es ruidosa; las 3360x no son de TI.
+# Las palabras coinciden sin acentos ni mayúsculas, al inicio de una palabra (raíz): «licencia» encuentra
+# «Licencias»; en una frase, cada palabra es raíz de la siguiente del título («certificado digital»
+# encuentra «Certificados digitales»).
+
+partidas: [31904, 32301, 32701, 33301, 33304, 35301, 51501, 59101]
+
+# D30 (i): las palabras se buscan solo en el título (recomendación) o también en la descripción.
+usar_descripcion: false  # propuesta (D30); pendiente de André
+
+# propuesta (D30): lista de Claude; André la aprueba o la corrige.
+palabras:
+  - software
+  - licencia
+  - sistema
+  - informatic          # informática, informáticos
+  - computo             # equipo de cómputo
+  - computadora
+  - servidor
+  - redes
+  - red de datos
+  - nube
+  - ciberseguridad
+  - telecomunicacion
+  - internet
+  - dominio
+  - certificado digital
+  - firma electronica
+  - centro de datos
+  - base de datos
+  - hospedaje
+  - hosting
+  - aplicacion          # aplicaciones informáticas, aplicación móvil
+  - plataforma tecnologica
+  - tecnologia          # tecnologías de la información
+  - portal
+  - pagina web
+  - sitio web
+  - correo electronico
+  - conectividad
+  - enlace              # enlaces de datos
+  - telefonia
+  - videoconferencia
+  - digitalizacion
+  - antivirus
+  - firewall
+  - soporte tecnico
+  - mesa de servicio
+  - impresion           # servicio administrado de impresión
+  - escaner
