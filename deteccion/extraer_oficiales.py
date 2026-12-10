@@ -42,6 +42,23 @@ def dominios_fuera_de_gobmx(js: str) -> list[str]:
     return sorted(salida)
 
 
+# Una entrada del directorio: `{…name:"…",…,url:"…"}` (dependencias, entidades y estados). `short_name` no cuenta.
+# El nombre va entre comillas simples cuando lleva comillas dobles.
+_ENTRADA = re.compile(r'\{[^{}]*?(?<!\w)name:(?:"([^"]*)"|\'([^\']*)\')[^{}]*?' + _URL.pattern + r'[^{}]*\}')
+
+
+def enlaces_con_nombre(js: str) -> list[tuple[str, str]]:
+    """(nombre, dominio registrable del enlace) de cada entrada del directorio; sin las que no tienen dominio."""
+    salida = []
+    for dobles, simples, url in _ENTRADA.findall(js):
+        nombre = dobles or simples
+        host = normalizar_san(httpx.URL(url).host)
+        dominio = dominio_registrado(host) if host else None
+        if dominio:
+            salida.append((nombre.strip(), dominio))
+    return salida
+
+
 def main(argv: list[str] | None = None) -> int:
     args = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     args.add_argument("--js", default=JS_POR_OMISION)

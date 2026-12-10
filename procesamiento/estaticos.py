@@ -4,8 +4,11 @@ import csv
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal, get_args
 
 import yaml
+
+from ingesta.dominios import dominio_registrado, normalizar_san
 
 RAIZ = Path(__file__).resolve().parents[1]
 ESTATICOS = RAIZ / "datos" / "estaticos"
@@ -39,3 +42,66 @@ def cargar_filtro_ti(ruta: Path = FILTRO_TI) -> FiltroTI:
         raise ValueError(f"{ruta.name}: usar_descripcion debe ser true o false")
     return FiltroTI(frozenset(str(p) for p in datos["partidas"]),
                     tuple(sin_acentos(p) for p in datos["palabras"]), datos["usar_descripcion"])
+
+
+# --- mapa de dependencias a gob.mx (Tarea 5, D31) --------------------------------------------------------------
+
+DEPENDENCIAS = ESTATICOS / "dependencias_gobmx.csv"
+Orden = Literal["APF", "estatal", "municipal", "autonomo", "otro"]
+EstadoRevision = Literal["propuesta", "revisado"]
+
+
+@dataclass(frozen=True)
+class Dependencia:
+    dominio: str  # dominio registrado bajo gob.mx
+    clave: str  # clave_institucion en APF; EST-<cve_ent>-<siglas>, MUN-<dominio> u OTR-<dominio> en el resto
+    siglas: str
+    nombre: str
+    orden: Orden
+    estado_revision: EstadoRevision
+
+
+COLUMNAS_DEPENDENCIAS = ("dominio", "clave", "siglas", "nombre", "orden", "cve_ent", "certificados", "fuente",
+                         "estado_revision")
+ORDENES = frozenset(get_args(Orden))
+ESTADOS_REVISION = frozenset(get_args(EstadoRevision))
+
+
+def _revisar_dependencia(r: dict[str, str], vistos: set[str], claves: set[str]) -> None:
+    d = r["dominio"]
+    if d in vistos:
+        raise ValueError(f"dominio repetido: {d}")
+    if normalizar_san(d) != d or dominio_registrado(d) != d:
+        raise ValueError(f"dominio no normalizado (minúsculas, sin comodín, dominio registrado): {d!r}")
+    if r["orden"] not in ORDENES:
+        raise ValueError(f"{d}: orden {r['orden']!r} no es uno de {sorted(ORDENES)}")
+    cve = r["cve_ent"]
+    if r["orden"] == "estatal" and not (len(cve) == 2 and cve.isdigit() and 1 <= int(cve) <= 32):
+        raise ValueError(f"{d}: un estatal lleva cve_ent de dos dígitos entre 01 y 32, no {cve!r}")
+    if r["orden"] != "estatal" and cve:
+        raise ValueError(f"{d}: cve_ent solo va con orden estatal")
+    if r["estado_revision"] not in ESTADOS_REVISION:
+        raise ValueError(f"{d}: estado_revision {r['estado_revision']!r} no es propuesta ni revisado")
+    if not r["clave"] or r["clave"] in claves:
+        raise ValueError(f"{d}: clave vacía o repetida: {r['clave']!r}")
+    vistos.add(d)
+    claves.add(r["clave"])
+
+
+def cargar_dependencias(ruta: Path = DEPENDENCIAS, solo_revisadas: bool = True) -> dict[str, Dependencia]:
+    """Dominio registrado → dependencia (D31). Revisa todas las filas, también las propuestas; con
+    `solo_revisadas`, devuelve solo las que André marcó `revisado` (el resto cae en «Sin dependencia asignada»)."""
+    with ruta.open(newline="", encoding="utf-8") as f:
+        lector = csv.DictReader(f)
+        if tuple(lector.fieldnames or ()) != COLUMNAS_DEPENDENCIAS:
+            raise ValueError(f"{ruta.name}: las columnas deben ser {','.join(COLUMNAS_DEPENDENCIAS)}")
+        filas = list(lector)
+    vistos: set[str] = set()
+    claves: set[str] = set()
+    salida = {}
+    for r in filas:
+        _revisar_dependencia(r, vistos, claves)
+        if not solo_revisadas or r["estado_revision"] == "revisado":
+            salida[r["dominio"]] = Dependencia(r["dominio"], r["clave"], r["siglas"], r["nombre"], r["orden"],
+                                               r["estado_revision"])
+    return salida
