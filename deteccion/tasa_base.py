@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from analisis.supresion import CELDA_MINIMA
 from deteccion.detector import Detector, cargar_detector
 from ingesta.dominios import EXT
 from ingesta.modelo import Event
@@ -37,7 +38,6 @@ PRIVADO = RAIZ / "datos" / "privado"
 SCORES = range(3, 9)  # columnas ≥3 … ≥8
 ALERTA_POR_DIA = 20_000  # por marca al umbral vigente: si se pasa, la clave de `senales` debe partirse por día
 SEMILLA = 20261202
-CELDA_MINIMA = 5
 
 
 def _utc(valor: datetime | None) -> datetime | None:

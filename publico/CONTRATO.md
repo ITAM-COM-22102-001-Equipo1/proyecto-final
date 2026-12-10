@@ -1,0 +1,143 @@
+# Contrato de `agregados.json`
+
+Versión del contrato: **1.0.0** (`VERSION_CONTRATO` en `analisis/contrato.py`).
+
+Este archivo describe el JSON público del proyecto. El esquema formal es `agregados.schema.json` (JSON Schema 2020-12). El tablero lee solo este JSON.
+
+## Archivos
+
+- `agregados.schema.json`: el esquema. Toda clave de primer nivel es obligatoria.
+- `agregados.ejemplo.json`: un ejemplo con datos sintéticos, para construir el tablero antes de tener los datos reales. Trae `sintetico: true`.
+- `agregados.json`: el real. Sale de la VM con `analisis.exportar_agregados` (Tarea 12) y trae `sintetico: false`.
+
+**El tablero no publica un archivo con `sintetico: true`.** El ejemplo usa los ids reales de marcas y entidades (el tablero los necesita), pero cada `nombre` termina en «(sintético)», las autoridades certificadoras se llaman «CA de ejemplo A…E» y las dependencias «Dependencia de ejemplo 1…8» (siglas `EJ1…EJ8`).
+
+## Reglas de publicación
+
+- Solo agregados. Nunca dominios, RFC ni nombres de proveedores o personas.
+- Un conteo de 1 a 4 sale como `"<5"`.
+- En un desglose cuyo total se publica, otra celda sale como `"x"` si la resta del total despejaría una celda oculta. `"x"` vale 5 o más, y es la menor de las celdas grandes de su desglose.
+- Si ni así se puede ocultar, el desglose se junta en una sola celda.
+- Un monto sale `null` si su celda tiene menos de 5 proveedores distintos. Si un monto queda `null` y el total se publica, el menor de los otros montos también sale `null`.
+- Una tasa, proporción o mediana sale `null` si su conteo publicado no es un entero, o si su grupo tiene menos de 5.
+- Cada bloque lleva una nota de método en `notas`.
+- Las fuentes se citan por nombre (por ejemplo, «INEGI, Censo de Población y Vivienda 2020»), nunca por dirección web ni por ruta de archivo. En los textos solo pasan los literales `gob.mx` y `*.gob.mx`.
+- Las palabras de acusación no se usan. Se dice «señales» y «candidatos a campaña». La lista vive en `analisis/contrato.py` (`VOCABULARIO_PROHIBIDO`).
+
+### Tipos de valor
+
+| Tipo | Valores | Qué quiere decir |
+|---|---|---|
+| conteo | `0`, entero ≥ 5, `"<5"`, `"x"` | Casos (dominios, subdominios, contratos, proveedores, candidatos a campaña). Ningún conteo de casos usa otro tipo. |
+| `"<5"` | texto | Hubo de 1 a 4 casos. |
+| `"x"` | texto | Hubo 5 o más, pero se oculta para que no se despeje otra celda restando. |
+| número o `null` | real ≥ 0 o `null` | Tasa, mediana o monto. `null` = no se publica (ver reglas). |
+| entero | entero ≥ 0 | Métrica de operación (entradas leídas, faltantes, errores). No es un caso y no se suprime. |
+
+## Campos
+
+### Metadatos
+
+| Campo | Tipo | Origen | Nota |
+|---|---|---|---|
+| `version` | texto | `VERSION_CONTRATO` | Siempre `"1.0.0"` en este contrato. |
+| `sintetico` | booleano | export | `true` solo en el ejemplo. |
+| `generado` | fecha y hora UTC | export | Formato `AAAA-MM-DDTHH:MM:SSZ`. |
+| `fuente_commit` | 40 hexadecimales | `VERSION_CODIGO` de la VM | Commit del código que armó el JSON. |
+| `regimenes[]` | lista | `analisis/regimenes.yaml` | Un régimen por combinación de reglas del detector y número de logs: `id`, `desde`, `hasta` (`null` si sigue), `detector_version`, `logs`, `niveles` y `senales` (conteo de dominios con señal del régimen; es el total de la consulta 3 de ese régimen). |
+| `ventana_gob_mx` | objeto | tabla `gob_mx` | `desde`, `hasta` y `zona` (siempre `"UTC"`). |
+| `fuentes[]` | lista | manifiesto de descargas | 69-B y contratos: `id`, `nombre`, `corte`, `descargado`, `sha256`. Sin dirección web. |
+| `notas[]` | lista | export | `{id, texto}`; una por bloque. |
+| `preguntas` | objeto | `analisis/preguntas.yaml` | Las 5 preguntas, con claves `"1"` a `"5"`. |
+
+### `kpis[]`
+
+Cada KPI es `{id, nombre, valor, unidad}`. La unidad dice el tipo del valor: `dominios`, `subdominios` y `contratos` son conteos; `entradas` y `errores` son enteros sin suprimir; `por_ciento` es un número de 0 a 100.
+
+| `id` | Unidad | Qué cuenta |
+|---|---|---|
+| `senales` | dominios | Dominios distintos con nivel señal, cada uno una vez. Es el total del mapa: entidades más `sin_estado`. |
+| `menciones` | dominios | Dominios con nivel mención. Aparte: no suman a las señales. |
+| `entradas` | entradas | Entradas de CT leídas. |
+| `faltantes` | entradas | Entradas que el verificador no encontró. |
+| `parse_errors` | errores | Entradas que no se pudieron leer. |
+| `senales_con_servicio` | dominios | Total de `estados.por_servicio`. Cada señal cuenta en un solo servicio. |
+| `subdominios_gobmx` | subdominios | Total de `consulta_4[].subdominios`. |
+| `subdominios_gobmx_estatal` | subdominios | Total de `estados.gobmx_estatal`. |
+| `contratos_ti` | contratos | Total de `consulta_4[].contratos_ti`. |
+| `celdas_ocultas_pct.<bloque>` | por_ciento | Qué parte de las celdas del bloque salió como `"<5"`, `"x"` o `null`. |
+
+### `validacion`
+
+Precisión en K del detector, de una muestra etiquetada a mano: `{precision_en_k, ic95_bajo, ic95_alto, k, etiquetadas, fecha, detector_version}`. El intervalo es de Wilson al 95 %. Sin etiquetas suficientes (menos de 5) el bloque es `null` y la nota dice «precisión no medida».
+
+### `marcas_por_dia` y `consulta_2`
+
+Series de dominios con señal por marca: `marcas_por_dia` por día UTC y `consulta_2` por semana.
+
+- `tiempos[]` (o `semanas[]`): `{t, regimen, completa}`. `completa: false` marca el último periodo, que sigue abierto.
+- `series[]`: `{id, nombre, puntos[]}`. `id` es el de la marca en el catálogo, u `otras` para las marcas chicas juntas. `puntos` son conteos, uno por tiempo.
+- Un dominio con dos marcas cuenta en las dos. Por eso las series no suman el total y estos bloques no publican total.
+- Ninguna serie une dos regímenes del detector.
+- `detectado_en` es el inicio de vigencia del certificado, no la fecha en que se vio.
+
+### `consulta_1`: candidatos a campaña
+
+Grupos de 3 o más dominios con señal que comparten certificado o llave.
+
+| Campo | Tipo | Nota |
+|---|---|---|
+| `total` | conteo | Candidatos a campaña. Es el total de `por_tamano`. |
+| `por_tamano[]` | `{rango, n}` | `rango` como `"3-4"`, `"5-9"` o `"200+"`. |
+| `por_marca[]` | `{marca, n, mediana_dominios, mediana_duracion_dias}` | Las medianas salen `null` si `n` no es un entero o es menor que 5. No publica total. |
+| `componente_mayor` | conteo | Dominios del grupo más grande. |
+| `excluidos_por_revision` | conteo | Grupos que la revisión a mano marcó como artefacto. |
+| `revisado_a_mano` | booleano | Si hubo revisión a mano de grupos grandes. |
+
+### `consulta_3`
+
+Un renglón por régimen y autoridad certificadora: `{regimen, ca, senales, entradas, por_millon}`. `ca` es el nombre público de la autoridad u «Otras». `entradas` es un entero sin suprimir. `por_millon` es señales por millón de entradas, y sale `null` si `senales` no es un entero. Por régimen, la suma de `senales` es `regimenes[].senales`.
+
+### `consulta_4`
+
+Un renglón por dependencia: `{dependencia, siglas, subdominios, contratos_ti, proveedores_ti, monto_ti_mxn}`. `siglas` es `null` en «Sin dependencia asignada» (subdominios sin revisar). `monto_ti_mxn` sale `null` con menos de 5 proveedores.
+
+### `consulta_5`
+
+Gasto en contratos con proveedores (personas morales) de la lista 69-B: `{dependencia, situacion, momento, contratos, proveedores, monto_mxn, proporcion_gasto_ti}`.
+
+- `situacion`: `"definitivo"` o `"presunto"`. Presunto no es definitivo.
+- `momento`: `"despues"`, `"antes"` o `"sin_fecha"` frente al listado. La fecha del contrato es la de firma o, si falta, la de inicio.
+- El renglón con `dependencia: "Nacional"` es el total de su situación y momento. Puede ser el único renglón.
+- `momento: "despues"` con `contratos: 0` se publica como `0`, no se omite.
+- `monto_mxn` sale `null` con menos de 5 proveedores. `proporcion_gasto_ti` es el monto entre el gasto en TI, y sale `null` si el monto no se publica.
+
+### `estados`: mapa por entidad
+
+El mapa dice a qué estado apuntan las señales, no desde dónde operan ni dónde hay víctimas.
+
+- **`nivel1`**: atribución por dominio oficial estatal imitado. La señal imita un dominio oficial de un gobierno estatal.
+- **`nivel2`**: atribución textual. El nombre trae un estado junto con un servicio estatal (predial, tenencia, placas…).
+- Las demás señales no se atribuyen y cuentan en `sin_estado`.
+
+| Campo | Tipo | Nota |
+|---|---|---|
+| `fuente_poblacion` | texto | «INEGI, Censo de Población y Vivienda 2020». |
+| `filas[]` | `{cve, nombre, nivel1, nivel2, total, por_100k}` | `cve` es la clave INEGI de dos dígitos. `total` = `nivel1` + `nivel2`. `por_100k` es `total` por 100 mil habitantes, y sale `null` si `total` no es un entero. |
+| `sin_estado` | conteo | Señales sin estado. Las filas más `sin_estado` dan el KPI `senales`. |
+| `por_servicio[]` | `{servicio, n}` | Señales por servicio estatal. Su total es el KPI `senales_con_servicio`. |
+| `gobmx_estatal[]` | `{cve, n}` | Subdominios nuevos de gobiernos estatales en `gob.mx`. Capa aparte: no son señales. Su total es el KPI `subdominios_gobmx_estatal`. |
+
+## Totales y desgloses
+
+`analisis.contrato.RELACIONES` lista cada total publicado y sus partes. `despejes` revisa cada relación y falla si:
+
+1. queda una sola parte oculta con el total visible;
+2. el resto de las ocultas solo cabe de una forma (por ejemplo, dos `"<5"` con resto 2 u 8, o un `"<5"` y una `"x"` con resto 6);
+3. hay una tasa, proporción, monto o mediana visible cuyo propio conteo está oculto.
+
+`validar` corre el esquema, `despejes`, los patrones de dominio y RFC, la lista de valores prohibidos de la VM, las palabras de acusación y el vocabulario cerrado (marcas del catálogo, entidades, servicios estatales, autoridades y dependencias revisadas). Con `sintetico: false` también rechaza cualquier rastro del ejemplo. Una lista vacía quiere decir que el archivo se puede publicar.
+
+## Versiones
+
+- **1.0.0** (Plan 3, Tarea 1): primera versión.

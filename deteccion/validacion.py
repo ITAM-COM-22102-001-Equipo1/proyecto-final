@@ -24,7 +24,6 @@ import argparse
 import csv
 import gzip
 import json
-import math
 import os
 import re
 import statistics
@@ -36,12 +35,12 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from statistics import NormalDist
 from urllib.parse import urlsplit
 
+from analisis.supresion import CELDA_MINIMA, MINIMO_MEDIANA, SUPRIMIDA, celda, grupo, proporcion, wilson
 from deteccion.catalogo import Catalogo, es_oficial
 from deteccion.detector import Detector, Senal, _etiqueta_oficial, _sin_acentos, cargar_detector
-from deteccion.tasa_base import CELDA_MINIMA, _utc
+from deteccion.tasa_base import _utc
 from deteccion.tokens import partes
 from ingesta.dominios import normalizar_san
 from ingesta.modelo import Event
@@ -51,7 +50,6 @@ PRIVADO = RAIZ / "datos" / "privado"
 CLASES = ("omision", "repeticion", "transposicion", "sustitucion_teclado", "homoglifo", "cambio_tld",
           "marca_incrustada", "plataforma")
 NIVELES = ("senal", "mencion")
-Z_95 = NormalDist().inv_cdf(0.975)
 
 _TECLADO = ("1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm")
 # Sustitutos que confusables.txt (Unicode 18.0.0) lleva a la misma letra: el detector los ve por su esqueleto.
@@ -244,19 +242,6 @@ def escribir_tranco_privado(senales: list[tuple[int, Senal]], ruta: Path) -> Non
 
 
 # --- precisión ------------------------------------------------------------------------------------------------
-
-def wilson(exitos: int, n: int, z: float = Z_95) -> tuple[float, float]:
-    """Intervalo de Wilson para una proporción (Wilson, JASA 1927): no sale de [0, 1] y se porta bien con n chico."""
-    if n <= 0 or not 0 <= exitos <= n:
-        raise ValueError(f"se necesitan 0 ≤ éxitos ≤ n y n > 0, no {exitos} de {n}")
-    p, z2 = exitos / n, z * z
-    denominador = 1 + z2 / n
-    centro = (p + z2 / (2 * n)) / denominador
-    margen = z * math.sqrt(p * (1 - p) / n + z2 / (4 * n * n)) / denominador
-    bajo = 0.0 if exitos == 0 else max(0.0, centro - margen)
-    alto = 1.0 if exitos == n else min(1.0, centro + margen)
-    return bajo, alto
-
 
 _POSITIVAS = {"suplantacion"}
 _NEGATIVAS = {"benigno"}
@@ -616,36 +601,11 @@ def cruzar(senales: Iterable[SenalLeida], listas: dict[str, Lista], plataformas:
 
 # --- cruce con listas públicas: salidas ------------------------------------------------------------------------
 
-_SUPRIMIDA = "x"
-MINIMO_MEDIANA = 5
-
-
-def _celda(n: int) -> str:
-    """Ningún conteo de 1 a 4 se publica: con tan pocos, la marca y la lista bastarían para encontrarlos."""
-    return f"<{CELDA_MINIMA}" if 0 < n < CELDA_MINIMA else str(n)
-
-
-def _grupo(valores: dict[str, int]) -> dict[str, str]:
-    """Celdas de un desglose cuyo total también se publica.
-
-    De 1 a 4 van como «<5»; si solo una quedó así, la menor de las demás (distinta de 0) va como «x», para que
-    la resta del total no despeje la chica.
-    """
-    salida = {k: _celda(v) for k, v in valores.items()}
-    chicas = [k for k, v in valores.items() if 0 < v < CELDA_MINIMA]
-    grandes = sorted((v, k) for k, v in valores.items() if v >= CELDA_MINIMA)
-    if len(chicas) == 1 and grandes:
-        salida[grandes[0][1]] = _SUPRIMIDA
-    return salida
-
-
-def _proporcion(en: int, revisados: int, *celdas: str) -> tuple[str, str]:
-    """(proporción, intervalo de Wilson), solo si sus dos conteos se publican: con k y n chicos, el intervalo los
-    despeja."""
-    if not revisados or not all(c.isdigit() for c in celdas):
+def _texto_proporcion(p: tuple[float, float, float] | None) -> tuple[str, str]:
+    """(proporción, intervalo de Wilson) como texto; «—» si no se publica."""
+    if p is None:
         return "—", "—"
-    _, bajo, alto = (en / revisados, *wilson(en, revisados))
-    return f"{en / revisados:.1%}", f"{bajo:.1%} – {alto:.1%}"
+    return f"{p[0]:.1%}", f"{p[1]:.1%} – {p[2]:.1%}"
 
 
 def _fecha(cuando: datetime | None) -> str:
@@ -660,8 +620,8 @@ def escribir_reporte_cruce(cruces: list[Cruce], ruta: Path, *, detector_version:
     lineas = [
         f"# Cruce de señales con listas públicas de phishing ({datetime.now(timezone.utc):%Y-%m-%d %H:%MZ})",
         "",
-        f"- Detector en uso `{detector_version}`. Filas leídas de `ct.senales` ({ventana}): {_celda(filas_leidas)}. "
-        f"Dominios distintos con señal o mención: {_celda(total)}.",
+        f"- Detector en uso `{detector_version}`. Filas leídas de `ct.senales` ({ventana}): {celda(filas_leidas)}. "
+        f"Dominios distintos con señal o mención: {celda(total)}.",
         "- Llave del cruce: el `dominio` con el que el detector guarda la señal (el registrable según la PSL, con sus "
         "sufijos privados, o la etiqueta pegada a una plataforma de `plataformas.txt`). Cada nombre de una lista se "
         "lleva a la misma llave, así que un subdominio listado cuenta para todo su dominio registrable: si la lista "
@@ -678,7 +638,8 @@ def escribir_reporte_cruce(cruces: list[Cruce], ruta: Path, *, detector_version:
         "lo que ya venía en la primera descarga (sin descarga previa, el signo no se conoce) ni lo detectado "
         "después de la última. Una lista que rota pudo traerlo antes y soltarlo; eso no se ve.",
         f"- Ningún conteo de 1 a {CELDA_MINIMA - 1} se publica: va como «<{CELDA_MINIMA}». En un desglose con su "
-        f"total, si una sola celda quedó así, otra va como «{_SUPRIMIDA}» para que no se despeje restando. La "
+        f"total, si la resta del total despejaría una celda oculta, otra va como «{SUPRIMIDA}» (y si ni así "
+        f"alcanza, el desglose sale «—»). La "
         f"proporción y su intervalo solo se publican si sus dos conteos se publican, y la mediana del adelanto solo "
         f"con {MINIMO_MEDIANA} o más.",
         "- Fuentes y términos: `datos/estaticos/FUENTES.md`. El cruce es local: ningún dominio salió de la VM.",
@@ -690,53 +651,55 @@ def escribir_reporte_cruce(cruces: list[Cruce], ruta: Path, *, detector_version:
     ]
     for c in cruces:
         a = c.lista.archivos
-        lineas.append(f"| {c.lista.fuente} | {_celda(len(a))} | {_celda(c.lista.ilegibles)} | "
+        lineas.append(f"| {c.lista.fuente} | {celda(len(a))} | {celda(c.lista.ilegibles)} | "
                       f"{_fecha(a[0] if a else None)} | {_fecha(a[-1] if a else None)} | "
-                      f"{_celda(len(c.lista.primera_vista))} |")
+                      f"{celda(len(c.lista.primera_vista))} |")
     lineas.append("")
     lineas += [f"- `{c.lista.fuente}`: {NOTAS[c.lista.fuente]}" for c in cruces if c.lista.fuente in NOTAS]
     lineas += ["", "## Coincidencias", "",
                "| Lista | Revisados | En la lista | Proporción | IC 95 % (Wilson) | Detectados después de la última "
                "descarga |", "|---|---|---|---|---|---|"]
     for c in cruces:
-        en, revisados = _celda(len(c.coincidencias)), _celda(len(c.revisados))
-        proporcion, intervalo = _proporcion(len(c.coincidencias), len(c.revisados), en, revisados)
-        lineas.append(f"| {c.lista.fuente} | {revisados} | {en} | {proporcion} | {intervalo} | "
-                      f"{_celda(c.posteriores)} |")
+        en, revisados = celda(len(c.coincidencias)), celda(len(c.revisados))
+        texto, intervalo = _texto_proporcion(proporcion(len(c.coincidencias), len(c.revisados), en, revisados))
+        lineas.append(f"| {c.lista.fuente} | {revisados} | {en} | {texto} | {intervalo} | "
+                      f"{celda(c.posteriores)} |")
     lineas += ["", "## Por nivel", "", "| Lista | Nivel | Revisados | En la lista | Proporción |",
                "|---|---|---|---|---|"]
     for c in cruces:
         niveles = c.por_nivel()
-        revisados = _grupo({n: r for n, (_, r) in niveles.items()})
-        en = _grupo({n: e for n, (e, _) in niveles.items()})
+        revisados = grupo({n: r for n, (_, r) in niveles.items()})
+        en = grupo({n: e for n, (e, _) in niveles.items()})
         for nivel, (e, r) in niveles.items():
-            proporcion, _ = _proporcion(e, r, en[nivel], revisados[nivel])
-            lineas.append(f"| {c.lista.fuente} | {nivel} | {revisados[nivel]} | {en[nivel]} | {proporcion} |")
+            en_, revisados_ = en.get(nivel, "—"), revisados.get(nivel, "—")  # «—»: el desglose se juntó
+            texto, _ = _texto_proporcion(proporcion(e, r, en_, revisados_))
+            lineas.append(f"| {c.lista.fuente} | {nivel} | {revisados_} | {en_} | {texto} |")
     lineas += ["", "## Adelanto", "",
                "| Lista | Coincidencias | Con signo conocido | Ya en la primera descarga | Detectados después de la "
                "última descarga | Adelanto mediano (h, cota baja) | Con adelanto > 0 seguro |",
                "|---|---|---|---|---|---|---|"]
     for c in cruces:
-        partes_ = _grupo({"con_signo": len(c.con_signo()), "primera": c.en_primera_descarga(),
+        partes_ = grupo({"con_signo": len(c.con_signo()), "primera": c.en_primera_descarga(),
                           "despues": c.despues_de_la_ultima()})
         mediana = c.adelanto_mediano_h()
         publicable = mediana is not None and len(c.con_signo()) >= MINIMO_MEDIANA
-        lineas.append(f"| {c.lista.fuente} | {_celda(len(c.coincidencias))} | {partes_['con_signo']} | "
-                      f"{partes_['primera']} | {partes_['despues']} | {f'{mediana:.1f}' if publicable else '—'} | "
-                      f"{_celda(c.con_adelanto())} |")
+        lineas.append(f"| {c.lista.fuente} | {celda(len(c.coincidencias))} | {partes_.get('con_signo', '—')} | "
+                      f"{partes_.get('primera', '—')} | {partes_.get('despues', '—')} | "
+                      f"{f'{mediana:.1f}' if publicable else '—'} | {celda(c.con_adelanto())} |")
     marcas = sorted({m for c in cruces for m in c.por_marca()})
     columnas = []  # por lista, (en la lista, revisados) de cada marca, ya suprimidos
     for c in cruces:
         tabla = c.por_marca()
-        columnas.append((_grupo({m: tabla.get(m, (0, 0))[0] for m in marcas}),
-                         _grupo({m: tabla.get(m, (0, 0))[1] for m in marcas})))
+        columnas.append((grupo({m: tabla.get(m, (0, 0))[0] for m in marcas}),
+                         grupo({m: tabla.get(m, (0, 0))[1] for m in marcas})))
     lineas += ["", "## Por marca", "",
                "Un dominio con dos marcas cuenta en las dos.", "",
                "| Marca | " + " | ".join(f"{c.lista.fuente}: en la lista | {c.lista.fuente}: revisados"
                                         for c in cruces) + " |",
                "|---|" + "---|---|" * len(cruces)]
     for marca in marcas:
-        lineas.append(f"| {marca} | " + " | ".join(f"{en[marca]} | {rev[marca]}" for en, rev in columnas) + " |")
+        lineas.append(f"| {marca} | " + " | ".join(f"{en.get(marca, '—')} | {rev.get(marca, '—')}"
+                                                   for en, rev in columnas) + " |")
     lineas.append("")
     ruta.parent.mkdir(parents=True, exist_ok=True)
     ruta.write_text("\n".join(lineas))
@@ -813,7 +776,7 @@ def main(argv: list[str] | None = None, *, sesion=None, det: Detector | None = N
     if opciones.muestra:
         escribir_cruce_privado(cruces, opciones.muestra)
     for c in cruces:
-        print(f"{c.lista.fuente}: {_celda(len(c.coincidencias))} de {_celda(len(c.revisados))} dominios revisados "
+        print(f"{c.lista.fuente}: {celda(len(c.coincidencias))} de {celda(len(c.revisados))} dominios revisados "
               "en la lista", flush=True)
     print(f"→ {opciones.reporte}")
     return 0
