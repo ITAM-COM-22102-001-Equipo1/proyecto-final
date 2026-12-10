@@ -3,7 +3,7 @@ panel-laboralcj.gob.mx,OTR-panel-laboralcj.gob.mx,,,otro,,299,,propuesta
 chiapas.gob.mx,EST-07-CHIAPAS,CHIAPAS,Chiapas,estatal,07,209,estados.yaml,propuesta
 edomex.gob.mx,EST-15-EDOMEX,EDOMEX,Estado de México,estatal,15,198,estados.yaml,propuesta
 manzanillo.gob.mx,OTR-manzanillo.gob.mx,,,otro,,164,,propuesta
-pagostepeapulco.gob.mx,OTR-pagostepeapulco.gob.mx,,,otro,,138,,propuesta
+pagostepeapulco.gob.mx,OTR-pagostepeapulco.gob.mx,,,otro,,142,,propuesta
 cdmx.gob.mx,EST-09-CDMX,CDMX,Ciudad de México,estatal,09,126,estados.yaml,propuesta
 atdt.gob.mx,055000,ATDT,AGENCIA DE TRANSFORMACIÓN DIGITAL Y TELECOMUNICACIONES,APF,,115,siglas,propuesta
 tfja.gob.mx,032000,TFJA,TRIBUNAL FEDERAL DE JUSTICIA ADMINISTRATIVA,APF,,103,siglas,propuesta
@@ -12,14 +12,14 @@ municipiodequeretaro.gob.mx,OTR-municipiodequeretaro.gob.mx,,,otro,,81,,propuest
 qroo.gob.mx,EST-23-QROO,QROO,Quintana Roo,estatal,23,72,estados.yaml,propuesta
 tlajomulco.gob.mx,OTR-tlajomulco.gob.mx,,,otro,,72,,propuesta
 aprende.gob.mx,OTR-aprende.gob.mx,,,otro,,70,,propuesta
-hospitaldelninodif.gob.mx,OTR-hospitaldelninodif.gob.mx,,,otro,,59,,propuesta
+hospitaldelninodif.gob.mx,OTR-hospitaldelninodif.gob.mx,,,otro,,60,,propuesta
 inah.gob.mx,048D00,INAH,INSTITUTO NACIONAL DE ANTROPOLOGIA E HISTORIA,APF,,48,siglas+directorio,propuesta
 lapaz.gob.mx,OTR-lapaz.gob.mx,,,otro,,48,,propuesta
 monterrey.gob.mx,OTR-monterrey.gob.mx,,,otro,,48,,propuesta
 guanajuato.gob.mx,EST-11-GUANAJUATO,GUANAJUATO,Guanajuato,estatal,11,46,estados.yaml,propuesta
 poderjudicialchiapas.gob.mx,OTR-poderjudicialchiapas.gob.mx,,,otro,,43,,propuesta
 juarez.gob.mx,OTR-juarez.gob.mx,,,otro,,40,,propuesta
-ieepo.gob.mx,OTR-ieepo.gob.mx,,,otro,,37,,propuesta
+ieepo.gob.mx,OTR-ieepo.gob.mx,,,otro,,38,,propuesta
 culiacan.gob.mx,OTR-culiacan.gob.mx,,,otro,,35,,propuesta
 semovioaxaca.gob.mx,OTR-semovioaxaca.gob.mx,,,otro,,33,,propuesta
 asenl.gob.mx,OTR-asenl.gob.mx,,,otro,,32,,propuesta
@@ -46,10 +46,10 @@ inprf.gob.mx,012M7F,INPSIQ,INSTITUTO NACIONAL DE PSIQUIATRÍA RAMÓN DE LA FUENT
 navojoa.gob.mx,OTR-navojoa.gob.mx,,,otro,,21,,propuesta
 tuzobus.gob.mx,OTR-tuzobus.gob.mx,,,otro,,21,,propuesta
 congresoson.gob.mx,OTR-congresoson.gob.mx,,,otro,,20,,propuesta
+semaqroo.gob.mx,OTR-semaqroo.gob.mx,,,otro,,20,,propuesta
 appsmty.gob.mx,OTR-appsmty.gob.mx,,,otro,,19,,propuesta
 congresocdmx.gob.mx,OTR-congresocdmx.gob.mx,,,otro,,19,,propuesta
 difoaxaca.gob.mx,OTR-difoaxaca.gob.mx,,,otro,,19,,propuesta
-semaqroo.gob.mx,OTR-semaqroo.gob.mx,,,otro,,19,,propuesta
 sinaloa.gob.mx,EST-25-SINALOA,SINALOA,Sinaloa,estatal,25,19,estados.yaml,propuesta
 septlaxcala.gob.mx,OTR-septlaxcala.gob.mx,,,otro,,18,,propuesta
 tabasco.gob.mx,EST-27-TABASCO,TABASCO,Tabasco,estatal,27,18,estados.yaml,propuesta
@@ -81,6 +81,7 @@ saludmental.gob.mx,OTR-saludmental.gob.mx,,,otro,,12,,propuesta
 ssh.gob.mx,OTR-ssh.gob.mx,,,otro,,12,,propuesta
 sspechih.gob.mx,OTR-sspechih.gob.mx,,,otro,,12,,propuesta
 acolman.gob.mx,OTR-acolman.gob.mx,,,otro,,11,,propuesta
+asea.gob.mx,016G00,ASEA,AGENCIA NACIONAL DE SEGURIDAD INDUSTRIAL Y DE PROTECCION AL MEDIO AMBIENTE DEL SECTOR HIDROCARBUROS,APF,,11,siglas,propuesta
 ciia.gob.mx,OTR-ciia.gob.mx,,,otro,,11,,propuesta
 cjslp.gob.mx,OTR-cjslp.gob.mx,,,otro,,11,,propuesta
 congresopuebla.gob.mx,OTR-congresopuebla.gob.mx,,,otro,,11,,propuesta
@@ -88,7 +89,6 @@ difcampeche.gob.mx,OTR-difcampeche.gob.mx,,,otro,,11,,propuesta
 difjalisco.gob.mx,OTR-difjalisco.gob.mx,,,otro,,11,,propuesta
 municipiodurango.gob.mx,OTR-municipiodurango.gob.mx,,,otro,,11,,propuesta
 sep.gob.mx,011000,SEP,SECRETARIA DE EDUCACION PUBLICA,APF,,11,siglas,propuesta
-asea.gob.mx,016G00,ASEA,AGENCIA NACIONAL DE SEGURIDAD INDUSTRIAL Y DE PROTECCION AL MEDIO AMBIENTE DEL SECTOR HIDROCARBUROS,APF,,10,siglas,propuesta
 cetechihuahua.gob.mx,OTR-cetechihuahua.gob.mx,,,otro,,10,,propuesta
 chihuahua.gob.mx,EST-08-CHIHUAHUA,CHIHUAHUA,Chihuahua,estatal,08,10,estados.yaml,propuesta
 comondu.gob.mx,OTR-comondu.gob.mx,,,otro,,10,,propuesta
@@ -149,6 +149,7 @@ dif-nayarit.gob.mx,OTR-dif-nayarit.gob.mx,,,otro,,7,,propuesta
 fresnillo.gob.mx,OTR-fresnillo.gob.mx,,,otro,,7,,propuesta
 gpe.gob.mx,OTR-gpe.gob.mx,,,otro,,7,,propuesta
 guaymas.gob.mx,OTR-guaymas.gob.mx,,,otro,,7,,propuesta
+morelia.gob.mx,OTR-morelia.gob.mx,,,otro,,7,,propuesta
 morelos.gob.mx,EST-17-MORELOS,MORELOS,Morelos,estatal,17,7,estados.yaml,propuesta
 municipiodecandelaria.gob.mx,OTR-municipiodecandelaria.gob.mx,,,otro,,7,,propuesta
 navolato.gob.mx,OTR-navolato.gob.mx,,,otro,,7,,propuesta
@@ -182,7 +183,6 @@ ldm.gob.mx,OTR-ldm.gob.mx,,,otro,,6,,propuesta
 lerdo.gob.mx,OTR-lerdo.gob.mx,,,otro,,6,,propuesta
 minatitlan-colima.gob.mx,OTR-minatitlan-colima.gob.mx,,,otro,,6,,propuesta
 mocorito.gob.mx,OTR-mocorito.gob.mx,,,otro,,6,,propuesta
-morelia.gob.mx,OTR-morelia.gob.mx,,,otro,,6,,propuesta
 mpazenlace.gob.mx,OTR-mpazenlace.gob.mx,,,otro,,6,,propuesta
 nl.gob.mx,EST-19-NL,NL,Nuevo León,estatal,19,6,estados.yaml,propuesta
 oosapascomondu.gob.mx,OTR-oosapascomondu.gob.mx,,,otro,,6,,propuesta
@@ -332,6 +332,7 @@ tolucadigital.gob.mx,OTR-tolucadigital.gob.mx,,,otro,,4,,propuesta
 tribunalbcs.gob.mx,OTR-tribunalbcs.gob.mx,,,otro,,4,,propuesta
 villacomaltitlan.gob.mx,OTR-villacomaltitlan.gob.mx,,,otro,,4,,propuesta
 xico.gob.mx,OTR-xico.gob.mx,,,otro,,4,,propuesta
+zacatlan.gob.mx,OTR-zacatlan.gob.mx,,,otro,,4,,propuesta
 zamora.gob.mx,OTR-zamora.gob.mx,,,otro,,4,,propuesta
 administracionisc.gob.mx,OTR-administracionisc.gob.mx,,,otro,,3,,propuesta
 aem.gob.mx,OTR-aem.gob.mx,,,otro,,3,,propuesta
@@ -418,6 +419,7 @@ municipiojesuscarranza.gob.mx,OTR-municipiojesuscarranza.gob.mx,,,otro,,3,,propu
 municipiosanfranciscolachigolo2026-2028.gob.mx,OTR-municipiosanfranciscolachigolo2026-2028.gob.mx,,,otro,,3,,propuesta
 nafin.gob.mx,006HIU,NAFIN,"NACIONAL FINANCIERA, S.N.C.",APF,,3,siglas,propuesta
 ocoyoacac.gob.mx,OTR-ocoyoacac.gob.mx,,,otro,,3,,propuesta
+odapaschalco.gob.mx,OTR-odapaschalco.gob.mx,,,otro,,3,,propuesta
 oomapasc.gob.mx,OTR-oomapasc.gob.mx,,,otro,,3,,propuesta
 opdapaslerma.gob.mx,OTR-opdapaslerma.gob.mx,,,otro,,3,,propuesta
 opdapassma.gob.mx,OTR-opdapassma.gob.mx,,,otro,,3,,propuesta
@@ -472,7 +474,6 @@ uman.gob.mx,OTR-uman.gob.mx,,,otro,,3,,propuesta
 uriangato.gob.mx,OTR-uriangato.gob.mx,,,otro,,3,,propuesta
 valledechalco.gob.mx,OTR-valledechalco.gob.mx,,,otro,,3,,propuesta
 villaldama.gob.mx,OTR-villaldama.gob.mx,,,otro,,3,,propuesta
-zacatlan.gob.mx,OTR-zacatlan.gob.mx,,,otro,,3,,propuesta
 zapotiltic.gob.mx,OTR-zapotiltic.gob.mx,,,otro,,3,,propuesta
 zapotlanejo.gob.mx,OTR-zapotlanejo.gob.mx,,,otro,,3,,propuesta
 zigzag.gob.mx,OTR-zigzag.gob.mx,,,otro,,3,,propuesta
@@ -539,7 +540,7 @@ coa.gob.mx,OTR-coa.gob.mx,,,otro,,2,,propuesta
 cocotitlan.gob.mx,OTR-cocotitlan.gob.mx,,,otro,,2,,propuesta
 cocula.gob.mx,OTR-cocula.gob.mx,,,otro,,2,,propuesta
 coeneo.gob.mx,OTR-coeneo.gob.mx,,,otro,,2,,propuesta
-colima.gob.mx,EST-06-COLIMA,COLIMA,Colima,estatal,06,2,estados.yaml,propuesta
+colima.gob.mx,EST-06-COLIMA,COLIMA,Colima,estatal,06,2,token,propuesta
 colon.gob.mx,OTR-colon.gob.mx,,,otro,,2,,propuesta
 comapama.gob.mx,OTR-comapama.gob.mx,,,otro,,2,,propuesta
 comudeguadalajara.gob.mx,OTR-comudeguadalajara.gob.mx,,,otro,,2,,propuesta
@@ -652,7 +653,6 @@ municipiosoledaddedoblado.gob.mx,OTR-municipiosoledaddedoblado.gob.mx,,,otro,,2,
 nezahualcoyotl.gob.mx,OTR-nezahualcoyotl.gob.mx,,,otro,,2,,propuesta
 noestassola.gob.mx,OTR-noestassola.gob.mx,,,otro,,2,,propuesta
 nuevarosita.gob.mx,OTR-nuevarosita.gob.mx,,,otro,,2,,propuesta
-odapaschalco.gob.mx,OTR-odapaschalco.gob.mx,,,otro,,2,,propuesta
 ojinaga.gob.mx,OTR-ojinaga.gob.mx,,,otro,,2,,propuesta
 ooapasjiquilpan.gob.mx,OTR-ooapasjiquilpan.gob.mx,,,otro,,2,,propuesta
 oomsapaloreto.gob.mx,OTR-oomsapaloreto.gob.mx,,,otro,,2,,propuesta
@@ -797,7 +797,7 @@ acultzingo.gob.mx,OTR-acultzingo.gob.mx,,,otro,,1,,propuesta
 adyt.gob.mx,OTR-adyt.gob.mx,,,otro,,1,,propuesta
 agej.gob.mx,OTR-agej.gob.mx,,,otro,,1,,propuesta
 agenciaenergiacampeche.gob.mx,OTR-agenciaenergiacampeche.gob.mx,,,otro,,1,,propuesta
-ags.gob.mx,EST-01-AGS,AGS,Aguascalientes,estatal,01,1,estados.yaml,propuesta
+ags.gob.mx,EST-01-AGS,AGS,Aguascalientes,estatal,01,1,token,propuesta
 aguablanca.gob.mx,OTR-aguablanca.gob.mx,,,otro,,1,,propuesta
 aguaprieta.gob.mx,OTR-aguaprieta.gob.mx,,,otro,,1,,propuesta
 aguililla.gob.mx,OTR-aguililla.gob.mx,,,otro,,1,,propuesta
@@ -906,6 +906,7 @@ bienestarparatufamiliadiftanlajas.gob.mx,OTR-bienestarparatufamiliadiftanlajas.g
 bit.gob.mx,OTR-bit.gob.mx,,,otro,,1,,propuesta
 boca.gob.mx,OTR-boca.gob.mx,,,otro,,1,,propuesta
 bokobayucatan2427.gob.mx,OTR-bokobayucatan2427.gob.mx,,,otro,,1,,propuesta
+brisenas.gob.mx,OTR-brisenas.gob.mx,,,otro,,1,,propuesta
 buenavista.gob.mx,OTR-buenavista.gob.mx,,,otro,,1,,propuesta
 burgos.gob.mx,OTR-burgos.gob.mx,,,otro,,1,,propuesta
 buro.gob.mx,OTR-buro.gob.mx,,,otro,,1,,propuesta
@@ -931,6 +932,7 @@ canelas.gob.mx,OTR-canelas.gob.mx,,,otro,,1,,propuesta
 cansahcab.gob.mx,OTR-cansahcab.gob.mx,,,otro,,1,,propuesta
 cansahcabyucatan2427.gob.mx,OTR-cansahcabyucatan2427.gob.mx,,,otro,,1,,propuesta
 capae.gob.mx,OTR-capae.gob.mx,,,otro,,1,,propuesta
+capamh.gob.mx,OTR-capamh.gob.mx,,,otro,,1,,propuesta
 capamtlax.gob.mx,OTR-capamtlax.gob.mx,,,otro,,1,,propuesta
 capasmah2024.gob.mx,OTR-capasmah2024.gob.mx,,,otro,,1,,propuesta
 caposa.gob.mx,OTR-caposa.gob.mx,,,otro,,1,,propuesta

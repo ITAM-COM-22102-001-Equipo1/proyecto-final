@@ -59,10 +59,12 @@ Apple Public Server ECC CA 11 - G1,Apple Inc.,Apple
 AutonTrust PRO DV TLS G2 R31 CA,AutonTrust PTE. LTD.,AutonTrust
 CFCA OV RSA OCA G2,China Financial Certification Authority,China Financial Certification Authority
 CNSSL DV TLS G2 R36 CA,"Henan Fierce Fire Network Technology Co., Ltd.",Henan Fierce Fire Network Technology
+CT2 OV TLS RSA CA G2,"China Telecom Cybersecurity Technology Co.,Ltd.","China Telecom Cybersecurity Technology Co,Ltd"
 Certainly Intermediate E1,Certainly,Certainly
 Certainly Intermediate R1,Certainly,Certainly
 Certum DV TLS G2 R39 CA,Asseco Data Systems S.A.,Asseco Data Systems
 Cisco Meraki CA3,Meraki LLC,Meraki
+CloudSecure RSA Organization Validation Secure Server CA 3,CloudSecure Corporation,CloudSecure
 Cloudflare TLS Issuing ECC CA 3,SSL Corporation,SSL
 Cloudflare TLS Issuing ECC CA 4,SSL Corporation,SSL
 Cloudflare TLS Issuing RSA CA 3,SSL Corporation,SSL
@@ -71,7 +73,9 @@ Corporation Service Company RSA DV SSL CA 2,Corporation Service Company,Corporat
 Corporation Service Company RSA OV SSL CA 2,Corporation Service Company,Corporation Service Company
 D-TRUST BR CA 2-23-1 2023,D-Trust GmbH,D-Trust
 D-TRUST WR4096 CA 2-23-12 2026,D-Trust GmbH,D-Trust
+D-TRUST WR4096 CA 2-23-22 2026,D-Trust GmbH,D-Trust
 DNSPod DV TLS RSA CA 2025,"DNSPod, Inc.",DNSPod
+DNSPod DV TLS RSA CA G1,"DNSPod, Inc.",DNSPod
 DNSPod TLS RSA CA 2025,"DNSPod, Inc.",DNSPod
 DigiCert Basic OV G2 TLS CN RSA4096 SHA256 2022 CA1,"DigiCert, Inc.",DigiCert
 DigiCert EV RSA CA G2,DigiCert Inc,DigiCert
@@ -83,29 +87,36 @@ DigiCert Global G2 TLS RSA SHA256 2020 CA1,DigiCert Inc,DigiCert
 DigiCert Global G3 TLS ECC SHA384 2020 CA1,DigiCert Inc,DigiCert
 DigiCert SHA2 Secure Server CA,DigiCert Inc,DigiCert
 DigiCert Secure Site OV G2 TLS CN RSA4096 SHA256 2022 CA1,"DigiCert, Inc.",DigiCert
+DigiCert Secure Site OV G5 TLS CN RSA4096 SHA384 2022 CA1,"DigiCert, Inc.",DigiCert
 DigiCert Secure Site Pro G2 TLS CN RSA4096 SHA256 2022 CA1,"DigiCert, Inc.",DigiCert
 Don Dominio RSA DV SSL CA 2,Soluciones Corporativas IP SL,Soluciones Corporativas IP
 Encryption Everywhere DV TLS CA - G2,DigiCert Inc,DigiCert
 Encryption Everywhere G5 TLS RSA4096 SHA384 2022 CA1,"DigiCert, Inc.",DigiCert
 Entrust OV TLS Issuing RSA CA 2,Entrust Limited,Entrust
 FujiSSL RSA Domain Validation Secure Server CA 2,"Nijimo, Inc.",Nijimo
+GDCA TrustAUTH R4 DV SSL CA2,"Global Digital Cybersecurity Authority Co., Ltd.",Global Digital Cybersecurity Authority
 GEANT TLS ECC 1,Hellenic Academic and Research Institutions CA,Hellenic Academic and Research Institutions CA
 GEANT TLS RSA 1,Hellenic Academic and Research Institutions CA,Hellenic Academic and Research Institutions CA
 GandiCert,Gandi SAS,Gandi
+GeoSSL DV TLS CA,"GeoSSL, Inc.",GeoSSL
 GeoTrust G2 TLS CN RSA4096 SHA256 2022 CA1,"DigiCert, Inc.",DigiCert
 GeoTrust G5 TLS CN RSA4096 SHA384 2022 CA1,"DigiCert, Inc.",DigiCert
 GeoTrust G5 TLS RSA4096 SHA384 2022 CA1,"DigiCert, Inc.",DigiCert
 GeoTrust TLS RSA CA G1,DigiCert Inc,DigiCert
+GlobalSign Atlas R3 DV TLS CA 2026 Q1,GlobalSign nv-sa,GlobalSign
 GlobalSign Atlas R46 AlphaSSL CA 2026 Q3,GlobalSign nv-sa,GlobalSign
 GlobalSign Atlas R46 DV TLS CA 2026 Q1,GlobalSign nv-sa,GlobalSign
 GlobalSign Atlas R46 DV TLS CA 2026 Q4,GlobalSign nv-sa,GlobalSign
 GlobalSign Atlas R46 OV TLS CA 2026 Q4,GlobalSign nv-sa,GlobalSign
+GlobalSign GCC E46 EV TLS CA 2025,GlobalSign nv-sa,GlobalSign
+GlobalSign GCC E46 OV TLS CA 2025,GlobalSign nv-sa,GlobalSign
 GlobalSign GCC R3 DV TLS CA 2020,GlobalSign nv-sa,GlobalSign
 GlobalSign GCC R46 AlphaSSL CA 2025,GlobalSign nv-sa,GlobalSign
 GlobalSign GCC R46 DV TLS CA 2025,GlobalSign nv-sa,GlobalSign
 GlobalSign GCC R46 EV TLS CA 2025,GlobalSign nv-sa,GlobalSign
 GlobalSign GCC R46 OV TLS CA 2025,GlobalSign nv-sa,GlobalSign
 GlobalSign GCC R6 AlphaSSL CA 2025,GlobalSign nv-sa,GlobalSign
+GlobalSign Organization Validated ECC CA - SHA256 - G4,GlobalSign nv-sa,GlobalSign
 GlobalSign RSA OV SSL CA 2018,GlobalSign nv-sa,GlobalSign
 Go Daddy Secure Certificate Authority - G2,"GoDaddy.com, Inc.",GoDaddy
 GoDaddy TLS Intermediate CA DV - R1v1,GoDaddy.com,GoDaddy
@@ -113,7 +124,11 @@ GoGetSSL ECC DV SSL CA 2,GoGetSSL,GoGetSSL
 GoGetSSL RSA DV CA,GoGetSSL,GoGetSSL
 GoGetSSL RSA DV SSL CA 2,GoGetSSL,GoGetSSL
 HARICA OV TLS RSA,Hellenic Academic and Research Institutions CA,Hellenic Academic and Research Institutions CA
+Hongkong Post e-Cert SSL CA 3 - 17,Hongkong Post,Hongkong Post
 HydrantID Server CA O1,IdenTrust,IdenTrust
+IdenTrust Public Sector Server CA 1,IdenTrust,IdenTrust
+JPRS DV RSA CA 2024 G1,"Japan Registry Services Co., Ltd.",Japan Registry Services
+JoySSL DV TLS G2 R33 CA,JoySSL Limited,JoySSL
 KeepTrust DV TLS RSA CA G1,Shanghai Huandu Info Tech Co. Ltd.,Shanghai Huandu Info Tech
 Keymatic Secure Domain RSA CA G1,PKI(Chongqing) Limited,PKI(Chongqing)
 LiteSSL ECC CA 2025,"TrustAsia Technologies, Inc.",TrustAsia Technologies
@@ -131,6 +146,7 @@ PerfectSSL,PerfectSSL,PerfectSSL
 RapidSSL G5 TLS ECC P-384 SHA384 2022 CA1,"DigiCert, Inc.",DigiCert
 RapidSSL G5 TLS RSA4096 SHA384 2022 CA1,"DigiCert, Inc.",DigiCert
 RapidSSL TLS RSA CA G1,DigiCert Inc,DigiCert
+SHECA DV TLS RSA CA A1,UniTrust,UniTrust
 SSL.com OV TLS Issuing RSA CA 1,SSL Corporation,SSL
 SSL.com TLS Issuing ECC CA R2,SSL Corporation,SSL
 SSL.com TLS Issuing RSA CA R1,SSL Corporation,SSL
@@ -143,6 +159,7 @@ Sectigo Public Server Authentication CA OV R40,Sectigo Limited,Sectigo
 Starfield TLS Intermediate CA DV - R1v1,Starfield Technologies,Starfield Technologies
 SwissSign RSA TLS DV ICA 2022 - 1,SwissSign AG,SwissSign
 TWCA SSL Certification Authority,TAIWAN-CA,TAIWAN-CA
+Thawte G5 TLS ECC P-384 SHA384 2022 CA2,"DigiCert, Inc.",DigiCert
 Thawte G5 TLS RSA4096 SHA384 2022 CA1,"DigiCert, Inc.",DigiCert
 Thawte TLS RSA CA G1,DigiCert Inc,DigiCert
 Trust Provider B.V. TLS RSA CA G1,Trust Provider B.V.,Trust Provider
@@ -152,17 +169,23 @@ TrustAsia DV TLS RSA CA 2024,"TrustAsia Technologies, Inc.",TrustAsia Technologi
 TrustAsia DV TLS RSA CA 2025,"TrustAsia Technologies, Inc.",TrustAsia Technologies
 TrustAsia OV TLS RSA CA 2024,"TrustAsia Technologies, Inc.",TrustAsia Technologies
 TrustID Server CA O1,IdenTrust,IdenTrust
+TrustSafe TLS RSA SubCA 2,SSL Corp,SSL
 Verokey Secure Web G2,Verokey,Verokey
 "Vitalwerks Internet Solutions, No-IP TLS ICA","Vitalwerks Internet Solutions, LLC",Vitalwerks Internet Solutions
 WE1,Google Trust Services,Google Trust Services
+WE2,Google Trust Services,Google Trust Services
+WE3,Google Trust Services,Google Trust Services
 WE4,Google Trust Services,Google Trust Services
 WE5,Google Trust Services,Google Trust Services
 WR1,Google Trust Services,Google Trust Services
 WR2,Google Trust Services,Google Trust Services
 WR3,Google Trust Services,Google Trust Services
 WR4,Google Trust Services,Google Trust Services
+WR5,Google Trust Services,Google Trust Services
+Wells Fargo Public Trust Certification Authority 01 G2,Wells Fargo & Company,Wells Fargo & Company
 WoTrus RSA DV SSL CA 2,WoTrus CA Limited,WoTrus CA
 Xcc Trust DV TLS G3 R31 CA,"Beijing Xinchacha Credit Management Co., Ltd.",Beijing Xinchacha Credit Management
+Xcc Trust OV TLS G3 R31 CA,"Beijing Xinchacha Credit Management Co., Ltd.",Beijing Xinchacha Credit Management
 XinNet DV TLS CA,Xin Net Technology Corp.,Xin Net Technology
 XinNet DV TLS RSA CA 2025,Xin Net Technology Corp.,Xin Net Technology
 XinNet OV TLS RSA CA 2025,Xin Net Technology Corp.,Xin Net Technology
@@ -172,8 +195,12 @@ YR1,Let's Encrypt,Let's Encrypt
 YR2,Let's Encrypt,Let's Encrypt
 ZeroSSL ECC DV SSL CA 2,ZeroSSL GmbH,ZeroSSL
 ZeroSSL RSA DV SSL CA 2,ZeroSSL GmbH,ZeroSSL
+ZeroSSL RSA Domain Secure Site CA,ZeroSSL,ZeroSSL
 cPanel ECC Domain Validation Secure Server CA 3,"cPanel, LLC",cPanel
 home pl DV TLS G2 R36 CA,home.pl sp. z o.o.,home sp z oo
+iTrust TLS RSA CA 2026,"iTrust, Inc.",iTrust
 sslTrus RSA DV SSL CA 2,sslTrus Inc.,sslTrus
+sslTrus RSA OV SSL CA 2,sslTrus Inc.,sslTrus
 vTrus DV TLS G3 R31 CA,"iTrusChina Co., Ltd.",iTrusChina
 vTrus OV TLS G3 R31 CA,"iTrusChina Co., Ltd.",iTrusChina
+宝塔 DV TLS RSA CA 2025,广东堡塔安全技术有限公司,广东堡塔安全技术有限公司
