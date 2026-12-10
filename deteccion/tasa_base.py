@@ -3,11 +3,15 @@
     uv run --env-file .env python -m deteccion.tasa_base --horas 24 --fraccion 0.25 \\
         --reporte pruebas/resultados/AAAA-MM-DD-HHMMZ-tasa-base.md \\
         --muestra datos/privado/tasa-base-AAAA-MM-DD.csv --k 20
-    uv run --env-file .env python -m deteccion.tasa_base --senales --horas 24 --reporte ...
+    uv run --env-file .env python -m deteccion.tasa_base --senales --horas 24 --hasta 2026-12-10T17:00Z --reporte ...
 
 Se conecta como `analista` (solo SELECT) con CASS_ANALISTA_PASS. Lee buckets completos de `entradas` (uno de
 cada round(1/fracción) para gastar menos CPU) y los pasa por el detector con el catálogo en uso. Con --senales
-resume la tabla `senales` en el mismo formato (Tarea 7).
+resume la tabla `senales` en el mismo formato (Tarea 7), con conteos por nivel, estado y versión del detector.
+
+La ventana es [hasta - horas, hasta), con --hasta en UTC explícito (por omisión, ahora). En `senales` la clave
+detectado_en es el not_before del certificado, que algunas CA atrasan ~1 h: una ventana que termina «ahora» todavía
+puede recibir filas, así que para un reporte que se versiona conviene fijar el final y correrlo después.
 
 El reporte lleva solo agregados: conteos por marca, por regla y por sufijo público; nunca dominios. La muestra
 con nombres solo se escribe dentro de datos/privado/ (no versionado) y se queda en la VM.
@@ -86,6 +90,9 @@ class Hallazgo:
     dia: date
     sufijo: str
     extra_alta: int = 0  # lo que sumarían no_visto_24h y llave_repetida (cota alta)
+    nivel: str = "senal"  # «senal» o «mencion»; solo lo llena medir_senales
+    estado: str | None = None  # clave del estado atribuido
+    nivel_atribucion: int | None = None  # 1, 2 o 3
 
 
 @dataclass
@@ -100,6 +107,9 @@ class Medicion:
     hallazgos: dict[tuple[str, str], Hallazgo] = field(default_factory=dict)
     marcas: tuple[str, ...] = ()
     dias: tuple[date, ...] = ()
+    versiones: Counter = field(default_factory=Counter)  # filas de `senales` por detector_version
+    desde: datetime | None = None  # ventana [desde, hasta) de `senales`
+    hasta: datetime | None = None
 
     def score(self, dominio: str, marca: str, cota: str) -> int:
         return _score(self.hallazgos[(dominio, marca)], cota)
@@ -151,20 +161,39 @@ def medir(eventos: Iterable[Event], det: Detector, horas_cubiertas: float) -> Me
 
 
 def medir_senales(sesion, det: Detector, horas: int, ahora: datetime | None = None) -> Medicion:
-    """Resume la tabla `senales` de las últimas `horas` con el formato de `medir` (las dos cotas coinciden)."""
-    desde = (ahora or datetime.now(timezone.utc)) - timedelta(hours=horas)
-    m = Medicion("senales", det.version, det.cat.reglas.umbral, horas, marcas=tuple(x.id for x in det.cat.marcas))
+    """Resume la tabla `senales` en [ahora - horas, ahora) con el formato de `medir` (las dos cotas coinciden).
+
+    Un hallazgo por (dominio, marca): se queda la fila cuya evidencia suma más (en empate, la primera que llega,
+    la de detectado_en más reciente). Su nivel es «senal» si alguna de sus filas lo es o no tiene nivel (las
+    filas de 0.1.0); si no, «mencion».
+    """
+    hasta = ahora or datetime.now(timezone.utc)
+    desde = hasta - timedelta(hours=horas)
+    m = Medicion("senales", det.version, det.cat.reglas.umbral, horas, marcas=tuple(x.id for x in det.cat.marcas),
+                 desde=desde, hasta=hasta)
     dias = set()
     for marca in m.marcas:
-        filas = sesion.execute("SELECT marca, detectado_en, dominio, score, evidencia, sans, spki_sha256 "
-                               "FROM ct.senales WHERE marca = %s AND detectado_en >= %s", (marca, desde))
+        filas = sesion.execute(
+            "SELECT marca, detectado_en, dominio, score, evidencia, sans, spki_sha256, nivel, estado, "
+            "nivel_atribucion, detector_version FROM ct.senales WHERE marca = %s AND detectado_en >= %s "
+            "AND detectado_en < %s", (marca, desde, hasta))
         for f in filas:
             m.eventos += 1
+            m.versiones[f.detector_version or "sin versión"] += 1
             dia = _utc(f.detectado_en).date()
             dias.add(dia)
-            m.hallazgos.setdefault((f.dominio, f.marca), Hallazgo(
-                f.marca, f.dominio, tuple(f.sans or ()), dict(f.evidencia or {}), _hexa(f.spki_sha256), dia,
-                _sufijo(f.dominio)))
+            nivel = f.nivel or "senal"
+            puntos = dict(f.evidencia or {})
+            clave = (f.dominio, f.marca)
+            previo = m.hallazgos.get(clave)
+            if previo is None or sum(puntos.values()) > sum(previo.puntos.values()):
+                if previo is not None and previo.nivel == "senal":
+                    nivel = "senal"
+                m.hallazgos[clave] = Hallazgo(
+                    f.marca, f.dominio, tuple(f.sans or ()), puntos, _hexa(f.spki_sha256), dia, _sufijo(f.dominio),
+                    nivel=nivel, estado=f.estado, nivel_atribucion=f.nivel_atribucion)
+            elif nivel == "senal":
+                previo.nivel = "senal"
     m.dias = tuple(sorted(dias))
     return m
 
@@ -215,6 +244,27 @@ def por_dia_al_umbral(m: Medicion, cota: str) -> dict[str, float]:
     return {marca: cuenta[marca] * factor for marca in m.marcas}
 
 
+def por_marca_y_nivel(m: Medicion) -> dict[str, Counter]:
+    tabla = {marca: Counter() for marca in m.marcas}
+    for h in m.hallazgos.values():
+        tabla.setdefault(h.marca, Counter())[h.nivel] += 1
+    return tabla
+
+
+def por_estado_y_nivel(m: Medicion) -> dict[str, Counter]:
+    """Clave de estado → candidatos por nivel; las claves ordenadas y «sin estado» al final."""
+    tabla = defaultdict(Counter)
+    for h in m.hallazgos.values():
+        tabla[h.estado][h.nivel] += 1
+    orden = sorted(e for e in tabla if e is not None) + ([None] if None in tabla else [])
+    return {e if e is not None else "sin estado": tabla[e] for e in orden}
+
+
+def por_nivel_de_atribucion(m: Medicion) -> dict[str, int]:
+    cuenta = Counter(h.nivel_atribucion for h in m.hallazgos.values())
+    return {**{str(n): cuenta[n] for n in (1, 2, 3)}, "sin nivel": cuenta[None]}
+
+
 def alertas(m: Medicion) -> list[str]:
     return [marca for marca, n in por_dia_al_umbral(m, "alta").items() if n > ALERTA_POR_DIA]
 
@@ -231,6 +281,11 @@ def escribir_reporte(m: Medicion, ruta: Path) -> None:
         f"- Horas cubiertas: {m.horas_cubiertas:.1f}. Días UTC: {', '.join(map(str, m.dias)) or '—'}.",
         f"- Eventos leídos: {m.eventos}. Filas de `entradas`: {filas_leidas}. µs por evento: {m.us_por_evento:.1f}.",
         f"- Candidatos únicos por (dominio, marca): {len(m.hallazgos)}.",
+    ]
+    if m.fuente == "senales" and m.desde and m.hasta:
+        lineas.append(f"- Ventana por `detectado_en` (= not_before del certificado): [{_iso_z(m.desde)}, "
+                      f"{_iso_z(m.hasta)}) UTC.")
+    lineas += [
         "",
         "Cota baja: el score sin las reglas que consultan la base. Cota alta: suma +1 de «no visto» a todos y +2 si",
         "la llave aparece en otro dominio de la muestra. El score real de cada señal cae entre las dos.",
@@ -254,6 +309,8 @@ def escribir_reporte(m: Medicion, ruta: Path) -> None:
         for marca, cuentas in tabla.items():
             lineas.append(f"| {marca} | " + " | ".join(map(str, cuentas)) + f" | {dia[marca]:.0f} |")
         lineas.append("")
+    if m.fuente == "senales":
+        lineas += _secciones_de_senales(m)
     lineas += ["## Por regla (hallazgos donde disparó)", "", "| Regla | Hallazgos |", "|---|---|"]
     lineas += [f"| {regla} | {n} |" for regla, n in por_regla(m).most_common()]
     lineas += ["", "## Sufijo público (top 15)", "", "| Sufijo | Hallazgos |", "|---|---|"]
@@ -273,6 +330,30 @@ def escribir_reporte(m: Medicion, ruta: Path) -> None:
                ""]
     ruta.parent.mkdir(parents=True, exist_ok=True)
     ruta.write_text("\n".join(lineas))
+
+
+def _iso_z(instante: datetime) -> str:
+    return instante.astimezone(timezone.utc).replace(tzinfo=None).isoformat() + "Z"
+
+
+def _secciones_de_senales(m: Medicion) -> list[str]:
+    """Conteos por nivel, por estado y por versión del detector; solo agregados."""
+    lineas = ["## Por marca y nivel", "", "| Marca | Señales | Menciones |", "|---|---|---|"]
+    tabla = por_marca_y_nivel(m)
+    lineas += [f"| {marca} | {c['senal']} | {c['mencion']} |" for marca, c in tabla.items()]
+    total = sum(tabla.values(), Counter())
+    lineas += [f"| **Total** | {total['senal']} | {total['mencion']} |", ""]
+    lineas += ["## Por estado (atribución)", "", "| Estado | Señales | Menciones |", "|---|---|---|"]
+    lineas += [f"| {estado} | {c['senal']} | {c['mencion']} |" for estado, c in por_estado_y_nivel(m).items()]
+    lineas += ["", "| Nivel de atribución | Candidatos |", "|---|---|"]
+    lineas += [f"| {nivel} | {n} |" for nivel, n in por_nivel_de_atribucion(m).items()]
+    lineas += ["", "## Versión del detector en las filas", "", "| Versión | Filas |", "|---|---|"]
+    lineas += [f"| {version} | {n} |" for version, n in sorted(m.versiones.items())]
+    if any(version != m.detector_version for version in m.versiones):
+        lineas += ["", "**Aviso:** hay filas escritas por otra versión del detector que la del catálogo en uso "
+                       f"(`{m.detector_version}`); sus scores y niveles no se comparan uno a uno."]
+    lineas.append("")
+    return lineas
 
 
 def escribir_muestra_privada(m: Medicion, ruta: Path, k: int) -> None:
@@ -303,6 +384,18 @@ def _logs(sesion) -> list[str]:
     return sorted(f.log_id for f in sesion.execute("SELECT log_id FROM ct.checkpoints"))
 
 
+def instante_utc(texto: str) -> datetime:
+    """--hasta: fecha y hora ISO-8601 con la zona UTC escrita («Z» o «+00:00»); nada sin zona ni de otra zona."""
+    if "T" not in texto or not texto.endswith(("Z", "+00:00")):
+        raise argparse.ArgumentTypeError(f"{texto!r}: se espera fecha y hora en UTC explícito, "
+                                         "p. ej. 2026-12-10T17:00Z o 2026-12-10T17:00+00:00")
+    try:
+        instante = datetime.fromisoformat(texto)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{texto!r}: no es una fecha y hora ISO-8601 en UTC") from None
+    return instante.astimezone(timezone.utc)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = argparse.ArgumentParser(description="Tasa base del detector sobre entradas reales (o resumen de senales).")
     args.add_argument("--horas", type=int, default=24)
@@ -311,6 +404,8 @@ def main(argv: list[str] | None = None) -> int:
     args.add_argument("--muestra", type=Path, help="CSV privado; solo dentro de datos/privado/")
     args.add_argument("--k", type=int, default=20)
     args.add_argument("--senales", action="store_true", help="resume la tabla senales en vez de leer entradas")
+    args.add_argument("--hasta", type=instante_utc, default=None,
+                      help="final de la ventana, exclusivo, en UTC explícito (2026-12-10T17:00Z); por omisión, ahora")
     opciones = args.parse_args(argv)
     if opciones.muestra and not opciones.muestra.resolve().is_relative_to(PRIVADO.resolve()):
         args.error("--muestra debe estar dentro de datos/privado/")
@@ -319,11 +414,13 @@ def main(argv: list[str] | None = None) -> int:
 
     sesion = conectar("analista", os.environ["CASS_ANALISTA_PASS"])
     det = cargar_detector()
+    hasta = opciones.hasta or datetime.now(timezone.utc)
     if opciones.senales:
-        m = medir_senales(sesion, det, opciones.horas)
+        m = medir_senales(sesion, det, opciones.horas, ahora=hasta)
     else:
-        planes = {log: buckets_de_la_ventana(sesion, log, opciones.horas, 1.0) for log in _logs(sesion)}
-        elegidos = {log: buckets_de_la_ventana(sesion, log, opciones.horas, opciones.fraccion) for log in planes}
+        planes = {log: buckets_de_la_ventana(sesion, log, opciones.horas, 1.0, ahora=hasta) for log in _logs(sesion)}
+        elegidos = {log: buckets_de_la_ventana(sesion, log, opciones.horas, opciones.fraccion, ahora=hasta)
+                    for log in planes}
         total, tomados = sum(map(len, planes.values())), sum(map(len, elegidos.values()))
         horas_cubiertas = opciones.horas * (tomados / total) if total else 0
         print(f"buckets en la ventana: {total}; se leen {tomados} ({horas_cubiertas:.1f} h equivalentes)", flush=True)
