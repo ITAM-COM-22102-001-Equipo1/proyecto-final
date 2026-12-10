@@ -26,6 +26,9 @@ RAIZ = Path(__file__).resolve().parents[1]
 PRIVADO = RAIZ / "datos" / "privado"
 FICTICIOS = RAIZ / "pruebas" / "ficticios.py"
 EXCLUIDAS = ("datos/privado", "datos/descargas")
+# Copias sin editar de fuentes públicas (Public Suffix List, confusables de Unicode): no son salida nuestra, y un
+# nombre con señal puede coincidir con una de sus entradas.
+VENDORIZADOS = ("datos/estaticos/psl.dat", "datos/estaticos/confusables.txt")
 CON_VOCABULARIO = ("publico/", "pruebas/resultados/")
 
 
@@ -82,6 +85,8 @@ def archivos(raiz: Path) -> Iterator[Path]:
                              and (relativa / c).as_posix() not in EXCLUIDAS)
         for nombre in sorted(nombres):
             if nombre == ".env" or (nombre.startswith(".env.") and nombre != ".env.example"):
+                continue
+            if (relativa / nombre).as_posix() in VENDORIZADOS:
                 continue
             yield Path(actual) / nombre
 

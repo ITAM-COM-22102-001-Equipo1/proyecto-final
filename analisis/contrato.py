@@ -48,7 +48,8 @@ VOCABULARIO_PROHIBIDO = ("fraude", "fraudulent", "estafa", "delito", "culpable",
                          "phishing confirmado", "campana confirmada", "senal confirmada",
                          "falla de debida diligencia")
 EXCEPCIONES = ("no es fraude confirmado", "no es un fraude confirmado", "no son fraude confirmado")
-_CAMPANA = re.compile(r"\bcampanas?\b")
+# Un nombre de módulo o de archivo (`procesamiento.campanas`, `campanas.py`) no es la palabra.
+_CAMPANA = re.compile(r"(?<![./\w])campanas?(?!\w|\.py\b|/)")
 _CANDIDATO = re.compile(r"\bcandidat[oa]s? a $")
 
 # Ruta del total → rutas de sus partes. `[*]` recorre una lista; si el total también la recorre, la parte usa el

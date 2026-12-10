@@ -88,3 +88,24 @@ def test_fugas_no_imprime_el_valor(tmp_path, capsys):
         assert valor.casefold() not in (capturado.out + capturado.err).casefold()
     assert all(re.fullmatch(r"[^:]+:\d+:(rfc|nombre|dominio|vocabulario)", r) for r in capturado.out.splitlines())
     assert capturado.out.splitlines() == ["README.md:1:dominio", "README.md:1:nombre", "README.md:1:rfc"]
+
+
+def test_archivos_vendorizados_no_se_revisan(tmp_path, capsys):
+    # psl.dat y confusables.txt son copias sin editar de fuentes públicas (PSL, Unicode): no son salida nuestra,
+    # y un nombre con señal puede coincidir con una entrada suya.
+    raiz = _arbol(tmp_path / "repo", {
+        "datos/estaticos/psl.dat": f"// sufijos\n{DOMINIO_UNO}\n",
+        "datos/estaticos/confusables.txt": f"{DOMINIO_UNO}\n",
+        "datos/estaticos/marcas.yaml": f"oficiales: [{DOMINIO_UNO}]\n",
+    })
+    assert fugas.main(["--raiz", str(raiz), "--limpios", str(_limpios(tmp_path)), "--senales"],
+                      sesion=SesionFalsa()) == 1
+    assert capsys.readouterr().out.splitlines() == ["datos/estaticos/marcas.yaml:1:dominio"]
+
+
+def test_campana_como_nombre_de_modulo_no_es_vocabulario():
+    from analisis.contrato import acusaciones
+    assert acusaciones("Generado con `python -m procesamiento.campanas --resumen`.") == []
+    assert acusaciones("ver procesamiento/campanas.py y campanas.py") == []
+    assert acusaciones("Hubo 3 campañas.") == ["campana"]
+    assert acusaciones("una campaña de phishing") == ["campana"]
