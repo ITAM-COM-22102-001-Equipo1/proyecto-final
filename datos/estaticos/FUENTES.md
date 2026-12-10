@@ -26,3 +26,16 @@ Cada archivo de esta carpeta se versiona sin editar (salvo los catálogos que es
 | PhishTank | — | Su User-Agent debe llevar un usuario registrado | Fuera hasta tener cuenta |
 
 **Negativos: Tranco** (sitios populares, probablemente legítimos). Lista `382KL`, creada el 9-dic-2026 con datos del 10-nov al 9-dic (CrUX, Farsight, Majestic, Radar y Umbrella; combinación Dowdall, dominios registrables). Se bajó el top 100,000 de https://tranco-list.eu/download/382KL/100000 a `datos/descargas/tranco-382KL-100000.csv` en la VM (fuera de git), sha256 `3b0c9b5a0ca00cf72cd43dd6bf4ad8d81da1374d4ec40e5ad3d9832a788279b1`. Página de la lista: https://tranco-list.eu/list/382KL. Se cita como Le Pochat et al., «Tranco: A Research-Oriented Top Sites Ranking Hardened Against Manipulation», NDSS 2019, con el ID de la lista. Los nombres que dan señal van solo a `datos/privado/`.
+
+## Fuentes del análisis (Plan 3, Tarea 2)
+
+`procesamiento/descargas.py` las baja a `datos/privado/descargas/` (fuera de git), con el User-Agent del proyecto y sin reintentos. El manifiesto `datos/estaticos/descargas.json` sí se versiona: el manifiesto fija el sha256 de cada corrida. Los crudos de la 69-B y de los contratos viven solo en la VM.
+
+| Fuente | URL | Página oficial | Descargado | Licencia |
+|---|---|---|---|---|
+| 69-B del SAT (`69b`) | https://wu1agsprosta001.blob.core.windows.net/agsc-publicaciones/Datos_abiertos/Documents_AGAFF/Listado_completo_69-B.csv | https://www.sat.gob.mx/minisitio/DatosAbiertos/contribuyentes_publicados.html | pendiente (Tarea 2, Step 5) | Datos abiertos del SAT |
+| Contratos 2023-2026 (`contratos_2023` a `contratos_2026`) | https://upcp-cnetservicios.buengobierno.gob.mx/norah/documentos/recursos/lck/expedientes/obtener/ + `Contratos_CompraNet_2023.csv`, `Contratos_CompraNet_2024.csv`, `Contratos_ComprasMX_2025.csv`, `Contratos_ComprasMX_2026.csv` | https://comprasmx.buengobierno.gob.mx/datos-abiertos | pendiente (Tarea 2, Step 5) | Información pública de libre uso con cita de la fuente (LGTAIP, DOF 20-03-2025, art. 3, fr. VIII, inciso j). La CC BY 4.0 de datos.gob.mx cubre solo el histórico 2010-2022, que este plan no usa |
+| INEGI, Censo de Población y Vivienda 2020 (`censo2020`) | https://www.inegi.org.mx/contenidos/programas/ccpv/2020/tabulados/cpv2020_b_eum_01_poblacion.xlsx | https://www.inegi.org.mx/programas/ccpv/2020/ | 2026-12-10 (Mac), sha256 `387965e04fa3aa0494fdd35a6e6fd16f2da02f35a87289955f2f9df8a6c5f39d` (fijo en `FUENTES`) | Términos de libre uso de la información del INEGI; cita: «Fuente: INEGI, Censo de Población y Vivienda 2020» |
+| Directorio de gob.mx (`directorio_gobmx`) | https://www.gob.mx/gobierno/js/chunk-59fc6dff.58d4e2bb.js | https://www.gob.mx/gobierno/ | pendiente (Tarea 2, Step 5) | — (no se republica: solo se extraen enlaces, como en `oficiales_gobierno.txt`) |
+
+`poblacion_censo2020.csv` es la transcripción de la hoja `01` de ese xlsx: la fila «Población», columna «Total», de las 32 entidades, con los nombres del INEGI. La suma da 126,014,024, igual que la fila nacional. Las rutas de los contratos se confirmaron por GET directo; la página oficial la confirma André (Tarea 2, Step 4b).
