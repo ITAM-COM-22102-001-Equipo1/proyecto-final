@@ -58,10 +58,11 @@ def _hexa(valor: bytes | None) -> str | None:
 # --- lectura ------------------------------------------------------------------------------------------------
 
 def buckets_de_la_ventana(sesion, log_id: str, horas: int, fraccion: float, ahora: datetime | None = None) -> list[int]:
-    """Buckets completos (los que ya tienen fila en conteos_bucket) cuyo ts_max cae en las últimas `horas`."""
-    desde = (ahora or datetime.now(timezone.utc)) - timedelta(hours=horas)
+    """Buckets completos (los que ya tienen fila en conteos_bucket) cuyo ts_max cae en [ahora - horas, ahora)."""
+    hasta = ahora or datetime.now(timezone.utc)
+    desde = hasta - timedelta(hours=horas)
     filas = sesion.execute("SELECT bucket, ts_min, ts_max FROM ct.conteos_bucket WHERE log_id = %s", (log_id,))
-    en_ventana = sorted(f.bucket for f in filas if f.ts_max is not None and _utc(f.ts_max) >= desde)
+    en_ventana = sorted(f.bucket for f in filas if f.ts_max is not None and desde <= _utc(f.ts_max) < hasta)
     paso = max(1, round(1 / fraccion))
     return en_ventana[::paso]
 
@@ -108,7 +109,7 @@ class Medicion:
     marcas: tuple[str, ...] = ()
     dias: tuple[date, ...] = ()
     versiones: Counter = field(default_factory=Counter)  # filas de `senales` por detector_version
-    desde: datetime | None = None  # ventana [desde, hasta) de `senales`
+    desde: datetime | None = None  # ventana [desde, hasta): detectado_en en `senales`, ts_max del bucket en `entradas`
     hasta: datetime | None = None
 
     def score(self, dominio: str, marca: str, cota: str) -> int:
@@ -251,17 +252,36 @@ def por_marca_y_nivel(m: Medicion) -> dict[str, Counter]:
     return tabla
 
 
-def por_estado_y_nivel(m: Medicion) -> dict[str, Counter]:
-    """Clave de estado → candidatos por nivel; las claves ordenadas y «sin estado» al final."""
-    tabla = defaultdict(Counter)
+def _atribucion_por_dominio(m: Medicion) -> dict[str, tuple[str | None, int | None, str]]:
+    """Dominio → (estado, nivel de atribución, nivel), una vez por dominio aunque lo detecten varias marcas.
+
+    Un dominio que imita a un estado suele ser candidato de gobmx (estructura_gob) y de gobierno-estatal a la
+    vez; contar pares (dominio, marca) lo duplicaría. Se toma la atribución más fuerte de sus candidatos (nivel
+    de atribución menor; sin nivel, al final) y el dominio es «senal» si alguno de sus candidatos lo es.
+    """
+    por_dominio = defaultdict(list)
     for h in m.hallazgos.values():
-        tabla[h.estado][h.nivel] += 1
+        por_dominio[h.dominio].append(h)
+    resultado = {}
+    for dominio, hs in por_dominio.items():
+        fuerte = min(hs, key=lambda h: (h.nivel_atribucion is None, h.nivel_atribucion or 0, h.estado is None))
+        nivel = "senal" if any(h.nivel == "senal" for h in hs) else "mencion"
+        resultado[dominio] = (fuerte.estado, fuerte.nivel_atribucion, nivel)
+    return resultado
+
+
+def por_estado_y_nivel(m: Medicion) -> dict[str, Counter]:
+    """Clave de estado → dominios por nivel; las claves ordenadas y «sin estado» al final."""
+    tabla = defaultdict(Counter)
+    for estado, _atribucion, nivel in _atribucion_por_dominio(m).values():
+        tabla[estado][nivel] += 1
     orden = sorted(e for e in tabla if e is not None) + ([None] if None in tabla else [])
     return {e if e is not None else "sin estado": tabla[e] for e in orden}
 
 
 def por_nivel_de_atribucion(m: Medicion) -> dict[str, int]:
-    cuenta = Counter(h.nivel_atribucion for h in m.hallazgos.values())
+    """Nivel de atribución → dominios (uno por dominio, como en por_estado_y_nivel)."""
+    cuenta = Counter(atribucion for _estado, atribucion, _nivel in _atribucion_por_dominio(m).values())
     return {**{str(n): cuenta[n] for n in (1, 2, 3)}, "sin nivel": cuenta[None]}
 
 
@@ -282,9 +302,10 @@ def escribir_reporte(m: Medicion, ruta: Path) -> None:
         f"- Eventos leídos: {m.eventos}. Filas de `entradas`: {filas_leidas}. µs por evento: {m.us_por_evento:.1f}.",
         f"- Candidatos únicos por (dominio, marca): {len(m.hallazgos)}.",
     ]
-    if m.fuente == "senales" and m.desde and m.hasta:
-        lineas.append(f"- Ventana por `detectado_en` (= not_before del certificado): [{_iso_z(m.desde)}, "
-                      f"{_iso_z(m.hasta)}) UTC.")
+    if m.desde and m.hasta:
+        clave = ("`detectado_en` (= not_before del certificado)" if m.fuente == "senales"
+                 else "`ts_max` del bucket (log_timestamp de su última entrada)")
+        lineas.append(f"- Ventana por {clave}: [{_iso_z(m.desde)}, {_iso_z(m.hasta)}) UTC.")
     lineas += [
         "",
         "Cota baja: el score sin las reglas que consultan la base. Cota alta: suma +1 de «no visto» a todos y +2 si",
@@ -343,9 +364,12 @@ def _secciones_de_senales(m: Medicion) -> list[str]:
     lineas += [f"| {marca} | {c['senal']} | {c['mencion']} |" for marca, c in tabla.items()]
     total = sum(tabla.values(), Counter())
     lineas += [f"| **Total** | {total['senal']} | {total['mencion']} |", ""]
-    lineas += ["## Por estado (atribución)", "", "| Estado | Señales | Menciones |", "|---|---|---|"]
+    lineas += ["## Por estado (atribución)", "",
+               "Aquí cada dominio cuenta una vez aunque lo detecten varias marcas (gobmx y gobierno-estatal): con la",
+               "atribución más fuerte de sus candidatos, y como señal si alguno de ellos lo es.", "",
+               "| Estado | Señales | Menciones |", "|---|---|---|"]
     lineas += [f"| {estado} | {c['senal']} | {c['mencion']} |" for estado, c in por_estado_y_nivel(m).items()]
-    lineas += ["", "| Nivel de atribución | Candidatos |", "|---|---|"]
+    lineas += ["", "| Nivel de atribución | Dominios |", "|---|---|"]
     lineas += [f"| {nivel} | {n} |" for nivel, n in por_nivel_de_atribucion(m).items()]
     lineas += ["", "## Versión del detector en las filas", "", "| Versión | Filas |", "|---|---|"]
     lineas += [f"| {version} | {n} |" for version, n in sorted(m.versiones.items())]
@@ -426,6 +450,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"buckets en la ventana: {total}; se leen {tomados} ({horas_cubiertas:.1f} h equivalentes)", flush=True)
         eventos = (ev for log, buckets in elegidos.items() for b in buckets for ev in eventos_de_bucket(sesion, log, b))
         m = medir(eventos, det, horas_cubiertas)
+        m.desde, m.hasta = hasta - timedelta(hours=opciones.horas), hasta
     escribir_reporte(m, opciones.reporte)
     if opciones.muestra:
         escribir_muestra_privada(m, opciones.muestra, opciones.k)

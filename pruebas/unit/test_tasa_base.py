@@ -1,5 +1,7 @@
 """Tasa base del detector con una sesión falsa de Cassandra (Plan 2, Tarea 4). Nombres sintéticos."""
 
+import operator
+import re
 from collections import namedtuple
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -15,6 +17,7 @@ from ingesta.store import BUCKET
 
 PRUEBA = Path(__file__).resolve().parents[1] / "fixtures" / "catalogo_prueba"
 AHORA = datetime(2026, 12, 2, 12, tzinfo=timezone.utc)
+MS = timedelta(milliseconds=1)  # la precisión de un timestamp de Cassandra
 Conteo = namedtuple("Conteo", "bucket ts_min ts_max")
 Entrada = namedtuple("Entrada", "log_id bucket idx log_timestamp entry_type tbs_sha256 spki_sha256 serial issuer_dn "
                                 "issuer_cn not_before not_after subject_cn sans key_type validation_type parse_error "
@@ -27,26 +30,32 @@ def _sin_zona_a_utc(valor):
     return valor if valor.tzinfo else valor.replace(tzinfo=timezone.utc)
 
 
-def _en_la_ventana(fila, parametros):
-    """Los límites de detectado_en que traiga la consulta: >= desde y, si viene, < hasta."""
+COMPARA = {">=": operator.ge, ">": operator.gt, "<=": operator.le, "<": operator.lt}
+
+
+def _en_la_ventana(fila, consulta, parametros):
+    """Aplica las condiciones sobre detectado_en tal como las escribe el CQL (operador y orden de los %s)."""
+    condiciones = re.findall(r"detectado_en\s*(>=|<=|>|<)\s*%s", consulta)
+    assert len(condiciones) == len(parametros) - 1, consulta  # el primer %s es la marca
     cuando = _sin_zona_a_utc(fila.detectado_en)
-    desde = parametros[1] if len(parametros) > 1 else None
-    hasta = parametros[2] if len(parametros) > 2 else None
-    return (desde is None or cuando >= desde) and (hasta is None or cuando < hasta)
+    return all(COMPARA[op](cuando, valor) for op, valor in zip(condiciones, parametros[1:]))
 
 
 class SesionFalsa:
-    def __init__(self, conteos=(), entradas=(), senales=()):
+    def __init__(self, conteos=(), entradas=(), senales=(), logs=()):
         self.conteos, self.entradas, self.senales, self.consultas = list(conteos), list(entradas), list(senales), []
+        self.logs = list(logs)
 
     def execute(self, consulta, parametros=()):
         self.consultas.append((consulta, parametros))
         if "conteos_bucket" in consulta:
             return self.conteos
+        if "ct.checkpoints" in consulta:
+            return [namedtuple("Checkpoint", "log_id")(log) for log in self.logs]
         if "ct.entradas" in consulta:
             return [e for e in self.entradas if (e.log_id, e.bucket) == tuple(parametros)]
         if "ct.senales" in consulta:
-            filas = [s for s in self.senales if s.marca == parametros[0] and _en_la_ventana(s, parametros)]
+            filas = [s for s in self.senales if s.marca == parametros[0] and _en_la_ventana(s, consulta, parametros)]
             # el orden de la tabla: detectado_en DESC, dominio ASC
             filas.sort(key=lambda s: s.dominio)
             return sorted(filas, key=lambda s: _sin_zona_a_utc(s.detectado_en), reverse=True)
@@ -70,6 +79,41 @@ def test_buckets_de_la_ventana_toma_uno_de_cada_k():
     sesion = SesionFalsa(conteos=[Conteo(9, viejo, viejo)] + conteos)
     assert buckets_de_la_ventana(sesion, "log-a", horas=24, fraccion=0.25, ahora=AHORA) == [10, 14]
     assert buckets_de_la_ventana(sesion, "log-a", horas=24, fraccion=1, ahora=AHORA) == list(range(10, 18))
+
+
+def buckets_por_hora(horas, fin=AHORA):
+    """Un bucket por hora: el bucket i termina (ts_max) i horas y media antes de `fin`."""
+    return [Conteo(i, fin - timedelta(hours=i + 1), fin - timedelta(hours=i, minutes=30)) for i in range(horas)]
+
+
+def test_buckets_de_la_ventana_no_pasa_de_hasta():
+    # 72 buckets horarios; la ventana de 24 h que termina hace 48 h toma solo los 24 de [−72 h, −48 h)
+    sesion = SesionFalsa(conteos=buckets_por_hora(72))
+    elegidos = buckets_de_la_ventana(sesion, "log-a", horas=24, fraccion=1, ahora=AHORA - timedelta(hours=48))
+    assert elegidos == list(range(48, 72))
+
+
+def test_buckets_de_la_ventana_excluye_el_ts_max_igual_a_hasta():
+    sesion = SesionFalsa(conteos=[Conteo(1, AHORA - timedelta(hours=1), AHORA),
+                                  Conteo(2, AHORA - timedelta(hours=1), AHORA - MS)])
+    assert buckets_de_la_ventana(sesion, "log-a", horas=24, fraccion=1, ahora=AHORA) == [2]
+
+
+def test_reporte_entradas_lleva_la_ventana_y_las_horas_de_hasta(det, tmp_path, monkeypatch, capsys):
+    sesion = SesionFalsa(conteos=buckets_por_hora(72), logs=["log-a"])
+    monkeypatch.setattr("ingesta.conexion.conectar", lambda *a, **k: sesion)
+    monkeypatch.setattr(tasa_base, "cargar_detector", lambda: det)
+    monkeypatch.setenv("CASS_ANALISTA_PASS", "x")
+    hasta = AHORA - timedelta(hours=48)
+    argv = ["--horas", "24", "--fraccion", "1", "--hasta", "2026-11-30T12:00Z", "--reporte", str(tmp_path / "r.md")]
+    assert tasa_base.main(argv) == 0
+    assert "buckets en la ventana: 24; se leen 24 (24.0 h equivalentes)" in capsys.readouterr().out
+    leidos = [p for c, p in sesion.consultas if "ct.entradas" in c]
+    assert sorted(b for _, b in leidos) == list(range(48, 72))
+    texto = (tmp_path / "r.md").read_text()
+    assert ("- Ventana por `ts_max` del bucket (log_timestamp de su última entrada): "
+            "[2026-11-29T12:00:00Z, 2026-11-30T12:00:00Z) UTC.") in texto
+    assert hasta == datetime(2026, 11, 30, 12, tzinfo=timezone.utc)
 
 
 def test_eventos_de_bucket_reconstruye_eventos():
@@ -145,7 +189,6 @@ def test_resumen_de_senales_usa_el_mismo_formato(det, tmp_path):
 # --- resumen de senales con ventana fija y conteos por nivel, estado y versión (Plan 2, Tarea 7 Step 4) ------
 
 HASTA = datetime(2026, 12, 10, 17, tzinfo=timezone.utc)
-MS = timedelta(milliseconds=1)  # la precisión de un timestamp de Cassandra
 
 
 def senal(dominio, marca="bbva", cuando=HASTA - timedelta(hours=1), evidencia=None, nivel="senal", estado=None,
@@ -217,8 +260,35 @@ def test_reporte_senales_por_estado_y_nivel_de_atribucion(det, tmp_path):
     _, texto = reporte_de_senales(det, tmp_path, filas)
     lineas = [l for l in seccion(texto, "## Por estado (atribución)") if l.startswith("| ") and "---" not in l]
     assert lineas == ["| Estado | Señales | Menciones |", "| 09 | 1 | 1 |", "| 15 | 1 | 0 |", "| sin estado | 2 | 0 |",
-                      "| Nivel de atribución | Candidatos |", "| 1 | 1 |", "| 2 | 2 |", "| 3 | 1 |",
+                      "| Nivel de atribución | Dominios |", "| 1 | 1 |", "| 2 | 2 |", "| 3 | 1 |",
                       "| sin nivel | 1 |"]
+
+
+def test_reporte_senales_por_estado_cuenta_dominios_no_pares(det, tmp_path):
+    # un dominio que imita a un estado lo detectan gobmx (estructura_gob) y gobierno-estatal: cuenta una vez
+    ge = "gobierno-estatal"
+    filas = [senal("cdmx.gob.mx.pagos-xq7z.com", marca="gobmx", estado="09", nivel_atribucion=1),
+             senal("cdmx.gob.mx.pagos-xq7z.com", marca=ge, estado="09", nivel_atribucion=1),
+             senal("predial-cdmx-gob-mx-qw9k.com", marca="gobmx", estado="09", nivel_atribucion=2),
+             senal("predial-cdmx-gob-mx-qw9k.com", marca=ge, estado="09", nivel_atribucion=2, nivel="mencion"),
+             senal("tenencia-edomex.com", marca=ge, estado="15", nivel_atribucion=2, nivel="mencion")]
+    _, texto = reporte_de_senales(det, tmp_path, filas)
+    seccion_estado = seccion(texto, "## Por estado (atribución)")
+    lineas = [l for l in seccion_estado if l.startswith("| ") and "---" not in l]
+    assert lineas == ["| Estado | Señales | Menciones |", "| 09 | 2 | 0 |", "| 15 | 0 | 1 |",
+                      "| Nivel de atribución | Dominios |", "| 1 | 1 |", "| 2 | 2 |", "| 3 | 0 |", "| sin nivel | 0 |"]
+    assert any("dominio" in l and "una vez" in l for l in seccion_estado)
+
+
+def test_reporte_senales_por_estado_un_dominio_con_atribuciones_distintas_toma_la_mas_fuerte(det, tmp_path):
+    # filas de certificados distintos: la de gobmx trae la etiqueta oficial (nivel 1), la otra no atribuye
+    ge = "gobierno-estatal"
+    filas = [senal("cdmx-pagos-xq7z.com", marca="gobmx", estado="09", nivel_atribucion=1, nivel="mencion"),
+             senal("cdmx-pagos-xq7z.com", marca=ge, nivel_atribucion=3)]
+    _, texto = reporte_de_senales(det, tmp_path, filas)
+    lineas = [l for l in seccion(texto, "## Por estado (atribución)") if l.startswith("| ") and "---" not in l]
+    assert lineas == ["| Estado | Señales | Menciones |", "| 09 | 1 | 0 |",
+                      "| Nivel de atribución | Dominios |", "| 1 | 1 |", "| 2 | 0 |", "| 3 | 0 |", "| sin nivel | 0 |"]
 
 
 def test_reporte_senales_versiones_y_aviso_si_difieren(det, tmp_path):
