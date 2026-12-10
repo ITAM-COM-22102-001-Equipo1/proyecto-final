@@ -15,6 +15,12 @@ Cada archivo de esta carpeta se versiona sin editar (salvo los catálogos que es
 | `tlds_abusados` en `marcas.yaml` | Interisle Consulting Group, Cybercrime Information Center, «Phishing Activity in Top-level Domains», https://www.cybercrimeinfocenter.org/phishing-activity-in-tlds-may-april-2026 | 1-may-2025 a 30-abr-2026 | 2026-12-07 | © Interisle, todos los derechos reservados: se citan las cadenas de los TLD, no se republica la tabla | Los 20 TLD de mayor «TLD Phishing Score» (dominios de phishing por cada 10,000 delegados; Interisle solo clasifica TLD con ≥ 30,000 dominios y ≥ 25 de phishing). Por tasa, no por conteo: por conteo el primero es .com, con 53.7 por 10,000 |
 | Sitios oficiales del extranjero en `marcas.yaml` (bbva, santander, hsbc, scotiabank, mercado-pago) | Dominios corporativos de los mismos grupos en otros países | — | 2026-12-07 | — | Cada uno resolvió por DNS el 7-dic (solo nombres del catálogo, nunca del stream) |
 
+## Exclusiones del WCC (Plan 3, Tarea 3)
+
+| Archivo | Origen | Criterio | Estado |
+|---|---|---|---|
+| `exclusiones_wcc.txt` | Documentación pública de cada CDN; la URL va junto a cada sufijo | Sufijos de certificados que la CDN comparte entre clientes y que no están ya en la sección privada de la PSL ni en `plataformas.txt`. Un certificado con un SAN bajo uno de ellos no une dominios en el WCC (spec §5.4). Lo lee solo `procesamiento/campanas.py`: no entra en la huella de `detector_version` | `# propuesta (D32)`: sembrado por Claude sin abrir las fuentes; André confirma cada fuente y aprueba o corrige |
+
 ## Listas de validación (privadas, solo en la VM)
 
 `deteccion/feeds.py` las baja dos veces al día a `datos/privado/feeds/` (fuera de git). Se cruzan en la VM con las señales; ningún dominio detectado se envía a terceros y las listas no se republican: el reporte lleva solo agregados.

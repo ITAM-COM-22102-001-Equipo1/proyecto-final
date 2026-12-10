@@ -1,0 +1,9 @@
+# propuesta (D32): sufijos de certificados compartidos de CDN. André aprueba o corrige la lista.
+# Un certificado con algún SAN igual a un sufijo de aquí, o bajo él, no une dominios en el WCC (spec §5.4), ni por
+# SAN ni por llave. Lo lee solo procesamiento/campanas.py; no entra en la huella de detector_version.
+# Criterio: solo sufijos que la documentación pública de la CDN nombra como suyos en certificados que comparten
+# varios clientes, y que no estén ya en la sección privada de la PSL ni en plataformas.txt (esos ya cuentan como
+# plataforma vía deteccion.tokens.partes: Akamai, CloudFront, Azure CDN y Front Door, Fastly). Nunca un dominio
+# del stream. Al sembrar no se abrió ninguna fuente: André confirma cada una antes de aprobar.
+# Formato: un sufijo por línea; lo que sigue a `#` es la fuente.
+cloudflaressl.com	# Cloudflare, certificados compartidos de Universal SSL (CN sni.cloudflaressl.com o sniNNNNN.cloudflaressl.com). Fuente: https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/
