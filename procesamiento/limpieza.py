@@ -23,6 +23,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from analisis import supresion
 from procesamiento.descargas import FUENTES, MANIFIESTO, ArchivoCambiado, ultima, verificar
 from procesamiento.estaticos import FiltroTI, cargar_filtro_ti, sin_acentos
 
@@ -467,20 +468,14 @@ Celda = Callable[[int], int | str]
 Grupo = Callable[[dict[str, int]], dict[str, int | str]]
 
 
-# TODO(Tarea 1): cambiar _celda y _grupo por analisis.supresion.celda y analisis.supresion.grupo cuando lleguen a
-# la rama (armar_reporte ya los recibe como parámetros). Estas copias siguen la regla vigente de
-# deteccion.validacion: de 1 a 4 → "<5"; si solo una celda quedó así, la menor de las demás va como "x".
-def _celda(n: int) -> int | str:
-    return n if n == 0 or n >= 5 else "<5"
+# La supresión del reporte es la compartida (analisis.supresion). `grupo` puede juntar un desglose entero en
+# «otras»; el reporte indexa por clave, así que cada clave que se juntó sale oculta («x»).
+celda_reporte = supresion.celda
 
 
-def _grupo(valores: dict[str, int]) -> dict[str, int | str]:
-    salida = {k: _celda(v) for k, v in valores.items()}
-    chicas = [k for k, v in valores.items() if 0 < v < 5]
-    grandes = sorted((v, k) for k, v in valores.items() if v >= 5)
-    if len(chicas) == 1 and grandes:
-        salida[grandes[0][1]] = "x"
-    return salida
+def grupo_reporte(valores: dict[str, int]) -> dict[str, int | str]:
+    g = supresion.grupo(valores)
+    return {k: g.get(k, supresion.SUPRIMIDA) for k in valores}
 
 
 def _pct(n: int, total: int, publicado_n: int | str, publicado_total: int | str) -> str:
@@ -516,7 +511,7 @@ def conteo_d40(contratos: Iterable[Contrato], situaciones: dict[str, Fila69B]) -
 
 def armar_reporte(fecha: date, archivos: dict[str, str], lectura: Lectura69B, por_archivo: dict[str, Counter],
                   contratos: list[Contrato], repetidos: int, d40: dict[str, dict[str, Counter]] | None = None,
-                  celda: Celda = _celda, grupo: Grupo = _grupo) -> str:
+                  celda: Celda = celda_reporte, grupo: Grupo = grupo_reporte) -> str:
     """Markdown versionable: solo conteos, nombres de archivo y porcentajes. Un conteo suelto pasa por `celda`;
     un desglose cuyo total también sale pasa por `grupo`, para que la resta no despeje una celda chica."""
     c69 = lectura.conteos

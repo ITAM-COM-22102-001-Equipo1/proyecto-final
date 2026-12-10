@@ -266,3 +266,15 @@ def test_escritor_rechaza_ruta_fuera_de_privado(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         escribir_limpios(tmp_path / "fuera", [], leer_69b(LISTA))
     assert not (tmp_path / "fuera").exists()
+
+
+def test_reporte_usa_la_supresion_compartida_sin_perder_claves():
+    from analisis import supresion
+    assert limpieza.celda_reporte is supresion.celda
+    valores = {"antes": 3, "despues": 40, "sin_fecha": 0}
+    assert limpieza.grupo_reporte(valores) == supresion.grupo(valores)
+    # si la supresión compartida junta todo en «otras», el reporte conserva cada clave como oculta
+    junto = {"a": 1, "b": 1, "c": 5}
+    if set(supresion.grupo(junto)) == {supresion.OTRAS}:
+        assert limpieza.grupo_reporte(junto) == {"a": "x", "b": "x", "c": "x"}
+    assert set(limpieza.grupo_reporte(junto)) == {"a", "b", "c"}
