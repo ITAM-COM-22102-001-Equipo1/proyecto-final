@@ -262,6 +262,7 @@ dependencies = [
     { name = "httpx" },
     { name = "idna" },
     { name = "jsonschema" },
+    { name = "neo4j" },
     { name = "pyyaml" },
     { name = "rapidfuzz" },
     { name = "tldextract" },
@@ -269,7 +270,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "neo4j" },
     { name = "pytest" },
 ]
 
@@ -280,16 +280,14 @@ requires-dist = [
     { name = "httpx" },
     { name = "idna", specifier = ">=3.20" },
     { name = "jsonschema", specifier = ">=4.26.0" },
+    { name = "neo4j", specifier = ">=6.4.1" },
     { name = "pyyaml" },
     { name = "rapidfuzz", specifier = ">=3.14.7" },
     { name = "tldextract" },
 ]
 
 [package.metadata.requires-dev]
-dev = [
-    { name = "neo4j", specifier = ">=6.4.1" },
-    { name = "pytest" },
-]
+dev = [{ name = "pytest" }]
 
 [[package]]
 name = "idna"

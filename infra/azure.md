@@ -160,6 +160,21 @@ docker compose --profile analisis up -d --wait neo4j                         # d
 
 Los tests exigen la base en solo lectura y fallan antes de intentar escribir si no lo está.
 
+Carga real del grafo (Plan 3, Tarea 6). Antes, `free -m`: la columna `available` debe ser ≥ 4096. El mapa de emisores se arma una vez (y se trae a la Mac, porque el siguiente `rsync --delete` lo borraría); la carga necesita `datos/privado/limpios/` (Tarea 4) y la base en escritura:
+
+```bash
+~/.local/bin/uv run --env-file .env python -m procesamiento.emisores        # escribe datos/estaticos/emisores.csv
+NEO4J_SOLO_LECTURA= docker compose --profile analisis up -d --wait neo4j     # escritura
+docker compose exec -T neo4j sh -c 'cypher-shell -u neo4j -p "${NEO4J_AUTH#neo4j/}" --format plain' < infra/neo4j/esquema.cypher
+~/.local/bin/uv run --env-file .env python -m procesamiento.cargar_neo4j --limpios datos/privado/limpios \
+  --reemplazar --reporte pruebas/resultados/AAAA-MM-DD-HHMMZ-carga-neo4j.md
+docker compose --profile analisis up -d --wait neo4j                         # de vuelta a solo lectura
+~/.local/bin/uv run --env-file .env pytest -m neo4j pruebas/integracion_neo4j -v
+docker compose --profile analisis stop neo4j
+```
+
+`cargar_neo4j` sale con 3 si la base está en solo lectura y con 2 si ya hay nodos del modelo y no se pidió `--reemplazar` (en ninguno de los dos casos escribe). `--reemplazar` borra solo las etiquetas del modelo, en lotes de 10,000 y en transacciones implícitas; nunca el fixture `:PruebaAcceso`. El reporte lleva solo conteos; los de `:Proveedor` y `EN_69B` pasan por la regla de celdas.
+
 Compuerta de capacidad con `--neo4j`. El grafo sintético se carga antes y se borra al final, en escritura; la compuerta corre en solo lectura, porque `carga_wcc.cypher` solo usa `stats`, `stream` y `mutate`. Son dos bloques separados por la hora de medición; cada uno se pega por separado.
 
 Antes:
