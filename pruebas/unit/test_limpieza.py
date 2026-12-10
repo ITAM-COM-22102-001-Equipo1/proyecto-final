@@ -1,7 +1,7 @@
 """Limpieza de la 69-B y de los contratos de TI (Plan 3, Tarea 4). Fixtures sintéticos en cp1252, sin red.
 
-Las pruebas que dependen de D28, D29 y D30 (`test_situacion_para_consulta_sigue_d28`,
-`test_fecha_lista_sigue_d29`) se escriben después de que André decida (Step 6).
+Las pruebas `*_por_omision` fijan las opciones por omisión de D28 y D29 (pendientes de André); cuando él decida,
+se cambian junto con la regla (Step 6).
 """
 
 import csv
@@ -18,10 +18,12 @@ from pathlib import Path
 import pytest
 
 import procesamiento.limpieza as limpieza
+from analisis import supresion
 from procesamiento.limpieza import (cargar_limpios, es_ti, escribir_limpios, fecha_sat, leer_69b, leer_contratos,
                                     unir_contratos)
 from procesamiento.descargas import FUENTES, Descarga, registrar
-from procesamiento.estaticos import FiltroTI, cargar_filtro_ti
+from procesamiento.estaticos import FiltroTI, cargar_filtro_ti, sin_acentos
+from pruebas.ficticios import RFC_UNO
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "estaticos"
 LISTA = FIXTURES / "lista69b_mini.csv"
@@ -201,8 +203,9 @@ def test_limpios_ida_y_vuelta(tmp_path, monkeypatch):
     assert otros == contratos and otra.filas == lectura.filas and otra.corte == lectura.corte
 
 
-def _entorno(tmp_path, monkeypatch):
-    """datos/privado y el manifiesto dentro de tmp_path; las 5 fuentes registradas como en la VM."""
+def _entorno(tmp_path, monkeypatch, contratos: bytes | None = None):
+    """datos/privado y el manifiesto dentro de tmp_path; las 5 fuentes registradas como en la VM. `contratos`
+    reemplaza al fixture en los 4 archivos de contratos."""
     privado = tmp_path / "privado"
     monkeypatch.setattr(limpieza, "PRIVADO", privado)
     monkeypatch.setattr(limpieza, "MANIFIESTO", tmp_path / "descargas.json")
@@ -210,7 +213,10 @@ def _entorno(tmp_path, monkeypatch):
         f = FUENTES[nombre]
         ruta = privado / "descargas" / nombre / f"2026-12-10-{f.archivo}"
         ruta.parent.mkdir(parents=True)
-        shutil.copy(LISTA if nombre == "69b" else CONTRATOS, ruta)
+        if nombre != "69b" and contratos is not None:
+            ruta.write_bytes(contratos)
+        else:
+            shutil.copy(LISTA if nombre == "69b" else CONTRATOS, ruta)
         cuerpo = ruta.read_bytes()
         registrar(tmp_path / "descargas.json", Descarga(nombre, f.url, ruta.name, len(cuerpo),
                                                         hashlib.sha256(cuerpo).hexdigest(),
@@ -242,15 +248,21 @@ def test_reporte_pasa_los_conteos_por_la_celda(tmp_path, monkeypatch):
     privado = _entorno(tmp_path, monkeypatch)
     assert _cli(privado, tmp_path, "--conteo-69b") == 0
     reporte = (tmp_path / "reporte.md").read_text(encoding="utf-8")
-    assert "<5" in reporte and "Conteo previo de D40" in reporte
-    assert re.search(r"personas físicas descartadas \| <5", reporte)
+    assert "Conteo previo de D40" in reporte
+    assert re.search(r"\| personas físicas descartadas \| <5 \|", reporte)
+    assert re.search(r"\| fechas ilegibles o fuera de \[2014, corte\] \(campos\) \| <5 \|", reporte)  # 1 aquí
+    # D40 del fixture: solo EEE… (1 RFC, 2 contratos fuera de TI, después de su listado)
+    fuera = next(t for s, t in _d40(reporte) if s == "Contratos APF fuera de TI" and t)
+    assert fuera == [{"RFC definitivos con contrato": "<5", "Contratos": "<5", "Fechados por inicio": 0}]
 
 
 def test_reporte_no_deja_despejar_una_celda_por_resta():
-    d40 = {"Contratos APF sin filtro de TI": {"dof_definitivo": Counter(rfc=26, contratos=38, antes=36, despues=2)}}
+    momentos = Counter({("antes", "antes", "antes"): 36, ("despues", "despues", "despues"): 2})
+    d40 = {"Contratos APF fuera de TI": limpieza.ConteoD40(26, 38, 0, momentos)}
     texto = limpieza.armar_reporte(date(2026, 12, 12), {}, leer_69b(LISTA), {}, [], 0, d40)
-    fila = next(x for x in texto.splitlines() if x.startswith("| dof_definitivo"))
-    assert fila.split(" | ")[1:5] == ["26", "38", "x", "<5"]
+    assert "| 26 | 38 | 0 |" in texto
+    fila = next(x for x in texto.splitlines() if x.startswith("| dof_definitivo |") and "presuncion" not in x)
+    assert fila.split(" | ")[1:4] == ["x", "<5", "0"]
 
 
 def test_cli_verifica_el_manifiesto(tmp_path, monkeypatch):
@@ -269,12 +281,279 @@ def test_escritor_rechaza_ruta_fuera_de_privado(tmp_path, monkeypatch):
 
 
 def test_reporte_usa_la_supresion_compartida_sin_perder_claves():
-    from analisis import supresion
     assert limpieza.celda_reporte is supresion.celda
     valores = {"antes": 3, "despues": 40, "sin_fecha": 0}
     assert limpieza.grupo_reporte(valores) == supresion.grupo(valores)
     # si la supresión compartida junta todo en «otras», el reporte conserva cada clave como oculta
     junto = {"a": 1, "b": 1, "c": 5}
-    if set(supresion.grupo(junto)) == {supresion.OTRAS}:
-        assert limpieza.grupo_reporte(junto) == {"a": "x", "b": "x", "c": "x"}
-    assert set(limpieza.grupo_reporte(junto)) == {"a", "b", "c"}
+    assert set(supresion.grupo(junto)) == {supresion.OTRAS}
+    assert limpieza.grupo_reporte(junto) == {"a": "x", "b": "x", "c": "x"}
+
+
+# --- auditoría del Step 8 (T4-1 a T4-7) ----------------------------------------------------------------------
+
+def _filas_contratos() -> list[list[str]]:
+    with CONTRATOS.open(encoding="cp1252", errors="replace", newline="") as f:
+        return list(csv.reader(f))
+
+
+def _cp1252(filas: list[list[str]]) -> bytes:
+    """CSV en cp1252; un U+FFFD se escribe como 0x81, un byte que cp1252 no define (así llega en los datos)."""
+    salida = io.StringIO()
+    csv.writer(salida, lineterminator="\n").writerows(filas)
+    return b"\x81".join(x.encode("cp1252") for x in salida.getvalue().split("�"))
+
+
+def _fila(id_: str, **cambios: str) -> list[str]:
+    """Una fila del fixture (CT-0006: APF, partida 33301, RFC EEE…, definitivo) con otro código y cambios por
+    índice de columna: `_fila("X", c37="Licencias de software")`."""
+    fila = list(next(x for x in _filas_contratos() if x[35] == "CT-0006"))
+    fila[35] = id_
+    for k, v in cambios.items():
+        fila[int(k[1:])] = v
+    return fila
+
+
+def _valor(texto: str):
+    t = texto.strip()
+    return int(t) if re.fullmatch(r"\d+", t) else t
+
+
+def _tablas(texto: str) -> list[tuple[str, list[dict]]]:
+    """Cada tabla markdown del reporte como (último encabezado «#», [fila como dict por columna])."""
+    salida, seccion, encabezado = [], "", None
+    for linea in texto.splitlines():
+        if linea.startswith("#"):
+            seccion = linea.lstrip("#").strip()
+        if not linea.startswith("|"):
+            encabezado = None
+            continue
+        celdas = [x.strip() for x in linea.strip().strip("|").split("|")]
+        if encabezado is None:
+            encabezado = celdas
+            salida.append((seccion, []))
+        elif set(linea.replace("|", "").strip()) - {"-"}:
+            salida[-1][1].append(dict(zip(encabezado, map(_valor, celdas))))
+    return salida
+
+
+def _d40(texto: str) -> list[tuple[str, list[dict]]]:
+    return _tablas(texto[texto.index("Conteo previo de D40"):])
+
+
+def _definitivo(presuncion: date, definitivo: date) -> limpieza.Fila69B:
+    return limpieza.Fila69B(RFC_UNO, limpieza.DEFINITIVO, presuncion, definitivo, None, None, None)
+
+
+def _contrato(id_: str, fecha: date, fuente: str = "firma", rfc: str | None = RFC_UNO) -> limpieza.Contrato:
+    return limpieza.Contrato(id_, 2024, "99001", "DEPFIC", "DEPENDENCIA FICTICIA UNO", "099001999", ("33301",),
+                             "LICITACIÓN PÚBLICA", "Licencias de software", fecha, fuente, Decimal("1000"), "MXN",
+                             rfc, "PROVEEDOR FICTICIO UNO" if rfc else None)
+
+
+def _reporte_d40(contratos, fila) -> str:
+    d40 = {"Contratos APF de TI": limpieza.conteo_d40(contratos, {RFC_UNO: fila})}
+    return limpieza.armar_reporte(date(2026, 12, 12), {}, leer_69b(LISTA), {}, [], 0, d40)
+
+
+def test_d40_cambian_no_despeja_despues():
+    """13 contratos de un RFC: con la presunción 10 quedan después y 3 antes; con el DOF, los 13 antes. Si
+    «Cambian» (10) se ve junto al «Después» por omisión (0), despeja la «x» de «Después» y con ella el 3."""
+    fila = _definitivo(date(2020, 1, 1), date(2025, 1, 1))
+    contratos = ([_contrato(f"C{i}", date(2022, 1, 1)) for i in range(10)]
+                 + [_contrato(f"D{i}", date(2019, 1, 1)) for i in range(3)])
+    texto = _reporte_d40(contratos, fila)
+    presuncion = [f for _, t in _d40(texto) for f in t if f.get("Fecha de listado (D29)") == "presuncion"]
+    assert presuncion
+    for f in presuncion:
+        cambian = next(v for k, v in f.items() if k.startswith("Cambian"))
+        assert not any(isinstance(v, int) for v in (f["Antes"], f["Después"], cambian)), f
+    momentos = next(t for _, t in _d40(texto) if t and "presuncion" in t[0])
+    assert supresion.despejadas(13, [f["Contratos"] for f in momentos]) == []
+
+
+def test_d40_inicio_no_despeja_firma():
+    """13 contratos, 10 por inicio: «Fechados por inicio» junto a «Contratos» despejaría los 3 de firma."""
+    fila = _definitivo(date(2020, 1, 1), date(2025, 1, 1))
+    contratos = ([_contrato(f"C{i}", date(2019, 1, 1), "inicio") for i in range(10)]
+                 + [_contrato(f"D{i}", date(2019, 1, 1)) for i in range(3)])
+    celdas = [f["Fechados por inicio"] for _, t in _d40(_reporte_d40(contratos, fila)) for f in t
+              if "Fechados por inicio" in f]
+    assert celdas and not any(isinstance(v, int) for v in celdas), celdas
+
+
+def test_tabla_por_archivo_no_despeja_sin_fecha():
+    """TI 20 y 30, 3 sin fecha en un archivo, 47 únicos: «<5» sale de 20 + 30 − 47 si nada más se oculta."""
+    por_archivo = {"contratos_2024": Counter(filas=40, apf=35, ti=20),
+                   "contratos_2025": Counter(filas=60, apf=50, ti=30, sin_fecha=3)}
+    contratos = [_contrato(f"C{i}", date(2024, 1, 1)) for i in range(47)]
+    texto = limpieza.armar_reporte(date(2026, 12, 12), {}, leer_69b(LISTA), por_archivo, contratos, 0)
+    archivos = next(t for _, t in _tablas(texto) if t and "Archivo" in t[0])
+    unidos = {f["Contratos de TI, 2023-2026 unidos"]: f["Contratos"] for _, t in _tablas(texto)
+              for f in t if "Contratos de TI, 2023-2026 unidos" in f}
+    total = sum(f["TI"] for f in archivos)
+    assert total == 50  # los dos TI se ven: el total de la resta es público
+    celdas = [unidos["únicos"], unidos["código repetido entre archivos (gana el más reciente)"]]
+    celdas += [f[c] for f in archivos for c in ("repetidos", "sin fecha", "importe ilegible", "sin código") if c in f]
+    assert supresion.despejadas(total, celdas) == []
+    assert all("sin código" in f for f in archivos)  # se publica (antes ni salía y también se despejaba)
+
+
+def test_sin_rfc_no_despeja_con_rfc():
+    """10 únicos y 8 sin RFC: el complemento (2 con RFC) sale de la resta."""
+    contratos = ([_contrato(f"C{i}", date(2024, 1, 1), rfc=None) for i in range(8)]
+                 + [_contrato(f"D{i}", date(2024, 1, 1)) for i in range(2)])
+    texto = limpieza.armar_reporte(date(2026, 12, 12), {}, leer_69b(LISTA), {}, contratos, 0)
+    fila = next(f for _, t in _tablas(texto) for f in t
+                if str(f.get("Contratos de TI, 2023-2026 unidos", "")).startswith("sin RFC ni nombre"))
+    assert not isinstance(fila["Contratos"], int), fila
+
+
+def _contratos_d40(*extra: list[str]) -> bytes:
+    """13 contratos APF del RFC definitivo EEE… (2024, después de su listado): 10 de TI y 3 que no."""
+    filas = [_fila(f"D40-{i:02}", c37="Licencias de software") for i in range(10)]
+    filas += [_fila(f"D40-{i:02}") for i in range(10, 13)]  # «Servicio de limpieza»: no es TI
+    return _cp1252([_filas_contratos()[0], *filas, *extra])
+
+
+def test_d40_tablas_no_se_restan(tmp_path, monkeypatch):
+    """Si una tabla de D40 es subconjunto de otra (TI ⊂ toda la APF), la resta de sus celdas despeja una chica:
+    13 en la APF y 10 de TI dejan ver 3 fuera de TI."""
+    privado = _entorno(tmp_path, monkeypatch, _contratos_d40())
+    assert _cli(privado, tmp_path, "--conteo-69b") == 0
+    texto = (tmp_path / "reporte.md").read_text(encoding="utf-8")
+    contratos = [f["Contratos"] for _, t in _d40(texto) for f in t[:1]
+                 if "RFC definitivos con contrato" in f and isinstance(f["Contratos"], int)]
+    assert contratos  # alguna tabla de D40 publica sus contratos
+    assert not [(a, b) for a in contratos for b in contratos if 1 <= a - b <= 4], contratos
+
+
+def test_d40_reporta_descartes_de_la_segunda_pasada(tmp_path, monkeypatch):
+    """La pasada sin filtro de TI descarta filas del RFC definitivo (importe vacío, sin fechas): se cuentan."""
+    sin_importe = [_fila(f"D40-I{i}", c44="") for i in range(2)]
+    sin_fechas = _fila("D40-F", c41="", c43="")
+    privado = _entorno(tmp_path, monkeypatch, _contratos_d40(*sin_importe, sin_fechas))
+    assert _cli(privado, tmp_path, "--conteo-69b") == 0
+    texto = (tmp_path / "reporte.md").read_text(encoding="utf-8")
+    descartes = [f for _, t in _d40(texto) for f in t if "importe ilegible" in f]
+    assert descartes == [{"sin fecha": "<5", "importe ilegible": 8, "sin código": 0}]  # 4 archivos iguales
+
+
+# T4-2: las opciones por omisión de D28 y D29, con valores del fixture.
+
+def test_situacion_para_consulta_por_omision():
+    filas = leer_69b(LISTA).filas
+    for orden in (filas, filas[::-1]):  # al revés, la fila Definitivo de AAA… queda al final: no gana por eso
+        s = limpieza.situacion_para_consulta(orden)
+        assert {r: f.situacion for r, f in s.items()} == {
+            "AAA010101AA1": "Sentencia Favorable", "BBB020202BB2": "Presunto", "CCC030303CC3": "Desvirtuado",
+            "DDD040404DD4": "Definitivo", "EEE050505EE5": "Definitivo"}
+        assert s["AAA010101AA1"].fecha_sentencia == date(2020, 7, 2)  # la fila Sentencia, no la Definitivo
+
+
+def test_fecha_lista_por_omision():
+    f = {x.rfc: x for x in leer_69b(LISTA).filas if x.situacion in ("Definitivo", "Presunto")}
+    assert limpieza.fecha_lista(f["EEE050505EE5"]) == date(2019, 3, 1)  # DOF ilegible: página del SAT
+    assert limpieza.fecha_lista(f["DDD040404DD4"]) == date(2025, 10, 10)  # sin DOF: página del SAT
+    assert limpieza.fecha_lista(f["AAA010101AA1"]) == date(2019, 2, 15)  # DOF
+    assert limpieza.fecha_lista(f["AAA010101AA1"], "pag_definitivo") == date(2019, 2, 1)
+    assert limpieza.fecha_lista(f["AAA010101AA1"], "presuncion") == date(2018, 6, 15)
+    for fuente in limpieza.FUENTES_LISTADO:
+        assert limpieza.fecha_lista(f["BBB020202BB2"], fuente) == date(2016, 3, 13)  # un presunto: su presunción
+
+
+def test_conteo_d40_del_fixture():
+    """Sin filtro de TI, del fixture solo cuenta EEE… (DDD… es GEM; AAA… tiene sentencia): CT-0006 y CT-0007,
+    de enero de 2024, después de su listado del 1-mar-2019."""
+    situaciones = limpieza.situacion_para_consulta(leer_69b(LISTA).filas)
+    definitivos = {r for r, f in situaciones.items() if f.situacion == limpieza.DEFINITIVO}
+    todos = [c for c, _ in limpieza._iterar_contratos(CONTRATOS, 2025, None, Counter()) if c.rfc in definitivos]
+    conteo = limpieza.conteo_d40(unir_contratos([todos])[0], situaciones)
+    assert (conteo.rfc, conteo.contratos) == (1, 2)
+    assert conteo.por_fuente("dof_definitivo") == Counter(despues=2)
+
+
+def test_momento_mismo_dia():
+    # Regla actual de desempate: un contrato del mismo día del listado cuenta como «después». Pendiente de André
+    # (D29); si decide otra cosa, cambia esta prueba junto con `_momento`.
+    assert limpieza._momento(date(2019, 3, 1), date(2019, 3, 1)) == "despues"
+    assert limpieza._momento(date(2019, 2, 28), date(2019, 3, 1)) == "antes"
+    assert limpieza._momento(date(2019, 3, 1), None) == "sin_fecha"
+
+
+# T4-3: en el fixture la 43 y la 49, y la 45 y la 55, ya no coinciden.
+
+def test_firma_se_lee_de_la_columna_43():
+    assert any(x[43] != x[49] for x in _filas_contratos()[1:])
+    c = por_id(leer_contratos(CONTRATOS, 2025, FILTRO)[0])
+    assert (c["CT-0001"].fecha, c["CT-0001"].fuente_fecha) == (date(2024, 3, 15), "firma")  # la 49: 2023-12-01
+    assert (c["CT-0002"].fecha, c["CT-0002"].fuente_fecha) == (date(2024, 5, 16), "inicio")  # la 49 no llena la 43
+
+
+def test_moneda_es_la_del_importe_drc():
+    assert any(x[45] != x[55] for x in _filas_contratos()[1:])
+    c = por_id(leer_contratos(CONTRATOS, 2025, FILTRO)[0])
+    assert (c["CT-0001"].moneda, c["CT-0003"].moneda) == ("MXN", "USD")  # la 55 dice USD y MXN
+
+
+# T4-4: el RFC de persona moral se reconoce por su forma completa, no por su largo.
+
+RFC_RAROS = ("AAAA010101AA",  # 12 con forma de persona física (4 letras)
+             "AA�A010101AA1",  # 13 con un byte que cp1252 no define: sin él quedaban 12
+             "AAÃ‘A010101AA1")  # Ñ en UTF-8 leída como cp1252 (mojibake): sin «Ã‘» quedaban 12
+
+
+def test_rfc_de_12_con_forma_de_fisica_no_es_moral(tmp_path):
+    for r in RFC_RAROS:
+        assert limpieza._rfc(r)[1] != "moral", r
+    assert limpieza._rfc(" aaa010101aa1 ") == ("AAA010101AA1", "moral")
+    ruta = tmp_path / "c.csv"
+    filas = [_fila(f"RFC-{i}", c64=r, c65="PERSONA FICTICIA UNO") for i, r in enumerate(RFC_RAROS)]
+    ruta.write_bytes(_cp1252([_filas_contratos()[0], *filas]))
+    contratos, conteos = leer_contratos(ruta, 2025, replace(FILTRO, palabras=("servicio",)))
+    assert [(c.id, c.rfc, c.proveedor) for c in contratos] == [(f"RFC-{i}", None, None) for i in range(3)]
+    assert conteos["persona_fisica"] + conteos["rfc_invalido"] == 3
+    # en la 69-B la fila no se queda (cp1252 estricto: ahí no llega un U+FFFD)
+    lista = LISTA.read_bytes().decode("cp1252")
+    extra = "".join(f"{10 + i},{r},PERSONA FICTICIA UNO,Definitivo,,,,,,,,,,01/02/2019,,15/02/2019,,,,\r\n"
+                    for i, r in enumerate((RFC_RAROS[0], RFC_RAROS[2])))
+    (tmp_path / "l.csv").write_bytes((lista + extra).encode("cp1252"))
+    lectura = leer_69b(tmp_path / "l.csv")
+    assert len(lectura.filas) == 6 and lectura.conteos["filas"] == 11
+    assert lectura.conteos["personas_fisicas"] + lectura.conteos["rfc_invalido"] == 4  # 2 del fixture + 2
+
+
+# T4-5: el título de un contrato de persona física no lleva su nombre ni su RFC.
+
+def test_titulo_de_persona_fisica_no_lleva_nombre_ni_rfc(tmp_path, monkeypatch):
+    monkeypatch.setattr(limpieza, "PRIVADO", tmp_path)
+    contratos = leer_contratos(CONTRATOS, 2025, FILTRO)[0]
+    c = por_id(contratos)["CT-0005"]
+    assert c.titulo.startswith("Mantenimiento de sistema de citas") and "[persona física]" in c.titulo
+    escribir_limpios(tmp_path / "limpios", contratos, leer_69b(LISTA))
+    escrito = (tmp_path / "limpios" / "contratos_ti.csv").read_text(encoding="utf-8")
+    for texto in (" ".join(map(str, astuple(c))), escrito):
+        assert not RFC_13.search(texto.upper()) and "persona ficticia" not in sin_acentos(texto)
+    assert por_id(contratos)["CT-0001"].titulo == "Licencias de software\npara oficinas"  # moral: intacto
+
+
+# T4-7: fechas fuera de un rango plausible.
+
+def test_fechas_fuera_de_rango_se_cuentan(tmp_path):
+    for t in ("13/03/2106", "13/03/0216", "0023-05-01", "2203-05-01", "12345", "99999", "01/01/2013"):
+        assert fecha_sat(t) is None, t
+    assert fecha_sat("44014") == date(2020, 7, 2)
+    assert fecha_sat("01/12/2026", hasta=date(2026, 10, 31)) is None  # después del corte
+    ruta = tmp_path / "c.csv"
+    fuera = _fila("F-1", c41="01/03/2024", c43="0023-05-01 00:00:00", c37="Licencias de software")
+    lejos = _fila("F-2", c41="01/03/2034", c43="", c37="Licencias de software")
+    ruta.write_bytes(_cp1252([_filas_contratos()[0], fuera, lejos]))
+    contratos, conteos = leer_contratos(ruta, 2025, FILTRO)
+    assert [(c.id, c.fecha, c.fuente_fecha) for c in contratos] == [("F-1", date(2024, 3, 1), "inicio")]
+    assert (conteos["firma_ilegible"], conteos["sin_fecha"]) == (1, 1)
+    lista = LISTA.read_bytes().decode("cp1252")
+    extra = "10,FFF060606FF6,PROVEEDOR FICTICIO SIETE,Definitivo,,,,,,,,,,01/02/2019,,13/03/2106,,,,\r\n"
+    (tmp_path / "l.csv").write_bytes((lista + extra).encode("cp1252"))
+    lectura = leer_69b(tmp_path / "l.csv")
+    assert lectura.conteos["fecha_ilegible"] == 2  # 1 del fixture + 1
+    assert next(f for f in lectura.filas if f.rfc == "FFF060606FF6").fecha_definitivo is None
