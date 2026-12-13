@@ -8,17 +8,20 @@ Modelo (spec §5.4 más `:Llave`, `:Lista69B` y `:Carga`):
   validation_type, plataforma, con_senal, fqdns, log_id, idx})-[:EMITIDO_POR]->(:CA {nombre})`. `EN_CERT.fqdns`
   solo existe en las relaciones que vienen de `gob_mx`: los FQDN (sin `*.`) de ese dominio registrado en ese
   certificado. El ápice `gob.mx` no es `:Dominio`.
-- `(:Certificado)-[:USA_LLAVE]->(:Llave {spki_sha256})`
+- `(:Certificado)-[:USA_LLAVE]->(:Llave {spki_sha256, compartida})`: `compartida` = el tope de D32/D37 la corta
+  (`procesamiento.campanas.llaves_compartidas`, contado sobre lo leído antes del recuento); no une en la consulta 1.
 - `(:Dominio)-[:IMITA {score, detectado_en, estado, nivel_atribucion, detector_version}]->(:Marca {nombre})`
 - `(:Dependencia {clave, siglas, nombre, orden, cve_ent})-[:OPERA]->(:Dominio)`: una OPERA por dominio revisado;
   varios dominios pueden compartir clave.
 - `(:Proveedor {rfc, situacion_69b, fecha_lista})-[:GANO]->(:Contrato {...})-[:DE]->(:Dependencia)`
 - `(:Proveedor)-[:EN_69B {situacion, fecha_presuncion, ...}]->(:Lista69B {corte})`
 - `(:Carga {id: "actual", sha256_exclusiones_wcc, sha256_emisores, sha256_dependencias, max_dominios_por_cert,
-  regla_d28, fuente_d29, version_codigo, hasta, cargado_en})`: con qué se calcularon los valores que dependen de
-  una decisión.
+  max_dominios_por_llave, regla_recuento, umbral, regla_d28, fuente_d29, version_codigo, hasta, cargado_en})`: con
+  qué se calcularon los valores que dependen de una decisión.
 
-Solo entran filas «senal»: las menciones nunca llegan al grafo. Un certificado se marca `plataforma` con la misma
+Solo entran filas «senal»: las menciones nunca llegan al grafo. Antes de armar el grafo se aplica el recuento por
+llave compartida (D32/D37, `procesamiento.campanas.aplicar_recuento`): una fila que llega al umbral solo por
+`llave_repetida` en una llave compartida es una mención más. Un certificado se marca `plataforma` con la misma
 regla que deja fuera sus aristas en `procesamiento.campanas` (plataforma, exclusión o multiinquilino). Solo
 personas morales: un contrato sin RFC no tiene `GANO`, y `:Proveedor` no lleva nombre.
 
@@ -45,7 +48,8 @@ from analisis.supresion import celda
 from deteccion.catalogo import Catalogo, cargar_catalogo
 from deteccion.validacion import clave_del_dominio
 from ingesta.dominios import dominio_registrado, normalizar_san
-from procesamiento.campanas import EXCLUSIONES, MAX_DOMINIOS_POR_CERT, cargar_exclusiones, motivo_de_exclusion
+from procesamiento.campanas import (EXCLUSIONES, MAX_DOMINIOS_POR_CERT, MAX_DOMINIOS_POR_LLAVE, REGLA_RECUENTO,
+                                    aplicar_recuento, cargar_exclusiones, motivo_de_exclusion)
 from procesamiento.emisores import EMISORES, cargar_emisores
 from procesamiento.estaticos import DEPENDENCIAS, RAIZ, Dependencia, cargar_dependencias
 from procesamiento.limpieza import (Contrato, Fila69B, FuenteListado, ReglaD28, cargar_limpios, fecha_lista,
@@ -126,7 +130,8 @@ def _rel(a: str, b: str, **props) -> dict:
 
 def armar_grafo(senales: list[SenalCompleta], gob_mx: list[CertGobMx], contratos: list[Contrato],
                 lista69b: list[Fila69B], dependencias: dict[str, Dependencia], emisores: dict[str, str],
-                plataformas: frozenset[str], exclusiones: frozenset[str], corte_69b: date) -> Grafo:
+                plataformas: frozenset[str], exclusiones: frozenset[str], corte_69b: date,
+                llaves_compartidas: frozenset[bytes] = frozenset()) -> Grafo:
     """El grafo completo, sin tocar Neo4j.
 
     - Certificados y aristas salen de `limpiar` (un renglón por `tbs_sha256`); dominios con señal e IMITA salen de
@@ -139,6 +144,8 @@ def armar_grafo(senales: list[SenalCompleta], gob_mx: list[CertGobMx], contratos
     - Una clave que compra en los contratos es APF: un renglón revisado del mapa que le dé otro orden es un error.
       Varios dominios pueden compartir clave: un nodo `:Dependencia` y una OPERA por dominio.
     - Todo RFC de proveedor debe tener el patrón completo de persona moral; si no, error (sin el RFC).
+    - `:Llave.compartida` sale de `llaves_compartidas`, calculado por quien llama ANTES del recuento (las filas que
+      llegan aquí ya están recontadas): contarlo aquí daría menos dominios por llave.
     """
     mal_rfc = sum(1 for c in contratos if c.rfc is not None and not RFC_MORAL.fullmatch(c.rfc))
     if mal_rfc:
@@ -146,6 +153,7 @@ def armar_grafo(senales: list[SenalCompleta], gob_mx: list[CertGobMx], contratos
                          "(12 caracteres): revisa la limpieza; no se arma el grafo")
     con_senal, _menciones = separar(senales)
     limpias, _ = limpiar(con_senal)
+    compartidas = {_hexa(k) for k in llaves_compartidas}
 
     dominios: dict[str, dict] = {}
 
@@ -261,7 +269,8 @@ def armar_grafo(senales: list[SenalCompleta], gob_mx: list[CertGobMx], contratos
             "Certificado": list(certificados.values()),
             "CA": [{"nombre": n} for n in dict.fromkeys(emitido.values())],
             "Marca": [{"nombre": m} for m in dict.fromkeys(m for _, m in imita)],
-            "Llave": [{"spki_sha256": k} for k in dict.fromkeys(k for _, k in usa_llave)],
+            "Llave": [{"spki_sha256": k, "compartida": k in compartidas}
+                      for k in dict.fromkeys(k for _, k in usa_llave)],
             "Dependencia": list(deps.values()),
             "Proveedor": list(proveedores.values()),
             "Contrato": list(nodos_contrato.values()),
@@ -396,12 +405,15 @@ def _sha256(ruta: Path) -> str:
 
 
 def metadatos_carga(emisores: Path, dependencias: Path, exclusiones: Path, hasta: datetime,
-                    ahora: datetime) -> dict:
+                    ahora: datetime, umbral: int) -> dict:
     """El nodo `:Carga {id: "actual"}`: con qué archivos y opciones se calcularon los valores que dependen de una
-    decisión (plataforma: exclusiones y MAX_DOMINIOS_POR_CERT; situacion_69b y fecha_lista: D28 y D29; nombres de
-    CA: emisores.csv; dependencias: el mapa revisado), qué código cargó y hasta cuándo se leyó el stream."""
+    decisión (plataforma: exclusiones y MAX_DOMINIOS_POR_CERT; `:Llave.compartida` y las filas que entran:
+    MAX_DOMINIOS_POR_LLAVE, la regla del recuento y el umbral del catálogo; situacion_69b y fecha_lista: D28 y D29;
+    nombres de CA: emisores.csv; dependencias: el mapa revisado), qué código cargó y hasta cuándo se leyó el
+    stream."""
     return {"id": CARGA, "sha256_exclusiones_wcc": _sha256(exclusiones), "sha256_emisores": _sha256(emisores),
             "sha256_dependencias": _sha256(dependencias), "max_dominios_por_cert": MAX_DOMINIOS_POR_CERT,
+            "max_dominios_por_llave": MAX_DOMINIOS_POR_LLAVE, "regla_recuento": REGLA_RECUENTO, "umbral": umbral,
             "regla_d28": REGLA_D28, "fuente_d29": FUENTE_D29, "version_codigo": version_codigo(),
             "hasta": hasta, "cargado_en": ahora}
 
@@ -469,19 +481,21 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
         ahora = datetime.now(timezone.utc)
         hasta = opciones.hasta or ahora
         contratos, lectura = cargar_limpios(opciones.limpios)
-        filas = leer_senales_completas(sesion, [m.id for m in cat.marcas], hasta=hasta)
+        leidas = leer_senales_completas(sesion, [m.id for m in cat.marcas], hasta=hasta)
         gob_mx = leer_gob_mx(sesion, hasta=hasta)
         try:  # mensajes con CN, claves o conteos; nunca un RFC, un dominio con señal ni un proveedor
             emisores = cargar_emisores(opciones.emisores)
             dependencias = cargar_dependencias(opciones.dependencias, solo_revisadas=True)
             exclusiones = cargar_exclusiones(opciones.exclusiones)
+            # D32/D37: las llaves compartidas se cuentan sobre lo leído, antes del recuento; las rebajadas no entran.
+            filas, compartidas, rebajadas = aplicar_recuento(leidas, cat.plataformas, exclusiones, cat.reglas.umbral)
             grafo = armar_grafo(filas, gob_mx, contratos, lectura.filas, dependencias, emisores, cat.plataformas,
-                                exclusiones, lectura.corte)
+                                exclusiones, lectura.corte, compartidas)
         except ValueError as error:
             print(f"ALTO: {error}", file=sys.stderr)
             return 1
         grafo.nodos["Carga"] = [metadatos_carga(opciones.emisores, opciones.dependencias, opciones.exclusiones,
-                                                hasta, ahora)]
+                                                hasta, ahora, cat.reglas.umbral)]
 
         por_etiqueta: dict[str, int] = {}
         if opciones.reemplazar:
@@ -497,8 +511,12 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
         senales, menciones = separar(filas)
         certs = grafo.nodos["Certificado"]
         entradas = [("hasta (UTC; señales por detectado_en, gob_mx por not_before)", f"{hasta:%Y-%m-%d %H:%MZ}"),
-                    ("filas de senales leídas", len(filas)), ("filas «senal»", len(senales)),
-                    ("filas «mencion» (no entran al grafo)", len(menciones)),
+                    ("filas de senales leídas", len(filas)), ("filas «senal» (después del recuento)", len(senales)),
+                    ("filas «mencion» (con las rebajadas; no entran al grafo)", len(menciones)),
+                    (f"llaves con más de {MAX_DOMINIOS_POR_LLAVE} dominios con señal (no unen; D32/D37)",
+                     len(compartidas)),
+                    ("filas «senal» que llegan al umbral solo por una llave compartida (cuentan como mención)",
+                     rebajadas),
                     ("filas de gob_mx leídas", len(gob_mx)),
                     (NO_REGISTRABLES, grafo.medidas[NO_REGISTRABLES]),
                     ("certificados con señal", sum(c["con_senal"] for c in certs)),

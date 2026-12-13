@@ -17,7 +17,7 @@ from neo4j.exceptions import ClientError
 
 from analisis.contrato import Prohibidos, acusaciones, fugas_en
 from deteccion.catalogo import cargar_catalogo
-from procesamiento.campanas import MAX_DOMINIOS_POR_CERT
+from procesamiento.campanas import MAX_DOMINIOS_POR_CERT, MAX_DOMINIOS_POR_LLAVE
 import procesamiento.cargar_neo4j as cn
 from procesamiento.cargar_neo4j import (CLAVE_PROVEEDOR, CON_CELDA, ETIQUETAS, RELACIONES, SIN_MAPA, Grafo,
                                         _cypher_relacion, armar_grafo, armar_reporte, borrar_modelo, cargar, main)
@@ -65,9 +65,11 @@ def fila69b(rfc=RFC_UNO, situacion=DEFINITIVO, definitivo=date(2020, 1, 15), sen
     return Fila69B(rfc, situacion, date(2019, 6, 1), definitivo, None, sentencia, None)
 
 
-def armar(senales=(), gob_mx=(), contratos=(), lista69b=(), dependencias=None, emisores=None, exclusiones=CDN):
+def armar(senales=(), gob_mx=(), contratos=(), lista69b=(), dependencias=None, emisores=None, exclusiones=CDN,
+          llaves_compartidas=frozenset()):
     return armar_grafo(list(senales), list(gob_mx), list(contratos), list(lista69b), dependencias or {},
-                       emisores if emisores is not None else {"CA Prueba": "Prueba CA"}, PLAT, exclusiones, CORTE)
+                       emisores if emisores is not None else {"CA Prueba": "Prueba CA"}, PLAT, exclusiones, CORTE,
+                       llaves_compartidas)
 
 
 def nodos(g: Grafo, etiqueta: str, clave: str) -> dict:
@@ -304,6 +306,14 @@ def test_proveedor_con_rfc_que_no_es_moral_no_se_carga():
 def test_llave_vacia_no_crea_llave():
     g = armar([senal(D1, tbs=TBS1, spki=b""), senal(D2, tbs=TBS2, spki=b"")])
     assert g.nodos["Llave"] == [] and g.relaciones["USA_LLAVE"] == []
+
+
+def test_llave_lleva_compartida_del_conjunto_precalculado():
+    k1, k2 = b"\x0a" * 32, b"\x0c" * 32
+    g = armar([senal(D1, tbs=TBS1, spki=k1), senal(D2, tbs=TBS2, spki=k2)], llaves_compartidas=frozenset({k2}))
+    assert {k: n["compartida"] for k, n in nodos(g, "Llave", "spki_sha256").items()} == {k1.hex(): False,
+                                                                                        k2.hex(): True}
+    assert all(n["compartida"] is False for n in armar([senal(D1)]).nodos["Llave"])
 
 
 # --- cargar y borrar_modelo -----------------------------------------------------------------------------------
@@ -593,9 +603,42 @@ def test_carga_registra_la_configuracion(tmp_path):
     assert {k: v for k, v in carga.items() if k != "cargado_en"} == {
         "id": "actual", "sha256_exclusiones_wcc": sha("exclusiones.txt"), "sha256_emisores": sha("emisores.csv"),
         "sha256_dependencias": sha("dependencias.csv"), "max_dominios_por_cert": MAX_DOMINIOS_POR_CERT,
+        "max_dominios_por_llave": MAX_DOMINIOS_POR_LLAVE, "regla_recuento": cn.REGLA_RECUENTO,
+        "umbral": CAT.reglas.umbral,
         "regla_d28": cn.REGLA_D28, "fuente_d29": cn.FUENTE_D29, "version_codigo": cn.version_codigo(),
         "hasta": datetime(2026, 12, 11, 15, tzinfo=timezone.utc)}
     assert carga["cargado_en"].tzinfo is not None
+
+
+def test_carga_recuenta_por_llave_compartida(tmp_path):
+    """D32/D37: 11 dominios con la misma llave (pasa el tope de 10). Las 6 filas que solo llegan al umbral por
+    `llave_repetida` cuentan como mención: ni su :Dominio con señal ni su :Certificado entran al grafo. La :Llave
+    queda `compartida`, calculado sobre lo leído (antes del recuento le quedan 5 dominios, no 11)."""
+    llave = b"\x0c" * 32
+    filas = []
+    for i in range(11):
+        score, evidencia = (5, {"marca_token": 3, "llave_repetida": 2}) if i < 6 else (6, {"marca_token": 4,
+                                                                                         "llave_repetida": 2})
+        s = senal(f"zq{i}banco.com", tbs=bytes([0x20 + i]) * 32, spki=llave, score=score, evidencia=evidencia)
+        filas.append(_fila_senal(s)._replace(evidencia=evidencia))
+    sesion = _sesion_con_datos()
+    sesion.senales += filas
+    d = DriverFalso()
+    codigo, reporte = _cli(tmp_path, d, sesion=sesion)
+    assert codigo == 0
+    con_senal = {f["nombre"] for f in _filas_mandadas(d, "Dominio") if f["senal"]}
+    certs = {f["tbs_sha256"] for f in _filas_mandadas(d, "Certificado")}
+    assert con_senal == {D1} | {f"zq{i}banco.com" for i in range(6, 11)}
+    assert not any((bytes([0x20 + i]) * 32).hex() in certs for i in range(6))
+    assert all((bytes([0x20 + i]) * 32).hex() in certs for i in range(6, 11))
+    llaves = {f["spki_sha256"]: f["compartida"] for f in _filas_mandadas(d, "Llave")}
+    assert llaves == {(b"\x0a" * 32).hex(): False, llave.hex(): True}
+    texto = reporte.read_text()
+    assert "| llaves con más de 10 dominios con señal (no unen; D32/D37) | 1 |" in texto
+    assert ("| filas «senal» que llegan al umbral solo por una llave compartida (cuentan como mención) | 6 |"
+            in texto)
+    assert "| filas «senal» (después del recuento) | 6 |" in texto
+    assert "| filas «mencion» (con las rebajadas; no entran al grafo) | 6 |" in texto
 
 
 def test_version_codigo_del_archivo(tmp_path):

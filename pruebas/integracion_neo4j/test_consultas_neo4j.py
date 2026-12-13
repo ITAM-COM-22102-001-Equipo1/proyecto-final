@@ -59,6 +59,16 @@ def test_proyeccion_no_incluye_certs_de_gobmx(solo_lectura):
     assert (r["certs_gobmx"], r["certs_plataforma"], r["dominios_gobmx"]) == (0, 0, 0)
 
 
+def test_llave_compartida_no_entra_a_la_proyeccion(solo_lectura):
+    """D32/D37: ninguna :Llave {compartida: true} está en la proyección de GDS, con o sin el tope en el grafo."""
+    for tope in (None, 10):
+        with proyeccion(solo_lectura, tope) as nombre:
+            r = consulta(solo_lectura, "CALL gds.wcc.stream($g) YIELD nodeId WITH gds.util.asNode(nodeId) AS n "
+                                       "RETURN sum(CASE WHEN n:Llave AND n.compartida THEN 1 ELSE 0 END) AS n",
+                         g=nombre)[0]
+        assert r["n"] == 0, f"tope {tope}: {r['n']} llaves compartidas en la proyección"
+
+
 def test_proyeccion_no_usa_prueba_acceso(solo_lectura):
     with proyeccion(solo_lectura) as nombre:
         r = consulta(solo_lectura, "CALL gds.wcc.stream($g) YIELD nodeId WITH gds.util.asNode(nodeId) AS n "

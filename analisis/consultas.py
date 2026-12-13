@@ -5,9 +5,13 @@
 
 - Consulta 1 (Neo4j + GDS): candidatos a campaña = componentes conexos (WCC) de la proyección de dominios que
   comparten certificado o llave (`analisis/consultas.cypher`). `motor="python"` es el plan B: lee la misma
-  proyección y la une con `procesamiento.campanas.componentes`. Los dos motores aplican los mismos topes por llave
-  que `procesamiento.campanas.aristas` (D32/D37, apagados hasta que André decida).
+  proyección y la une con `procesamiento.campanas.componentes`. Los dos motores dejan fuera las `:Llave
+  {compartida: true}` (D32/D37: el tope de 10, contado al cargar sobre lo leído y antes del recuento) y no vuelven a
+  contar dominios por llave en el grafo (`max_por_llave=None`; el parámetro queda para medir).
 - Consulta 2 (Cassandra): dominios distintos con señal por marca y semana ISO, dentro de cada régimen.
+- Recuento por llave compartida (D32/D37): el CLI lo aplica una vez sobre las filas leídas
+  (`procesamiento.campanas.aplicar_recuento`) antes de `separar`, del mapa y de `marcas_por_dia`, y la consulta 2
+  lo aplica con el mismo conjunto de llaves a lo que lee. Lo rebajado cuenta como mención.
 - Consulta 3 (Neo4j + Cassandra): certificados con señal por CA frente a las entradas `precert` de esa CA.
 - Mapa por estado: `analisis.estados.mapa`.
 
@@ -38,8 +42,8 @@ from analisis.supresion import celda, mediana_publicable
 from deteccion.catalogo import Catalogo, cargar_catalogo
 from deteccion.tasa_base import _utc
 from procesamiento.campanas import (EXCLUSIONES, EXCLUIR_LLAVES_DE_EXCLUIDOS, MAX_DOMINIOS_POR_CERT,
-                                    MAX_DOMINIOS_POR_LLAVE, UMBRAL_REVISION, Arista, aristas, cargar_exclusiones,
-                                    componentes)
+                                    MAX_DOMINIOS_POR_LLAVE, REGLA_RECUENTO, UMBRAL_REVISION, Arista,
+                                    aplicar_recuento, aristas, cargar_exclusiones, componentes, se_rebaja)
 from procesamiento.cargar_neo4j import URI, hasta_utc
 from procesamiento.emisores import EMISORES, leer_mapa
 from procesamiento.estaticos import DEPENDENCIAS, cargar_dependencias
@@ -60,6 +64,9 @@ VEREDICTOS = frozenset({"candidata", "artefacto"})
 MIN_ENTRADAS_Q3 = 100_000  # con menos entradas `precert` en el denominador, `por_millon` es None
 _ID = re.compile(r"[a-z0-9][a-z0-9_.:-]*")  # el patrón `id` del esquema de agregados.json
 _ENCABEZADO = re.compile(r"(?://|--)\s*([a-z0-9_]+):\s*")
+# D32/D37: el tope por llave se aplica al cargar (`:Llave.compartida`); en el grafo no se vuelve a contar, porque las
+# filas rebajadas a mención ya no están y una llave cortada podría quedar bajo el tope. Solo para medir.
+MAX_POR_LLAVE_EN_GRAFO: int | None = None
 
 
 def cargar_bloques(ruta: Path) -> dict[str, str]:
@@ -165,14 +172,15 @@ Grupo = tuple[frozenset[str], int]  # (dominios con señal, acompañantes)
 
 
 def componentes_proyeccion(senal: set[str], certs: dict[str, set[str]], llaves: dict[str, tuple[set[str], bool]],
-                           max_por_llave: int | None = MAX_DOMINIOS_POR_LLAVE,
+                           max_por_llave: int | None = MAX_POR_LLAVE_EN_GRAFO,
                            excluir_llaves_de_excluidos: bool = EXCLUIR_LLAVES_DE_EXCLUIDOS) -> list[Grupo]:
     """El motor Python de la consulta 1, sobre la proyección ya leída de Neo4j.
 
     `senal`: los dominios con señal (todos entran, aunque queden solos). `certs`: certificado de la proyección →
     sus dominios. `llaves`: llave → (sus certificados de la proyección, si aparece en algún certificado de
-    plataforma). Los topes son los de `procesamiento.campanas.aristas`: una llave que aparece en un certificado
-    excluido (con `excluir_llaves_de_excluidos`) o que une más de `max_por_llave` dominios con señal no une nada.
+    plataforma), sin las `compartida` (las quita `_grupos_python`). Topes opcionales: una llave que aparece en un
+    certificado excluido (con `excluir_llaves_de_excluidos`) o que une más de `max_por_llave` dominios con señal no
+    une nada.
     """
     nodos = set(senal)
     salida: list[Arista] = []
@@ -197,7 +205,7 @@ def _registros(driver, bloque: str, **parametros) -> list:
 
 
 @contextmanager
-def proyeccion(driver, max_por_llave: int | None = MAX_DOMINIOS_POR_LLAVE,
+def proyeccion(driver, max_por_llave: int | None = MAX_POR_LLAVE_EN_GRAFO,
                excluir_llaves_de_excluidos: bool = EXCLUIR_LLAVES_DE_EXCLUIDOS) -> Iterator[str]:
     """Crea la proyección de GDS (agregación de Cypher, en memoria) con un nombre único y la borra al salir, aunque
     algo falle. Da el nombre."""
@@ -220,11 +228,12 @@ def _grupos_gds(driver, max_por_llave: int | None, excluir_llaves_de_excluidos: 
 def _grupos_python(driver, max_por_llave: int | None, excluir_llaves_de_excluidos: bool) -> list[Grupo]:
     senal = {r["dominio"] for r in _registros(driver, "dominios_senal")}
     certs = {r["cert"]: set(r["dominios"]) for r in _registros(driver, "certs_proyeccion")}
-    llaves = {r["llave"]: (set(r["certs"]), r["de_excluido"]) for r in _registros(driver, "llaves_proyeccion")}
+    llaves = {r["llave"]: (set(r["certs"]), r["de_excluido"]) for r in _registros(driver, "llaves_proyeccion")
+              if not r["compartida"]}  # D32/D37: como `NOT coalesce(l.compartida, false)` en la proyección de GDS
     return componentes_proyeccion(senal, certs, llaves, max_por_llave, excluir_llaves_de_excluidos)
 
 
-def grupos(driver, motor: Literal["gds", "python"] = "gds", max_por_llave: int | None = MAX_DOMINIOS_POR_LLAVE,
+def grupos(driver, motor: Literal["gds", "python"] = "gds", max_por_llave: int | None = MAX_POR_LLAVE_EN_GRAFO,
            excluir_llaves_de_excluidos: bool = EXCLUIR_LLAVES_DE_EXCLUIDOS) -> list[Grupo]:
     """Los componentes con sus dominios con señal (nombres: solo para seguir consultando, nunca se imprimen)."""
     if motor == "gds":
@@ -240,7 +249,7 @@ def _nativa(valor) -> datetime | None:
     return valor.to_native() if hasattr(valor, "to_native") else valor
 
 
-def consulta_1(driver, motor: Literal["gds", "python"] = "gds", max_por_llave: int | None = MAX_DOMINIOS_POR_LLAVE,
+def consulta_1(driver, motor: Literal["gds", "python"] = "gds", max_por_llave: int | None = MAX_POR_LLAVE_EN_GRAFO,
                excluir_llaves_de_excluidos: bool = EXCLUIR_LLAVES_DE_EXCLUIDOS) -> list[Campana]:
     """Los componentes de la proyección con sus atributos (vueltos a pedir a Neo4j). Solo lee."""
     gs = grupos(driver, motor, max_por_llave, excluir_llaves_de_excluidos)
@@ -373,9 +382,14 @@ def _llenar(periodos: dict[str, dict], vistos: dict[tuple[str, str], set[str]], 
     return periodos
 
 
-def consulta_2(sesion, marcas: Iterable[str], regimenes: list[Regimen]) -> dict:
+def consulta_2(sesion, marcas: Iterable[str], regimenes: list[Regimen], compartidas: frozenset[bytes] = frozenset(),
+               umbral: int | None = None) -> dict:
     """Por régimen, semana ISO («2026-W50») → {completa, marcas: marca → dominios distintos con nivel «senal»}.
-    Una consulta por marca y régimen, con la ventana del régimen (`analisis/consultas.cql`)."""
+    Una consulta por marca y régimen, con la ventana del régimen (`analisis/consultas.cql`). Con `compartidas` (las
+    llaves compartidas que el CLI contó sobre lo leído) y el `umbral` del catálogo, una fila que llega al umbral
+    solo por `llave_repetida` en una de esas llaves cuenta como mención (D32/D37)."""
+    if compartidas and umbral is None:
+        raise ValueError("consulta_2 con llaves compartidas necesita el umbral del catálogo")
     cql = cargar_bloques(CQL)["consulta_2"]
     marcas = list(marcas)
     salida = {}
@@ -386,6 +400,8 @@ def consulta_2(sesion, marcas: Iterable[str], regimenes: list[Regimen]) -> dict:
             for f in sesion.execute(cql, (marca, r.desde, r.hasta)):
                 cuando = _utc(f.detectado_en)
                 if (f.nivel or "senal") == "mencion" or not r.desde <= cuando < r.hasta:
+                    continue
+                if compartidas and se_rebaja(f.nivel, f.spki_sha256, f.score, f.evidencia, compartidas, umbral):
                     continue
                 vistos[(_semana(cuando), marca)].add(f.dominio)
         salida[r.id] = _llenar(periodos, vistos, marcas)
@@ -477,7 +493,8 @@ def consulta_3(driver, regimenes: list[Regimen], cob_por_regimen: dict[str, Cobe
 class Resultados:
     """Lo que se guarda en `datos/privado/consultas.json`: enteros sin suprimir, sin dominios, RFC ni nombres. Las
     Tareas 8 y 9 llenan `consulta_4` y `consulta_5`. `configuracion` dice con qué motor y topes salió la
-    consulta 1."""
+    consulta 1 y con qué regla se recontó (D32/D37); `limpieza` trae, además de `Limpieza`, las filas rebajadas a
+    mención (`rebajadas_por_llave_compartida`) y las llaves compartidas (`llaves_compartidas`)."""
     regimenes: list[Regimen] = field(default_factory=list)
     ventana_gob_mx: dict = field(default_factory=dict)
     cobertura: dict = field(default_factory=dict)
@@ -609,6 +626,12 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
                   "(`docker compose --profile analisis up -d --wait neo4j`)", file=sys.stderr)
             return 3
         carga = _registros(driver, "carga")
+        con_recuento = bool(carga) and (carga[0]["max_dominios_por_llave"], carga[0]["regla_recuento"]) == (
+            MAX_DOMINIOS_POR_LLAVE, REGLA_RECUENTO)
+        if not con_recuento:  # sin `:Llave.compartida` al día, la consulta 1 uniría por la llave compartida
+            print(f"ALTO: el grafo no se cargó con el tope por llave ({MAX_DOMINIOS_POR_LLAVE}) y el recuento de "
+                  "D32/D37 actuales; recarga con `python -m procesamiento.cargar_neo4j --reemplazar`", file=sys.stderr)
+            return 1
         hasta_carga = _nativa(carga[0]["hasta"]) if carga else None
         if hasta_carga is None or hasta_carga != hasta:
             cargado = _z(hasta_carga) if hasta_carga else "¿?"
@@ -621,9 +644,12 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
             from ingesta.conexion import conectar
 
             sesion = conectar("analista", os.environ["CASS_ANALISTA_PASS"])
-        filas = leer_senales_completas(sesion, marcas, desde=regimenes[0].desde, hasta=hasta)
+        leidas = leer_senales_completas(sesion, marcas, desde=regimenes[0].desde, hasta=hasta)
+        # D32/D37: las llaves compartidas se cuentan sobre lo leído; después, todo usa las filas recontadas.
+        umbral = cat.reglas.umbral
+        filas, compartidas, rebajadas = aplicar_recuento(leidas, cat.plataformas, exclusiones, umbral)
         limpias, limpieza = limpiar(filas)
-        _, excl = aristas(limpias, cat.plataformas, exclusiones)
+        _, excl = aristas(limpias, cat.plataformas, exclusiones, llaves_compartidas=compartidas)
         limpieza.certs_plataforma, limpieza.certs_multiinquilino = (excl["plataforma"] + excl["exclusion"],
                                                                     excl["multiinquilino"])
         senales, menciones = separar(filas)
@@ -638,16 +664,18 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
             cobertura={k: {"logs": len(next(x for x in regimenes if x.id == k).logs), "buckets": c.buckets,
                            "esperados": c.esperados, "faltantes": c.faltantes, "parse_errors": c.parse_errors}
                        for k, c in coberturas.items()},
-            limpieza=_plano(limpieza),
+            limpieza={**_plano(limpieza), "rebajadas_por_llave_compartida": rebajadas,
+                      "llaves_compartidas": len(compartidas)},
             menciones={"filas": len(menciones), "dominios": estados.menciones_excluidas},
             marcas_por_dia=marcas_por_dia(senales, regimenes, marcas),
             consulta_1=campanas,
             consulta_1_revisada=revisada,
-            consulta_2=consulta_2(sesion, marcas, regimenes),
+            consulta_2=consulta_2(sesion, marcas, regimenes, compartidas, umbral),
             consulta_3=consulta_3(driver, regimenes, coberturas, nombres),
             estados=estados,
             configuracion={"motor": opciones.motor, "max_por_cert": MAX_DOMINIOS_POR_CERT,
-                           "max_por_llave": MAX_DOMINIOS_POR_LLAVE,
+                           "max_por_llave": MAX_DOMINIOS_POR_LLAVE, "max_por_llave_en_grafo": MAX_POR_LLAVE_EN_GRAFO,
+                           "regla_recuento": REGLA_RECUENTO, "umbral": umbral,
                            "excluir_llaves_de_excluidos": EXCLUIR_LLAVES_DE_EXCLUIDOS,
                            "hasta_carga": _z(hasta_carga) if hasta_carga else None})
         guardar(r, opciones.privado, raiz_privada)

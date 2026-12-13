@@ -5,8 +5,10 @@
 // - entran los :Certificado {con_senal: true, plataforma: false} (la bandera `plataforma` incluye exclusiones y
 //   multiinquilinos), sus :Dominio por EN_CERT y sus :Llave por USA_LLAVE, sin dirección;
 // - todo :Dominio {senal: true} entra, aunque solo tenga certificados de plataforma (queda solo);
-// - una :Llave no entra si une más de $max_por_llave dominios con señal (null = sin tope) o, con
-//   $excluir_llaves_de_excluidos, si aparece en algún certificado de plataforma (D32/D37);
+// - una :Llave {compartida: true} no entra (D32/D37: el tope de 10 dominios con señal, contado al cargar sobre lo
+//   leído y antes del recuento; aquí no se vuelve a contar, porque las filas rebajadas a mención ya no están);
+// - por omisión no hay más topes: una :Llave tampoco entra si une más de $max_por_llave dominios con señal (null =
+//   sin tope; solo para medir) o, con $excluir_llaves_de_excluidos, si aparece en algún certificado de plataforma;
 // - los certificados que solo vienen de gob_mx (con_senal: false) no entran.
 
 // proyeccion_campanas:
@@ -18,7 +20,8 @@ CALL () {
   RETURN d AS origen, c AS destino
   UNION
   MATCH (l:Llave)<-[:USA_LLAVE]-(c:Certificado {con_senal: true, plataforma: false})
-  WHERE NOT ($excluir_llaves_de_excluidos AND EXISTS { (l)<-[:USA_LLAVE]-(:Certificado {plataforma: true}) })
+  WHERE NOT coalesce(l.compartida, false)
+    AND NOT ($excluir_llaves_de_excluidos AND EXISTS { (l)<-[:USA_LLAVE]-(:Certificado {plataforma: true}) })
   OPTIONAL MATCH (c)<-[:EN_CERT]-(d:Dominio {senal: true})
   WITH l, collect(DISTINCT c) AS certs, count(DISTINCT d) AS senales
   WHERE $max_por_llave IS NULL OR senales <= $max_por_llave
@@ -52,7 +55,8 @@ RETURN c.tbs_sha256 AS cert, collect(DISTINCT d.nombre) AS dominios
 MATCH (l:Llave)<-[:USA_LLAVE]-(c:Certificado {con_senal: true, plataforma: false})
 WITH l, collect(DISTINCT c.tbs_sha256) AS certs
 RETURN l.spki_sha256 AS llave, certs,
-       EXISTS { (l)<-[:USA_LLAVE]-(:Certificado {plataforma: true}) } AS de_excluido
+       EXISTS { (l)<-[:USA_LLAVE]-(:Certificado {plataforma: true}) } AS de_excluido,
+       coalesce(l.compartida, false) AS compartida
 
 // atributos_campanas:
 UNWIND $dominios AS nombre
@@ -71,4 +75,4 @@ RETURN ca.nombre AS ca, count(DISTINCT c) AS senales
 
 // carga:
 MATCH (c:Carga {id: "actual"})
-RETURN c.hasta AS hasta
+RETURN c.hasta AS hasta, c.max_dominios_por_llave AS max_dominios_por_llave, c.regla_recuento AS regla_recuento

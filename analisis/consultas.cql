@@ -6,4 +6,5 @@
 -- buckets con `ts_min` dentro del régimen.
 
 -- consulta_2:
-SELECT dominio, detectado_en, nivel FROM ct.senales WHERE marca = %s AND detectado_en >= %s AND detectado_en < %s
+SELECT dominio, detectado_en, nivel, spki_sha256, score, evidencia FROM ct.senales
+WHERE marca = %s AND detectado_en >= %s AND detectado_en < %s

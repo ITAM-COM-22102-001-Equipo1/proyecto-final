@@ -11,6 +11,12 @@ Un certificado de plataforma (algún SAN en una plataforma según `partes`, o qu
 gigante de dominios sin relación (Nowak et al., 2026). Dos topes por llave (`max_por_llave` y
 `excluir_llaves_de_excluidos`): André decidió D32/D37 el 13-dic, el primero en 10 y el segundo apagado.
 
+Recuento por llave compartida (D32/D37): una llave es compartida si el tope la corta, contado UNA vez sobre lo leído
+(`llaves_compartidas`) y antes de `recontar`, que pasa a «mencion» toda fila «senal» que llega al umbral solo por
+`llave_repetida` en una llave compartida. `aristas`, la carga a Neo4j (`:Llave.compartida`) y `analisis.consultas`
+usan ese mismo conjunto: si se volviera a contar sobre lo recontado, una llave de 12 dominios con 5 rebajados
+quedaría con 7 y uniría. Es una regla del análisis: lo que escribió el detector en `senales` no cambia.
+
 El CLI se conecta como `analista` (solo SELECT) y escribe un reporte con solo conteos, pasados por
 `analisis.supresion`: ningún dominio y ningún conteo de 1 a 4.
 """
@@ -20,7 +26,7 @@ import os
 import sys
 from collections import Counter, defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
@@ -36,6 +42,9 @@ EXCLUSIONES = ESTATICOS / "exclusiones_wcc.txt"
 MAX_DOMINIOS_POR_CERT = 10  # propuesta (D37): más claves distintas que esto = CDN, WAF o panel
 MAX_DOMINIOS_POR_LLAVE = 10  # D32/D37, decidido por André el 13-dic: una llave con más dominios con señal no une
 EXCLUIR_LLAVES_DE_EXCLUIDOS = False  # D32/D37, decidido por André el 13-dic (apagado) (lo usan aristas y analisis.consultas)
+# La regla del recuento, tal como se guarda en `:Carga` y en `consultas.json` (si cambia, cambia esta cadena).
+REGLA_RECUENTO = "senal con score - llave_repetida* < umbral en llave con mas de max_dominios_por_llave -> mencion"
+LLAVE_REPETIDA = "llave_repetida"  # prefijo de las claves de `evidencia` que suma la regla del detector
 UMBRAL_REVISION = 200  # el de la Tarea 7 (D32): solo se anota en el reporte
 _ETIQUETA_DE_PRUEBA = "zz"  # cualquier etiqueta válida sirve: solo se usa para ver dónde cae un nombre de abajo
 
@@ -137,7 +146,8 @@ def dominios_por_llave(senales: Iterable[SenalCompleta], plataformas: frozenset[
 
 def aristas(senales: Iterable[SenalCompleta], plataformas: frozenset[str], exclusiones: frozenset[str],
             max_por_cert: int | None = MAX_DOMINIOS_POR_CERT, max_por_llave: int | None = MAX_DOMINIOS_POR_LLAVE,
-            excluir_llaves_de_excluidos: bool = EXCLUIR_LLAVES_DE_EXCLUIDOS) -> tuple[list[Arista], Counter[str]]:
+            excluir_llaves_de_excluidos: bool = EXCLUIR_LLAVES_DE_EXCLUIDOS,
+            llaves_compartidas: frozenset[bytes] | None = None) -> tuple[list[Arista], Counter[str]]:
     """Aristas sin repetir y certificados excluidos por motivo. Las menciones no entran.
 
     Se deduplica por `tbs_sha256` antes de armar aristas (el mismo certificado en dos marcas o con dos dominios
@@ -148,6 +158,8 @@ def aristas(senales: Iterable[SenalCompleta], plataformas: frozenset[str], exclu
     dominios o más y no une se cuenta una vez en el mismo `Counter`:
     - `excluir_llaves_de_excluidos`: una llave vista en algún certificado excluido no une (`llave_de_excluido`).
     - `max_por_llave`: una llave con más dominios que eso no une (`llave_compartida`).
+    Con `llaves_compartidas` (el conjunto de `llaves_compartidas`, calculado antes de `recontar`), una llave no une si
+    está en él y `max_por_llave` no se usa: contar otra vez sobre lo recontado daría menos dominios.
     """
     r = _recorrer(senales, plataformas, exclusiones, max_por_cert)
     salida, excluidos = r.por_cert, r.excluidos
@@ -157,13 +169,56 @@ def aristas(senales: Iterable[SenalCompleta], plataformas: frozenset[str], exclu
         if excluir_llaves_de_excluidos and llave in r.llaves_excluidas:
             excluidos["llave_de_excluido"] += 1
             continue
-        if max_por_llave is not None and len(dominios) > max_por_llave:
+        if (llave in llaves_compartidas if llaves_compartidas is not None
+                else max_por_llave is not None and len(dominios) > max_por_llave):
             excluidos["llave_compartida"] += 1
             continue
         primero, *resto = sorted(dominios)
         for d in resto:
             salida[Arista(primero, d, "llave")] = None
     return list(salida), excluidos
+
+
+def llaves_compartidas(senales: Iterable[SenalCompleta], plataformas: frozenset[str], exclusiones: frozenset[str],
+                       max_por_cert: int | None = MAX_DOMINIOS_POR_CERT,
+                       max_por_llave: int | None = MAX_DOMINIOS_POR_LLAVE) -> frozenset[bytes]:
+    """Las llaves que el tope corta: más de `max_por_llave` dominios con señal, contados como en `aristas` (sin
+    menciones ni certificados excluidos, un dominio por certificado). Se calcula una vez, sobre lo leído y antes de
+    `recontar`; con `max_por_llave=None`, ninguna."""
+    if max_por_llave is None:
+        return frozenset()
+    return frozenset(k for k, ds in dominios_por_llave(senales, plataformas, exclusiones, max_por_cert).items()
+                     if len(ds) > max_por_llave)
+
+
+def se_rebaja(nivel: str | None, spki_sha256: bytes | None, score: int, evidencia: dict[str, int] | None,
+              compartidas: frozenset[bytes], umbral: int) -> bool:
+    """Una fila «senal» (o de nivel nulo) con llave compartida que sin `llave_repetida` queda bajo el umbral."""
+    if nivel == "mencion" or not spki_sha256 or spki_sha256 not in compartidas:
+        return False
+    return score - sum(v for k, v in (evidencia or {}).items() if k.startswith(LLAVE_REPETIDA)) < umbral
+
+
+def recontar(senales: Iterable[SenalCompleta], compartidas: frozenset[bytes],
+             umbral: int) -> tuple[list[SenalCompleta], int]:
+    """Las filas con nivel «mencion» donde `se_rebaja`, y cuántas cambiaron. Las demás salen tal cual."""
+    salida, rebajadas = [], 0
+    for s in senales:
+        if se_rebaja(s.nivel, s.spki_sha256, s.score, s.evidencia, compartidas, umbral):
+            s = replace(s, nivel="mencion")
+            rebajadas += 1
+        salida.append(s)
+    return salida, rebajadas
+
+
+def aplicar_recuento(filas: Iterable[SenalCompleta], plataformas: frozenset[str], exclusiones: frozenset[str],
+                     umbral: int) -> tuple[list[SenalCompleta], frozenset[bytes], int]:
+    """(filas recontadas, llaves compartidas, filas rebajadas), en el orden que exige la regla: las llaves se cuentan
+    sobre lo leído (después de `limpiar`, como las aristas) y luego se recuenta. Lo usan los tres CLI."""
+    filas = list(filas)
+    compartidas = llaves_compartidas(limpiar(filas)[0], plataformas, exclusiones)
+    recontadas, rebajadas = recontar(filas, compartidas, umbral)
+    return recontadas, compartidas, rebajadas
 
 
 def componentes(nodos: Iterable[str], aristas: Iterable[Arista]) -> list[frozenset[str]]:
@@ -267,17 +322,19 @@ def main(argv: list[str] | None = None, *, sesion=None, cat: Catalogo | None = N
         sesion = conectar("analista", os.environ["CASS_ANALISTA_PASS"])
     ahora = datetime.now(timezone.utc)
 
-    filas = leer_senales_completas(sesion, [m.id for m in cat.marcas])
-    limpias, l = limpiar(filas)
+    leidas = leer_senales_completas(sesion, [m.id for m in cat.marcas])
     exclusiones = cargar_exclusiones()
-    a, excl = aristas(limpias, cat.plataformas, exclusiones)
+    # D32/D37: las llaves compartidas se cuentan sobre lo leído; de aquí en adelante todo usa las filas recontadas.
+    filas, compartidas, rebajadas = aplicar_recuento(leidas, cat.plataformas, exclusiones, cat.reglas.umbral)
+    limpias, l = limpiar(filas)
+    a, excl = aristas(limpias, cat.plataformas, exclusiones, llaves_compartidas=compartidas)
     l.certs_plataforma, l.certs_multiinquilino = excl["plataforma"] + excl["exclusion"], excl["multiinquilino"]
     senales, _ = separar(filas)
     con_senal = {clave_del_dominio(s.dominio, cat.plataformas) or s.dominio for s in senales}
     comps = componentes(con_senal, a)
     tamanos = sorted((len(c & con_senal) for c in comps), reverse=True)
     mayor = min(comps, key=lambda c: (-len(c & con_senal), min(c)), default=frozenset())
-    por_llave = dominios_por_llave(limpias, cat.plataformas, exclusiones)
+    por_llave = dominios_por_llave(limpiar(leidas)[0], cat.plataformas, exclusiones)  # antes del recuento
     logs = sorted(f.log_id for f in sesion.execute("SELECT log_id FROM ct.checkpoints"))
     cob = cobertura(sesion, logs, datetime.min.replace(tzinfo=timezone.utc), ahora)
 
@@ -314,8 +371,14 @@ def main(argv: list[str] | None = None, *, sesion=None, cat: Catalogo | None = N
     lineas += ["## Llaves compartidas (para D32/D37)", "",
                "Tope de dominios por llave: "
                f"{'ninguno, cualquier llave une a todos sus dominios' if MAX_DOMINIOS_POR_LLAVE is None else MAX_DOMINIOS_POR_LLAVE}"
-               f" (D32/D37, decidido por André el 13-dic). Umbral de las reglas del catálogo: {cat.reglas.umbral}.", ""]
-    lineas += _tabla([("dominios con señal en el mayor grupo de una sola llave",
+               f" (D32/D37, decidido por André el 13-dic). Umbral de las reglas del catálogo: {cat.reglas.umbral}. "
+               "Una fila «senal» que llega al umbral solo por `llave_repetida` en una llave que pasa del tope cuenta "
+               "como mención en todo el reporte (las llaves se cuentan sobre lo leído, antes del recuento).", ""]
+    lineas += _tabla([(f"llaves con más de {MAX_DOMINIOS_POR_LLAVE} dominios con señal (no unen)",
+                       celda(len(compartidas))),
+                      ("filas «senal» que llegan al umbral solo por una llave compartida (cuentan como mención)",
+                       celda(rebajadas)),
+                      ("dominios con señal en el mayor grupo de una sola llave (antes del recuento)",
                        celda(max(map(len, por_llave.values()), default=0))),
                       ("componentes unidos solo por aristas por llave", celda(solo_por_llave(comps, a))),
                       ("dominios del componente mayor que bajan del umbral sin `llave_repetida`",

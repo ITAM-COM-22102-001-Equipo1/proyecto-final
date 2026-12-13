@@ -13,7 +13,7 @@ from analisis.consultas import (CQL, CYPHER, PREGUNTAS, RANGOS, REGIMENES, REVIS
                                 leer, marcas_por_dia, nombres_por_organizacion, resumen_campanas, revision_pendiente)
 from analisis.contrato import Prohibidos, acusaciones, fugas_en
 from analisis.estados import FilaEstado, MapaEstados
-from procesamiento.campanas import EXCLUIR_LLAVES_DE_EXCLUIDOS, MAX_DOMINIOS_POR_LLAVE
+from procesamiento.campanas import EXCLUIR_LLAVES_DE_EXCLUIDOS, MAX_DOMINIOS_POR_LLAVE, REGLA_RECUENTO
 from procesamiento.senales import Cobertura, SenalCompleta
 
 UTC = timezone.utc
@@ -232,7 +232,8 @@ class DriverFalso:
         elif nombre == "certs_proyeccion":
             registros = [{"cert": c, "dominios": ds} for c, ds in self.certs.items()]
         elif nombre == "llaves_proyeccion":
-            registros = [{"llave": k, "certs": cs, "de_excluido": e} for k, (cs, e) in self.llaves.items()]
+            registros = [{"llave": k, "certs": v[0], "de_excluido": v[1], "compartida": v[2] if len(v) > 2 else False}
+                         for k, v in self.llaves.items()]
         elif nombre == "atributos_campanas":
             registros = [{"dominio": d, "marcas": self.atributos[d][0], "certs": self.atributos[d][1]}
                          for d in parametros["dominios"]]
@@ -258,7 +259,8 @@ def test_consulta_1_python_respeta_el_tope_por_llave():
 
 
 def test_consulta_1_por_omision_usa_los_topes_de_campanas():
-    # D32/D37, decidido por André el 13-dic: tope de 10 por llave; la llave k1 (2 dominios con señal) sí une.
+    # D32/D37, decidido por André el 13-dic: tope de 10 por llave, aplicado al cargar (`:Llave.compartida`, contado
+    # sobre lo leído antes del recuento). En el grafo no se vuelve a contar: `max_por_llave` va en None.
     assert MAX_DOMINIOS_POR_LLAVE == 10 and EXCLUIR_LLAVES_DE_EXCLUIDOS is False
     d = DriverFalso()
     d.llaves = {"k1": (["c2", "c3"], True)}  # la llave también aparece en un certificado de plataforma
@@ -266,7 +268,23 @@ def test_consulta_1_por_omision_usa_los_topes_de_campanas():
     d = DriverFalso(falla_en="componentes_gds")
     with pytest.raises(RuntimeError):
         consulta_1(d, motor="gds")
-    assert d.llamadas[0][1]["max_por_llave"] == 10 and d.llamadas[0][1]["excluir_llaves_de_excluidos"] is False
+    assert d.llamadas[0][1]["max_por_llave"] is None and d.llamadas[0][1]["excluir_llaves_de_excluidos"] is False
+
+
+def test_llave_compartida_no_une_en_el_motor_python():
+    d = DriverFalso()
+    d.llaves = {"k1": (["c2", "c3"], False, True)}  # `:Llave {compartida: true}`: la cortó el tope al cargar
+    solos = [(1, 0), (1, 0), (1, 0), (1, 1)]  # D2 y D3 ya no se unen; D4 solo tiene un certificado de plataforma
+    assert sorted((c.dominios, c.acompanantes) for c in consulta_1(d, motor="python")) == solos
+    assert sorted((c.dominios, c.acompanantes) for c in consulta_1(d, motor="python", max_por_llave=None)) == solos
+
+
+def test_llave_compartida_no_entra_a_la_proyeccion_gds():
+    """La proyección de GDS deja fuera las :Llave con `compartida = true` antes de contar nada; el bloque del motor
+    python trae la bandera para filtrar igual."""
+    bloques = cargar_bloques(CYPHER)
+    assert "NOT coalesce(l.compartida, false)" in bloques["proyeccion_campanas"]
+    assert "coalesce(l.compartida, false) AS compartida" in bloques["llaves_proyeccion"]
 
 
 def test_proyeccion_gds_se_borra_aunque_falle():
@@ -289,7 +307,7 @@ def test_bloques_de_consulta_1_no_escriben():
 
 # --- consulta 2 y marcas por día ----------------------------------------------------------------------------------
 
-FilaQ2 = namedtuple("FilaQ2", "dominio detectado_en nivel")
+FilaQ2 = namedtuple("FilaQ2", "dominio detectado_en nivel spki_sha256 score evidencia", defaults=(None, 6, None))
 
 
 class SesionFalsa:
@@ -313,6 +331,19 @@ def test_consulta_2_semana_iso_y_sin_menciones():
     assert list(r["r1"]) == ["2026-W50", "2026-W51"]
     assert r["r1"]["2026-W50"]["marcas"] == {"bbva": 2, "hsbc": 0}  # D1 una vez; D2 (nivel nulo) cuenta
     assert r["r1"]["2026-W51"]["marcas"] == {"bbva": 1, "hsbc": 0}
+
+
+def test_consulta_2_aplica_el_recuento():
+    """Lo que llega al umbral solo por una llave compartida cuenta como mención también en la consulta 2."""
+    r1 = regimen("r1", datetime(2026, 12, 7, tzinfo=UTC), datetime(2026, 12, 14, tzinfo=UTC))
+    llave, otra = b"\x0c" * 32, b"\x0d" * 32
+    solo = {"marca_token": 3, "llave_repetida": 2}
+    filas = {"bbva": [FilaQ2(D1, datetime(2026, 12, 8, 3), "senal", llave, 5, solo),  # se rebaja
+                      FilaQ2(D2, datetime(2026, 12, 8, 3), None, llave, 6, {"marca_token": 4, "llave_repetida": 2}),
+                      FilaQ2(D3, datetime(2026, 12, 8, 3), "senal", otra, 5, solo)]}
+    r = consulta_2(SesionFalsa(filas), ["bbva"], [r1], frozenset({llave}), umbral=4)
+    assert r["r1"]["2026-W50"]["marcas"] == {"bbva": 2}  # D2 (sin la llave) y D3 (llave no compartida)
+    assert consulta_2(SesionFalsa(filas), ["bbva"], [r1])["r1"]["2026-W50"]["marcas"] == {"bbva": 3}
 
 
 def test_semana_parcial_marcada():
@@ -483,19 +514,21 @@ class SesionCliFalsa:
 
 
 class DriverCliFalso(DriverFalso):
-    def __init__(self, acceso="read-only", **kw):
+    def __init__(self, acceso="read-only", carga=None, **kw):
         super().__init__(**kw)
         self.acceso = acceso
+        self.carga = {"max_dominios_por_llave": MAX_DOMINIOS_POR_LLAVE, "regla_recuento": REGLA_RECUENTO,
+                      **(carga or {})}
 
     def execute_query(self, cypher, parametros=None, database_=None, **kw):
         if cypher.startswith("SHOW DATABASE"):
             return SimpleNamespace(records=[{"access": self.acceso}])
         if cypher == self.bloques["carga"]:
-            return SimpleNamespace(records=[{"hasta": datetime(2026, 12, 12, 15, tzinfo=UTC)}])
+            return SimpleNamespace(records=[{"hasta": datetime(2026, 12, 12, 15, tzinfo=UTC), **self.carga}])
         return super().execute_query(cypher, parametros, database_, **kw)
 
 
-def _cli(tmp_path, capsys, driver=None, faltantes=0):
+def _cli(tmp_path, capsys, driver=None, faltantes=0, extra=()):
     from analisis.consultas import main
     from deteccion.catalogo import cargar_catalogo
     from pathlib import Path
@@ -505,7 +538,7 @@ def _cli(tmp_path, capsys, driver=None, faltantes=0):
     senales = [FilaSenal("bbva", nb, D1, b"\x01" * 32, b"\x02" * 32, 6, {}, "0.2.0+abcd1234", [D1], "CN Uno", "DV",
                          nb, nb + timedelta(days=90), "log-a", 1, "09", 1, "senal"),
                FilaSenal("hsbc", nb, D2, b"\x03" * 32, b"\x04" * 32, 6, {}, "0.2.0+abcd1234", [D2], "CN Uno", "DV",
-                         nb, nb + timedelta(days=90), "log-a", 2, None, 3, "mencion")]
+                         nb, nb + timedelta(days=90), "log-a", 2, None, 3, "mencion"), *extra]
     conteos = [FilaConteo("log-a", 1, 65536, faltantes, 0, datetime(2026, 12, 10, 1),
                           {"CA Uno|precert": 200_000})]
     emisores = tmp_path / "emisores.csv"
@@ -539,6 +572,34 @@ def test_cli_escribe_resultados_y_solo_imprime_conteos(tmp_path, capsys):
     texto = salida.out + salida.err
     assert not any(d in texto for d in (D1, D2, D3, D4, "zq9otro.com"))
     assert str(ruta) in salida.out
+
+
+def test_cli_cuenta_lo_que_llega_por_llave_compartida_como_mencion(tmp_path, capsys):
+    """11 dominios con la misma llave, todos con estado: el tope la corta. Los 6 que solo llegan al umbral por
+    `llave_repetida` salen del mapa, de `marcas_por_dia` y de la consulta 2; los 5 que llegan sin ella se quedan."""
+    nb = datetime(2026, 12, 10, 6)
+    llave = b"\x0c" * 32
+    extra = [FilaSenal("banorte", nb, f"zq{i}norte.com", bytes([0x20 + i]) * 32, llave, 5 if i < 6 else 6,
+                       {"marca_token": 3 if i < 6 else 4, "llave_repetida": 2}, "0.2.0+abcd1234", [f"zq{i}norte.com"],
+                       "CN Uno", "DV", nb, nb + timedelta(days=90), "log-a", 10 + i, "09", 1, "senal")
+             for i in range(11)]
+    codigo, ruta, _ = _cli(tmp_path, capsys, extra=extra)
+    assert codigo == 0
+    r = leer(ruta)
+    assert r.marcas_por_dia["r1"]["2026-12-10"]["marcas"]["banorte"] == 5
+    assert r.consulta_2["r1"]["2026-W50"]["marcas"]["banorte"] == 5
+    assert r.estados.filas[8].nivel1 == 1 + 5  # D1 más los 5 que se quedan
+    assert r.menciones == {"filas": 1 + 6, "dominios": 1 + 6}
+    assert r.limpieza["rebajadas_por_llave_compartida"] == 6 and r.limpieza["llaves_compartidas"] == 1
+    assert r.limpieza["por_nivel"] == {"senal": 1 + 5, "mencion": 1 + 6}
+    assert r.configuracion["regla_recuento"] == REGLA_RECUENTO and r.configuracion["max_por_llave"] == 10
+
+
+def test_cli_alto_si_el_grafo_no_trae_el_recuento(tmp_path, capsys):
+    """Un grafo cargado sin `:Llave.compartida` (u otro tope) uniría por la llave compartida: no se consulta."""
+    for carga in ({"max_dominios_por_llave": None, "regla_recuento": None}, {"max_dominios_por_llave": 5}):
+        codigo, ruta, salida = _cli(tmp_path, capsys, driver=DriverCliFalso(carga=carga))
+        assert codigo == 1 and not ruta.exists() and "recarga" in salida.err
 
 
 def test_cli_exige_neo4j_en_solo_lectura(tmp_path, capsys):

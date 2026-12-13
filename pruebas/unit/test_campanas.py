@@ -8,9 +8,10 @@ from types import SimpleNamespace
 
 from deteccion.catalogo import cargar_catalogo
 from ingesta.dominios import normalizar_san
-from procesamiento.campanas import (EXCLUSIONES, MAX_DOMINIOS_POR_CERT, MAX_DOMINIOS_POR_LLAVE, Arista, aristas,
-                                    bajan_sin_llave_repetida, cargar_exclusiones, componentes, dominios_por_llave,
-                                    main, solo_por_llave)
+from procesamiento.campanas import (EXCLUSIONES, MAX_DOMINIOS_POR_CERT, MAX_DOMINIOS_POR_LLAVE, Arista,
+                                    aplicar_recuento, aristas, bajan_sin_llave_repetida, cargar_exclusiones,
+                                    componentes, dominios_por_llave, llaves_compartidas, main, recontar,
+                                    solo_por_llave)
 from procesamiento.senales import SenalCompleta
 
 PRUEBA = Path(__file__).resolve().parents[1] / "fixtures" / "catalogo_prueba"
@@ -139,6 +140,72 @@ def test_por_omision_una_llave_con_mas_de_10_dominios_no_une():
     assert excl == {"plataforma": 1, "llave_compartida": 1}
 
 
+# --- recuento por llave compartida (D32/D37) ------------------------------------------------------------------
+# Una fila «senal» que llega al umbral (4 en el catálogo de prueba) solo por `llave_repetida`, en una llave que el
+# tope corta, cuenta como mención. «Llave compartida» se calcula una sola vez, sobre lo leído y antes del recuento.
+
+def _con(s, score, evidencia):
+    return replace(s, score=score, evidencia=evidencia)
+
+
+def _solo_por_llave(s):  # 5 - 2 = 3 < 4: llega al umbral solo por la llave
+    return _con(s, 5, {"marca_token": 3, "llave_repetida": 2})
+
+
+def _sin_la_llave(s):  # 6 - 2 = 4: llega sin la llave
+    return _con(s, 6, {"marca_token": 4, "llave_repetida": 2})
+
+
+def test_llaves_compartidas_usa_el_tope():
+    otra = b"\x0d" * 32
+    filas = _misma_llave(11) + [senal(f"zq{i}pago.com", tbs=bytes([0x80 + i]) * 32, spki=otra) for i in range(10)]
+    assert llaves_compartidas(filas, PLAT, frozenset()) == frozenset({b"\x0c" * 32})  # 11 > 10; la otra, 10
+    assert llaves_compartidas(filas, PLAT, frozenset(), max_por_llave=9) == frozenset({b"\x0c" * 32, otra})
+    assert llaves_compartidas(filas, PLAT, frozenset(), max_por_llave=None) == frozenset()
+    # Cuenta como `aristas`: sin menciones y sin certificados de plataforma.
+    con_menciones = _misma_llave(10) + [senal("zq50banco.com", tbs=b"\xf0" * 32, spki=b"\x0c" * 32, nivel="mencion"),
+                                        _DE_PLATAFORMA_CON_LA_LLAVE]
+    assert llaves_compartidas(con_menciones, PLAT, frozenset()) == frozenset()
+
+
+def test_recontar_rebaja_solo_lo_que_llega_por_llave_compartida():
+    compartida, propia = b"\x0c" * 32, b"\x0d" * 32
+    filas = [_solo_por_llave(senal(D1, tbs=b"\x0a" * 32, spki=compartida)),  # se rebaja
+             _sin_la_llave(senal(D2, tbs=b"\x0b" * 32, spki=compartida)),  # llega sin la llave: se queda
+             _solo_por_llave(senal(D3, tbs=b"\x0e" * 32, spki=propia)),  # llave no compartida: se queda
+             _solo_por_llave(senal("zq4banco.com", tbs=b"\x0f" * 32, spki=compartida, nivel="mencion")),  # ya es
+             _con(senal("zq5banco.com", tbs=b"\x10" * 32, spki=compartida), 5,  # clave con sufijo, nivel nulo
+                  {"marca_token": 3, "llave_repetida:otra": 2}),
+             _solo_por_llave(senal("zq6banco.com", tbs=b"\x11" * 32, spki=None))]  # sin llave: se queda
+    filas[4] = replace(filas[4], nivel=None)
+    salida, rebajadas = recontar(filas, frozenset({compartida}), umbral=4)
+    assert rebajadas == 2
+    assert [s.nivel for s in salida] == ["mencion", "senal", "senal", "mencion", "mencion", "senal"]
+    assert salida[1] is filas[1] and salida[3] is filas[3]  # lo que no cambia sale tal cual
+    assert [s.score for s in salida] == [s.score for s in filas] and salida[0].evidencia == filas[0].evidencia
+    assert recontar(filas, frozenset(), umbral=4) == (filas, 0)
+
+
+def test_aristas_con_compartidas_precalculadas_no_recuenta():
+    """12 dominios con la llave: el tope la corta, 5 se rebajan a mención y quedan 7. Si `aristas` volviera a contar
+    sobre lo recontado, 7 <= 10 y la llave uniría; con el conjunto precalculado no une."""
+    filas = [(_solo_por_llave if i < 5 else _sin_la_llave)(s) for i, s in enumerate(_misma_llave(12))]
+    compartidas = llaves_compartidas(filas, PLAT, frozenset())
+    recontadas, rebajadas = recontar(filas, compartidas, umbral=4)
+    assert compartidas == frozenset({b"\x0c" * 32}) and rebajadas == 5
+    a, excl = aristas(recontadas, PLAT, frozenset(), llaves_compartidas=compartidas)
+    assert a == [] and excl["llave_compartida"] == 1
+    a, _ = aristas(recontadas, PLAT, frozenset())  # el error que se evita: contar otra vez da 7 y une
+    assert len(a) == 6
+    assert aplicar_recuento(filas, PLAT, frozenset(), umbral=4) == (recontadas, compartidas, 5)
+
+
+def test_aristas_con_compartidas_precalculadas_ignora_max_por_llave():
+    filas = _misma_llave(3)
+    a, excl = aristas(filas, PLAT, frozenset(), max_por_llave=1, llaves_compartidas=frozenset())
+    assert len(a) == 2 and excl["llave_compartida"] == 0
+
+
 def test_mencion_no_entra_a_las_aristas():
     a, excl = aristas([senal(D1, (D1, D2), nivel="mencion")], PLAT, frozenset())
     assert a == [] and sum(excl.values()) == 0
@@ -228,3 +295,20 @@ def test_medidas_para_d32_d37():
     assert max(map(len, dominios_por_llave(filas, PLAT, frozenset()).values())) == 3
     assert solo_por_llave(comps, a) == 1  # {D1, D2, D3}; {zq4, zq5} se une por certificado
     assert bajan_sin_llave_repetida(filas, comps[0], PLAT, umbral=4) == 1
+
+
+def test_cli_reporte_trae_el_recuento(tmp_path):
+    """11 dominios con la misma llave: el tope la corta y 6 filas que solo llegaban por ella cuentan como mención."""
+    filas = []
+    for i in range(11):
+        s = cruda(f"zq{i}banco.com", (f"zq{i}banco.com",), bytes([0x20 + i]) * 32)
+        s.score, s.evidencia = (5, {"marca_token": 3, "llave_repetida": 2}) if i < 6 else (6, {"marca_token": 4,
+                                                                                            "llave_repetida": 2})
+        filas.append(s)
+    reporte = tmp_path / "r.md"
+    assert main(["--resumen", "--reporte", str(reporte)], sesion=SesionFalsa(filas), cat=cargar_catalogo(PRUEBA)) == 0
+    texto = reporte.read_text(encoding="utf-8")
+    assert "| llaves con más de 10 dominios con señal (no unen) | <5 |" in texto
+    assert "| filas «senal» que llegan al umbral solo por una llave compartida (cuentan como mención) | 6 |" in texto
+    assert "| filas con nivel «mencion» | 6 |" in texto and "| filas con nivel «senal» | 5 |" in texto
+    assert "| aristas por llave | 0 |" in texto

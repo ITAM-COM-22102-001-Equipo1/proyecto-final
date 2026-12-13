@@ -14,7 +14,7 @@ import pytest
 
 from analisis.supresion import celda
 from deteccion.catalogo import cargar_catalogo
-from procesamiento.campanas import EXCLUSIONES, MAX_DOMINIOS_POR_CERT
+from procesamiento.campanas import EXCLUSIONES, MAX_DOMINIOS_POR_CERT, MAX_DOMINIOS_POR_LLAVE, REGLA_RECUENTO
 from procesamiento.cargar_neo4j import (CARGA, CLAVE_PROVEEDOR, CLAVES, CON_CELDA, ETIQUETAS, FUENTE_D29, REGLA_D28,
                                         RELACIONES, RFC_MORAL, _sha256, leer_conteos_reporte, version_codigo)
 from procesamiento.emisores import EMISORES
@@ -93,7 +93,16 @@ def test_grafo_cargado_con_la_configuracion_actual(solo_lectura):
     c = dict(r["c"])
     actual = {"sha256_exclusiones_wcc": _sha256(EXCLUSIONES), "sha256_emisores": _sha256(EMISORES),
               "sha256_dependencias": _sha256(DEPENDENCIAS), "max_dominios_por_cert": MAX_DOMINIOS_POR_CERT,
+              "max_dominios_por_llave": MAX_DOMINIOS_POR_LLAVE, "regla_recuento": REGLA_RECUENTO,
+              "umbral": cargar_catalogo().reglas.umbral,
               "regla_d28": REGLA_D28, "fuente_d29": FUENTE_D29, "version_codigo": version_codigo()}
     distintos = [k for k, v in actual.items() if c.get(k) != v]
     assert distintos == [], f"el grafo se cargó con otra configuración; recarga con --reemplazar: {distintos}"
     assert c.get("hasta") is not None
+
+
+def test_cada_llave_dice_si_es_compartida(solo_lectura):
+    """D32/D37: toda :Llave trae `compartida` (booleano, del conjunto calculado antes del recuento)."""
+    r = consulta(solo_lectura, "MATCH (l:Llave) RETURN count(l) AS total, "
+                               "sum(CASE WHEN l.compartida IN [true, false] THEN 0 ELSE 1 END) AS sin_bandera")[0]
+    assert r["total"] > 0 and r["sin_bandera"] == 0
