@@ -2,22 +2,25 @@
 
 from collections import Counter, namedtuple
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
 import yaml
 
-from analisis.consultas import (CQL, CYPHER, PREGUNTAS, RANGOS, REGIMENES, REVISION, UMBRAL_REVISION, Campana,
-                                FilaCA, Regimen, Resultados, cargar_bloques, cargar_regimenes, cerrar_regimenes,
-                                cargar_revision, combinar_q3, componentes_proyeccion, consulta_1, consulta_2,
-                                consulta_3, guardar, leer, marcas_por_dia, nombres_por_organizacion,
-                                operador_y_tramo, resumen_campanas, revision_pendiente)
-from analisis.contrato import Prohibidos, acusaciones, fugas_en
+from analisis.consultas import (CQL, CYPHER, PREGUNTAS, RANGOS, REGIMENES, REVISION, SIN_DEPENDENCIA_CLAVE,
+                                UMBRAL_REVISION, Campana, FilaCA, FilaQ4, GastoTI, Regimen, Resultados,
+                                cargar_bloques, cargar_regimenes, cerrar_regimenes, cargar_revision, combinar_q3,
+                                combinar_q4, componentes_proyeccion, consulta_1, consulta_2, consulta_3, consulta_4,
+                                gasto_ti, guardar, leer, marcas_por_dia, nombres_por_organizacion, operador_y_tramo,
+                                resumen_campanas, revision_pendiente)
+from analisis.contrato import SIN_DEPENDENCIA, Prohibidos, acusaciones, fugas_en
 from analisis.estados import FilaEstado, MapaEstados
 from procesamiento.campanas import EXCLUIR_LLAVES_DE_EXCLUIDOS, EXCLUSIONES, MAX_DOMINIOS_POR_LLAVE, REGLA_RECUENTO
 from procesamiento.cargar_neo4j import configuracion_carga
-from procesamiento.estaticos import DEPENDENCIAS
+from procesamiento.estaticos import DEPENDENCIAS, Dependencia
 from procesamiento.senales import Cobertura, SenalCompleta
+from pruebas.ficticios import RFC_DOS, RFC_UNO
 
 UTC = timezone.utc
 D1, D2, D3, D4 = "zq1banco.com", "zq2banco.com", "zq3pago.com", "zq4pago.com"
@@ -51,7 +54,7 @@ def test_bloque_repetido_falla(tmp_path):
 
 def test_bloques_del_repo_existen():
     assert {"proyeccion_campanas", "componentes_gds", "borrar_proyeccion", "dominios_senal", "certs_proyeccion",
-            "llaves_proyeccion", "atributos_campanas", "senales_por_ca"} <= set(cargar_bloques(CYPHER))
+            "llaves_proyeccion", "atributos_campanas", "senales_por_ca", "consulta_4"} <= set(cargar_bloques(CYPHER))
     assert "consulta_2" in cargar_bloques(CQL)
 
 
@@ -228,6 +231,7 @@ class DriverFalso:
         self.llamadas = []
         self.falla_en = falla_en
         self.por_ca = por_ca or {}
+        self.q4: list[dict] = []
         nb = datetime(2026, 12, 10, 1, tzinfo=UTC)
         self.senal = [D1, D2, D3, D4]
         self.certs = {"c1": [D1, "zq9otro.com"], "c2": [D2], "c3": [D3]}  # c4 (de D4) es de plataforma
@@ -258,6 +262,8 @@ class DriverFalso:
                          for d in parametros["dominios"]]
         elif nombre == "senales_por_ca":
             registros = [{"ca": ca, "senales": n} for ca, n in self.por_ca.get(parametros["desde"], {}).items()]
+        elif nombre == "consulta_4":
+            registros = self.q4
         return SimpleNamespace(records=registros)
 
 
@@ -530,6 +536,102 @@ def test_consulta_3_no_mezcla_regimenes():
     assert [(p["desde"], p["hasta"]) for n, p in d.llamadas if n == "senales_por_ca"] == [(c1, c2), (c2, fin)]
 
 
+# --- consulta 4 -------------------------------------------------------------------------------------------------
+
+ZQA = Dependencia("zqa.gob.mx", "00001", "ZQA", "Dependencia Ficticia A", "APF", "revisado")
+ZQB = Dependencia("zqb.gob.mx", "00001", "ZQA", "Dependencia Ficticia A", "APF", "revisado")  # misma clave
+ZQE = Dependencia("zqe.gob.mx", "EST-01-ZQE", "ZQE", "Estado Ficticio", "estatal", "revisado", "01")
+CERO = Decimal(0)
+
+
+def q4(clave, siglas, dependencia, subdominios=0, certificados=0, contratos=0, proveedores=0, monto=CERO,
+       proveedores_mxn=0, revisados=0):
+    return FilaQ4(clave=clave, siglas=siglas, dependencia=dependencia, subdominios=subdominios,
+                  certificados=certificados, contratos_ti=contratos, proveedores_ti=proveedores, monto_ti_mxn=monto,
+                  proveedores_ti_mxn=proveedores_mxn, dominios_revisados=revisados)
+
+
+def sin_dep(subdominios=0, certificados=0):
+    return q4(SIN_DEPENDENCIA_CLAVE, "", SIN_DEPENDENCIA, subdominios, certificados)
+
+
+def test_consulta_4_dominio_sin_mapa_va_a_sin_dependencia():
+    """zqx y zqy no tienen fila revisada (D31): sus 3 FQDN y sus 2 certificados (c3 está en los dos) van a «Sin
+    dependencia asignada», que solo lleva subdominios."""
+    subdominios = {"zqa.gob.mx": {"www.zqa.gob.mx"}, "zqx.gob.mx": {"a.zqx.gob.mx", "b.zqx.gob.mx"},
+                   "zqy.gob.mx": {"zqy.gob.mx"}}
+    certificados = {"zqa.gob.mx": {"c1"}, "zqx.gob.mx": {"c2", "c3"}, "zqy.gob.mx": {"c3"}}
+    assert combinar_q4(subdominios, certificados, {"zqa.gob.mx": ZQA}, {}) == [
+        q4("00001", "ZQA", "Dependencia Ficticia A", subdominios=1, certificados=1, revisados=1),
+        sin_dep(subdominios=3, certificados=2)]
+
+
+def test_dependencia_estatal_no_entra_al_cruce_apf():
+    """Un dominio estatal revisado no tiene fila en la consulta 4 ni cae en «Sin dependencia asignada»: va a la
+    capa gobmx_estatal del mapa (D33)."""
+    assert combinar_q4({"zqe.gob.mx": {"predial.zqe.gob.mx"}}, {"zqe.gob.mx": {"c1"}}, {"zqe.gob.mx": ZQE},
+                       {}) == [sin_dep()]
+
+
+def test_comodin_y_fqdn_repetido_cuentan_una_vez():
+    """`*.zqa.gob.mx` es `zqa.gob.mx`; `*.www.zqb.gob.mx` repite `www.zqb.gob.mx`; c2 está en los dos dominios de la
+    misma dependencia: 3 FQDN y 2 certificados."""
+    subdominios = {"zqa.gob.mx": {"*.zqa.gob.mx", "zqa.gob.mx", "www.zqa.gob.mx"},
+                   "zqb.gob.mx": {"www.zqb.gob.mx", "*.www.zqb.gob.mx"}}
+    certificados = {"zqa.gob.mx": {"c1", "c2"}, "zqb.gob.mx": {"c2"}}
+    assert combinar_q4(subdominios, certificados, {"zqa.gob.mx": ZQA, "zqb.gob.mx": ZQB}, {}) == [
+        q4("00001", "ZQA", "Dependencia Ficticia A", subdominios=3, certificados=2, revisados=2), sin_dep()]
+
+
+def test_dependencia_con_gasto_y_sin_subdominios_aparece_con_cero():
+    """00002 compra TI y no tiene dominio revisado: sale con 0 subdominios (y 0 dominios revisados, para que el
+    export distinga «sin revisar» de «sin subdominios»). El nombre del mapa revisado gana al de los contratos."""
+    gasto = {"00002": GastoTI("ZQC", "Dependencia Ficticia C", 3, 2, 1, Decimal("1500.50")),
+             "00001": GastoTI("ZQA-V", "Nombre de los contratos", 1, 1, 1, Decimal("10"))}
+    assert combinar_q4({"zqa.gob.mx": {"www.zqa.gob.mx"}}, {"zqa.gob.mx": {"c1"}}, {"zqa.gob.mx": ZQA},
+                       gasto) == [
+        q4("00001", "ZQA", "Dependencia Ficticia A", 1, 1, 1, 1, Decimal("10"), 1, 1),
+        q4("00002", "ZQC", "Dependencia Ficticia C", 0, 0, 3, 2, Decimal("1500.50"), 1, 0),
+        sin_dep()]
+
+
+def test_gasto_ti_cuenta_proveedores_distintos_y_solo_suma_mxn():
+    """4 contratos de 00001: 2 del mismo proveedor, uno en otra moneda (sin `importe_mxn`, D30 ii: no se suma, y
+    su proveedor no cuenta para la regla de 5 proveedores del monto) y uno de persona física (sin RFC)."""
+    base = {"clave": "00001", "siglas": "ZQA", "dependencia": "Dependencia Ficticia A"}
+    contratos = [{**base, "rfc": RFC_UNO, "importe_mxn": Decimal("100.25")},
+                 {**base, "rfc": RFC_UNO, "importe_mxn": Decimal("50")},
+                 {**base, "rfc": RFC_DOS, "importe_mxn": None},
+                 {**base, "rfc": None, "importe_mxn": Decimal("10")}]
+    assert gasto_ti(contratos) == {"00001": GastoTI("ZQA", "Dependencia Ficticia A", 4, 2, 1, Decimal("160.25"))}
+
+
+def test_consulta_4_pasa_la_ventana_con_desfase_utc_y_arma_filas():
+    from zoneinfo import ZoneInfo
+
+    d = DriverFalso()
+    d.q4 = [{"clave": SIN_DEPENDENCIA_CLAVE, "siglas": "", "dependencia": SIN_DEPENDENCIA, "subdominios": 4,
+             "certificados": 2, "contratos_ti": 0, "proveedores_ti": 0, "proveedores_ti_mxn": 0, "monto_ti_mxn": 0,
+             "dominios_revisados": 0},
+            {"clave": "00002", "siglas": "ZQC", "dependencia": "Dependencia Ficticia C", "subdominios": 0,
+             "certificados": 0, "contratos_ti": 3, "proveedores_ti": 2, "proveedores_ti_mxn": 1,
+             "monto_ti_mxn": 1500.5, "dominios_revisados": 0},
+            {"clave": "00001", "siglas": "ZQA", "dependencia": "Dependencia Ficticia A", "subdominios": 1,
+             "certificados": 1, "contratos_ti": 1, "proveedores_ti": 1, "proveedores_ti_mxn": 1, "monto_ti_mxn": 10.0,
+             "dominios_revisados": 1}]
+    desde = datetime(2026, 11, 21, tzinfo=ZoneInfo("UTC"))
+    filas = consulta_4(d, desde, datetime(2026, 12, 13, tzinfo=ZoneInfo("America/Mexico_City")))
+    assert filas == [q4("00001", "ZQA", "Dependencia Ficticia A", 1, 1, 1, 1, Decimal("10.00"), 1, 1),
+                     q4("00002", "ZQC", "Dependencia Ficticia C", 0, 0, 3, 2, Decimal("1500.50"), 1, 0),
+                     sin_dep(4, 2)]
+    [(nombre, parametros)] = d.llamadas
+    assert nombre == "consulta_4"
+    assert parametros["desde"].tzinfo is timezone.utc and parametros["desde"] == desde
+    assert parametros["hasta"] == datetime(2026, 12, 13, 6, tzinfo=timezone.utc)
+    assert parametros["hasta"].tzinfo is timezone.utc
+    assert (parametros["sin_clave"], parametros["sin_nombre"]) == (SIN_DEPENDENCIA_CLAVE, SIN_DEPENDENCIA)
+
+
 # --- resultados y preguntas --------------------------------------------------------------------------------------
 
 def test_resultados_ida_y_vuelta_a_json(tmp_path):
@@ -544,6 +646,7 @@ def test_resultados_ida_y_vuelta_a_json(tmp_path):
         consulta_1_revisada=True,
         consulta_2={"r1": {"2026-12-10": {"completa": False, "marcas": {"bbva": 5}}}},
         consulta_3=[FilaCA("r1", "CA Uno", 7, 1_000_000, 7.0)],
+        consulta_4=[q4("00001", "ZQA", "Dependencia Ficticia A", 1, 1, 1, 1, Decimal("1500.50"), 1, 1), sin_dep(4, 2)],
         estados=MapaEstados([FilaEstado("01", "Aguascalientes", 5, 0)], 3, 2, {"predial": 1}, {"01": 4}),
         configuracion={"motor": "gds", "max_por_llave": None})
     ruta = tmp_path / "privado" / "consultas.json"
@@ -688,6 +791,19 @@ def test_cli_cuenta_lo_que_llega_por_llave_compartida_como_mencion(tmp_path, cap
     assert r.limpieza["rebajadas_por_llave_compartida"] == 6 and r.limpieza["llaves_compartidas"] == 1
     assert r.limpieza["por_nivel"] == {"senal": 1 + 5, "mencion": 1 + 6}
     assert r.configuracion["regla_recuento"] == REGLA_RECUENTO and r.configuracion["max_por_llave"] == 10
+
+
+def test_cli_guarda_la_consulta_4_con_la_ventana_de_gobmx(tmp_path, capsys):
+    """La consulta 4 usa la ventana de gob_mx (--desde-gobmx → --hasta), no la de los regímenes."""
+    d = DriverCliFalso(por_ca={DESDE_R1: {"CA Uno": 3}})
+    d.q4 = [{"clave": SIN_DEPENDENCIA_CLAVE, "siglas": "", "dependencia": SIN_DEPENDENCIA, "subdominios": 4,
+             "certificados": 2, "contratos_ti": 0, "proveedores_ti": 0, "proveedores_ti_mxn": 0, "monto_ti_mxn": 0,
+             "dominios_revisados": 0}]
+    codigo, ruta, _ = _cli(tmp_path, capsys, driver=d)
+    assert codigo == 0
+    assert leer(ruta).consulta_4 == [sin_dep(4, 2)]
+    [parametros] = [p for n, p in d.llamadas if n == "consulta_4"]
+    assert (parametros["desde"], parametros["hasta"]) == (datetime(2026, 11, 21, tzinfo=UTC), HASTA_CLI)
 
 
 def test_cli_alto_si_el_grafo_no_trae_el_recuento(tmp_path, capsys):

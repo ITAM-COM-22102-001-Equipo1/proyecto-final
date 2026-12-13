@@ -1,4 +1,4 @@
-"""Consultas 1 y 3 sobre el grafo cargado en el Neo4j de producción (Plan 3, Tarea 7).
+"""Consultas 1, 3 y 4 sobre el grafo cargado en el Neo4j de producción (Plan 3, Tareas 7 y 8).
 
 Se corren EN LA VM, con la base en solo lectura y después de `python -m procesamiento.cargar_neo4j`:
 
@@ -9,12 +9,19 @@ Solo afirman conteos y booleanos: ningún dominio sale en un mensaje de error. L
 memoria para comparar los dos motores.
 """
 
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 
 import pytest
 
-from analisis.consultas import consulta_1, grupos, proyeccion, senales_por_ca
+from analisis.consultas import (combinar_q4, consulta_1, consulta_4, gasto_ti, grupos, proyeccion,
+                                senales_por_ca)
 from procesamiento.campanas import cargar_exclusiones
+from procesamiento.estaticos import DEPENDENCIAS, cargar_dependencias
+
+DESDE_GOBMX = datetime(2026, 11, 21, tzinfo=timezone.utc)  # inicio de la ventana de gob_mx (--desde-gobmx)
+TOLERANCIA = Decimal("0.05")  # `importe_mxn` es float en Neo4j: la suma del servidor y la de Python difieren en centavos
 
 
 def consulta(driver, cypher: str, **parametros) -> list:
@@ -122,3 +129,56 @@ def test_exclusiones_no_estan_en_senales(solo_lectura):
     r = consulta(solo_lectura, "MATCH (d:Dominio {senal: true}) WHERE d.nombre IN $sufijos RETURN count(d) AS n",
                  sufijos=sufijos)[0]
     assert r["n"] == 0
+
+
+# --- consulta 4 (Tarea 8) ---------------------------------------------------------------------------------------
+
+def _hasta_carga(driver) -> datetime:
+    return consulta(driver, "MATCH (c:Carga {id: 'actual'}) RETURN c.hasta AS hasta")[0]["hasta"].to_native()
+
+
+def _importe(valor) -> Decimal | None:
+    return None if valor is None else Decimal(str(valor))
+
+
+def test_consulta_4_cypher_coincide_con_python(solo_lectura):
+    """El bloque `consulta_4` (todo en Cypher) da lo mismo que `combinar_q4` sobre lo leído suelto: los FQDN y
+    certificados de la ventana de gob_mx por dominio, el mapa revisado (D31) y un renglón por contrato de TI."""
+    hasta = _hasta_carga(solo_lectura).astimezone(timezone.utc)
+    subdominios: dict[str, set[str]] = defaultdict(set)
+    certificados: dict[str, set[str]] = defaultdict(set)
+    for r in consulta(solo_lectura, "MATCH (d:Dominio)-[r:EN_CERT]->(c:Certificado) WHERE r.fqdns IS NOT NULL "
+                                    "AND c.not_before >= $desde AND c.not_before < $hasta "
+                                    "RETURN d.nombre AS dominio, r.fqdns AS fqdns, c.tbs_sha256 AS cert",
+                      desde=DESDE_GOBMX, hasta=hasta):
+        subdominios[r["dominio"]].update(r["fqdns"])
+        certificados[r["dominio"]].add(r["cert"])
+    contratos = [{"clave": r["clave"], "siglas": r["siglas"] or "", "dependencia": r["dependencia"] or "",
+                  "rfc": r["rfc"], "importe_mxn": _importe(r["importe"])}
+                 for r in consulta(solo_lectura, "MATCH (c:Contrato)-[:DE]->(dep:Dependencia {orden: 'APF'}) "
+                                                 "OPTIONAL MATCH (p:Proveedor)-[:GANO]->(c) "
+                                                 "RETURN dep.clave AS clave, dep.siglas AS siglas, "
+                                                 "dep.nombre AS dependencia, p.rfc AS rfc, c.importe_mxn AS importe")]
+    python = combinar_q4(subdominios, certificados, cargar_dependencias(DEPENDENCIAS, solo_revisadas=True),
+                         gasto_ti(contratos))
+    cypher = consulta_4(solo_lectura, DESDE_GOBMX, hasta)
+
+    def sin_monto(f):
+        return (f.clave, f.siglas, f.dependencia, f.subdominios, f.certificados, f.contratos_ti, f.proveedores_ti,
+                f.proveedores_ti_mxn, f.dominios_revisados)
+
+    assert len(python) == len(cypher), f"{len(python)} renglones en Python, {len(cypher)} en Cypher"
+    pares = list(zip(sorted(python, key=lambda f: f.clave), sorted(cypher, key=lambda f: f.clave)))
+    distintos = sum(sin_monto(a) != sin_monto(b) or abs(a.monto_ti_mxn - b.monto_ti_mxn) > TOLERANCIA
+                    for a, b in pares)
+    assert distintos == 0, f"{distintos} renglones distintos entre Cypher y Python"
+    assert sum(f.subdominios for f in cypher) > 0
+
+
+def test_consulta_4_suma_igual_a_contratos_cargados(solo_lectura):
+    """La suma de `contratos_ti` es el número de :Contrato con DE a una dependencia APF: ningún contrato se cuenta
+    dos veces ni se pierde (el renglón «Sin dependencia asignada» no lleva contratos)."""
+    n = consulta(solo_lectura, "MATCH (c:Contrato)-[:DE]->(:Dependencia {orden: 'APF'}) "
+                               "RETURN count(DISTINCT c) AS n")[0]["n"]
+    filas = consulta_4(solo_lectura, DESDE_GOBMX, _hasta_carga(solo_lectura))
+    assert n > 0 and sum(f.contratos_ti for f in filas) == n

@@ -1,4 +1,4 @@
-"""Consultas 1 a 3 y mapa por estado (Plan 3, Tarea 7; spec §5.4, §5.5 y §5.6b).
+"""Consultas 1 a 4 y mapa por estado (Plan 3, Tareas 7 y 8; spec §5.4, §5.5 y §5.6b).
 
     ~/.local/bin/uv run --env-file .env python -m analisis.consultas --regimenes analisis/regimenes.yaml \\
         --desde-gobmx 2026-11-21 --hasta 2026-12-16T15:00Z --privado datos/privado/consultas.json
@@ -16,6 +16,9 @@
   trae un SAN de gob.mx, «probablemente oficial») cuenta como mención.
 - Consulta 3 (Neo4j + Cassandra): certificados con señal por CA frente a las entradas `precert` de esa CA (por
   operador de log, sumando sus tramos de vencimiento; se toma el operador con más).
+- Consulta 4 (Neo4j): por dependencia APF, subdominios gob.mx con certificado nuevo en la ventana de gob_mx
+  (--desde-gobmx → --hasta) junto a sus contratos de TI de 2023 a 2026 (`FilaQ4`). Los dominios sin fila revisada
+  (D31) van a «Sin dependencia asignada»; los estatales, a la capa gobmx_estatal del mapa.
 - Mapa por estado: `analisis.estados.mapa`.
 
 Las series nunca unen dos regímenes (`analisis/regimenes.yaml`, D38). Todo se guarda crudo (enteros sin suprimir)
@@ -38,12 +41,13 @@ from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, fields, replace
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal
 
 import yaml
 
-from analisis.contrato import RAIZ
+from analisis.contrato import RAIZ, SIN_DEPENDENCIA
 from analisis.estados import FilaEstado, MapaEstados, mapa
 from analisis.supresion import celda, mediana_publicable
 from deteccion.catalogo import Catalogo, cargar_catalogo
@@ -54,7 +58,7 @@ from procesamiento.campanas import (EXCLUSIONES, EXCLUIR_LLAVES_DE_EXCLUIDOS, MA
                                     se_rebaja_por_gobmx)
 from procesamiento.cargar_neo4j import URI, configuracion_carga, diferencias_carga, hasta_utc
 from procesamiento.emisores import EMISORES, leer_mapa
-from procesamiento.estaticos import DEPENDENCIAS, cargar_dependencias
+from procesamiento.estaticos import DEPENDENCIAS, Dependencia, cargar_dependencias
 from procesamiento.senales import (Cobertura, SenalCompleta, cobertura, leer_gob_mx, leer_senales_completas, limpiar,
                                    separar)
 
@@ -520,6 +524,133 @@ def consulta_3(driver, regimenes: list[Regimen], cob_por_regimen: dict[str, Cobe
     return filas
 
 
+# --- consulta 4 -------------------------------------------------------------------------------------------------
+
+SIN_DEPENDENCIA_CLAVE = "sin_dependencia"  # clave de la fila «Sin dependencia asignada» (`contrato.SIN_DEPENDENCIA`)
+CENTAVO = Decimal("0.01")
+
+
+def a_decimal(valor) -> Decimal:
+    """Un importe de Neo4j (float, o el entero 0 de una suma vacía) como Decimal a centavos. `:Contrato.importe_mxn`
+    se guarda como float (Tarea 6): la suma puede traer error de menos de un centavo."""
+    if valor is None:
+        return Decimal(0).quantize(CENTAVO)
+    return Decimal(str(valor)).quantize(CENTAVO)
+
+
+@dataclass(frozen=True)
+class GastoTI:
+    """El gasto de TI de una dependencia APF (2023-2026): contratos, proveedores distintos (personas morales; los
+    contratos de persona física no tienen proveedor), proveedores con algún contrato en MXN y suma en MXN (otra
+    moneda no se suma, D30 ii)."""
+    siglas: str
+    dependencia: str
+    contratos: int
+    proveedores: int
+    proveedores_mxn: int
+    monto_mxn: Decimal
+
+
+@dataclass(frozen=True)
+class FilaQ4:
+    """Un renglón crudo de la consulta 4 (sin suprimir; `exportar_agregados` aplica celda, grupo y montos).
+
+    - `clave`: clave de institución APF, o `SIN_DEPENDENCIA_CLAVE` para «Sin dependencia asignada» (`dependencia` =
+      `contrato.SIN_DEPENDENCIA`, `siglas` vacío): los dominios gob_mx sin fila revisada en el mapa (D31). Ese
+      renglón solo lleva subdominios y certificados; sus cifras de contratos son 0. Siempre sale, aunque sea en 0.
+    - `subdominios`: FQDN distintos (sin `*.`) con certificado emitido en la ventana de gob_mx. Un FQDN pertenece a
+      un solo dominio registrado, así que los renglones suman el total de la ventana (sin los estatales).
+      `certificados`: certificados distintos de la ventana; no suman (un certificado puede cubrir dominios de dos
+      dependencias).
+    - `contratos_ti`, `proveedores_ti`, `monto_ti_mxn`: contratos de TI de 2023 a 2026 (sin ventana: se muestran
+      junto a los subdominios, nunca como cociente). `proveedores_ti_mxn` = proveedores con importe en MXN: es el
+      conteo que decide si el monto se publica (5 o más), porque un proveedor solo en otra moneda no aporta al monto.
+    - `dominios_revisados`: dominios del mapa revisado de la dependencia. Con 0, sus subdominios (si tiene) están en
+      «Sin dependencia asignada»: «0 subdominios» quiere decir «sin dominio revisado», no «sin subdominios».
+    Solo dependencias APF: las estatales van a la capa gobmx_estatal del mapa (D33). Orden: más subdominios, más
+    contratos, clave; «Sin dependencia asignada» al final.
+    """
+    clave: str
+    siglas: str
+    dependencia: str
+    subdominios: int
+    certificados: int
+    contratos_ti: int
+    proveedores_ti: int
+    monto_ti_mxn: Decimal
+    proveedores_ti_mxn: int
+    dominios_revisados: int
+
+
+def gasto_ti(contratos: Iterable[dict]) -> dict[str, GastoTI]:
+    """Clave → `GastoTI`, desde contratos sueltos (`clave`, `siglas`, `dependencia`, `rfc` o None, `importe_mxn` o
+    None). Oráculo del bloque `consulta_4`: siglas y nombre son los del primer contrato de cada clave."""
+    datos: dict[str, dict] = {}
+    for c in contratos:
+        d = datos.setdefault(c["clave"], {"siglas": c["siglas"], "dependencia": c["dependencia"], "contratos": 0,
+                                          "proveedores": set(), "mxn": set(), "monto": Decimal(0)})
+        d["contratos"] += 1
+        if c["rfc"] is not None:
+            d["proveedores"].add(c["rfc"])
+        if c["importe_mxn"] is not None:
+            d["monto"] += c["importe_mxn"]
+            if c["rfc"] is not None:
+                d["mxn"].add(c["rfc"])
+    return {k: GastoTI(d["siglas"], d["dependencia"], d["contratos"], len(d["proveedores"]), len(d["mxn"]),
+                       d["monto"]) for k, d in datos.items()}
+
+
+def _sin_comodin(fqdn: str) -> str:
+    f = fqdn.strip().lower()
+    return f[2:] if f.startswith("*.") else f
+
+
+def _orden_q4(f: FilaQ4) -> tuple:
+    return (f.clave == SIN_DEPENDENCIA_CLAVE, -f.subdominios, -f.contratos_ti, f.clave)
+
+
+def combinar_q4(subdominios: dict[str, set[str]], certificados: dict[str, set[str]],
+                dependencias: dict[str, Dependencia], gasto: dict[str, GastoTI]) -> list[FilaQ4]:
+    """Oráculo de la consulta 4 en Python (pura).
+
+    `subdominios`: dominio registrado → FQDN de la ventana (con o sin `*.`); `certificados`: dominio registrado →
+    certificados de la ventana; `dependencias`: el mapa revisado (dominio → `Dependencia`, D31); `gasto`: clave APF
+    → `GastoTI`. Sale un renglón por cada dependencia APF del mapa revisado o con gasto, y uno de «Sin dependencia
+    asignada» con los dominios sin fila revisada. Un dominio revisado que no es APF (estatal) no sale."""
+    apf: dict[str, tuple[str, str, set[str]]] = {}
+    for dominio, d in dependencias.items():
+        if d.orden == "APF":
+            apf.setdefault(d.clave, (d.siglas, d.nombre, set()))[2].add(dominio)
+
+    def juntar(dominios: Iterable[str]) -> tuple[int, int]:
+        dominios = list(dominios)
+        fqdns = {_sin_comodin(f) for x in dominios for f in subdominios.get(x, ())}
+        return len(fqdns), len({c for x in dominios for c in certificados.get(x, ())})
+
+    filas = []
+    for clave in set(apf) | set(gasto):
+        g = gasto.get(clave)
+        siglas, nombre, dominios = apf[clave] if clave in apf else (g.siglas, g.dependencia, set())
+        n_sub, n_cert = juntar(dominios)
+        filas.append(FilaQ4(clave, siglas, nombre, n_sub, n_cert, g.contratos if g else 0, g.proveedores if g else 0,
+                            g.monto_mxn if g else Decimal(0), g.proveedores_mxn if g else 0, len(dominios)))
+    sin_revisar = (set(subdominios) | set(certificados)) - set(dependencias)
+    n_sub, n_cert = juntar(sin_revisar)
+    filas.append(FilaQ4(SIN_DEPENDENCIA_CLAVE, "", SIN_DEPENDENCIA, n_sub, n_cert, 0, 0, Decimal(0), 0, 0))
+    return sorted(filas, key=_orden_q4)
+
+
+def consulta_4(driver, desde: datetime, hasta: datetime) -> list[FilaQ4]:
+    """El bloque `consulta_4` (todo se agrega en Cypher), con `desde <= not_before < hasta` (la ventana de gob_mx).
+    Las fechas pasan por `_registros`, que las manda con desfase UTC."""
+    filas = [FilaQ4(r["clave"], r["siglas"], r["dependencia"], r["subdominios"], r["certificados"], r["contratos_ti"],
+                    r["proveedores_ti"], a_decimal(r["monto_ti_mxn"]), r["proveedores_ti_mxn"],
+                    r["dominios_revisados"])
+             for r in _registros(driver, "consulta_4", desde=desde, hasta=hasta, sin_clave=SIN_DEPENDENCIA_CLAVE,
+                                 sin_nombre=SIN_DEPENDENCIA)]
+    return sorted(filas, key=_orden_q4)
+
+
 # --- resultados -------------------------------------------------------------------------------------------------
 
 @dataclass
@@ -539,7 +670,7 @@ class Resultados:
     consulta_1_revisada: bool = False
     consulta_2: dict = field(default_factory=dict)
     consulta_3: list[FilaCA] = field(default_factory=list)
-    consulta_4: Any = None
+    consulta_4: list[FilaQ4] = field(default_factory=list)
     consulta_5: Any = None
     estados: MapaEstados | None = None
     configuracion: dict = field(default_factory=dict)
@@ -555,13 +686,15 @@ def _de_iso(t: str | None) -> datetime | None:
 
 def a_json(r: Resultados) -> dict:
     return {
-        **{k: v for k, v in asdict(r).items() if k not in ("regimenes", "consulta_1", "consulta_3", "estados")},
+        **{k: v for k, v in asdict(r).items()
+           if k not in ("regimenes", "consulta_1", "consulta_3", "consulta_4", "estados")},
         "regimenes": [{"id": x.id, "desde": _iso(x.desde), "hasta": _iso(x.hasta),
                        "detector_version": x.detector_version, "logs": list(x.logs)} for x in r.regimenes],
         "consulta_1": [{"dominios": c.dominios, "acompanantes": c.acompanantes, "senales": c.senales,
                         "marcas": sorted(c.marcas), "desde": _iso(c.desde), "hasta": _iso(c.hasta)}
                        for c in r.consulta_1],
         "consulta_3": [asdict(f) for f in r.consulta_3],
+        "consulta_4": [{**asdict(f), "monto_ti_mxn": str(f.monto_ti_mxn)} for f in r.consulta_4],
         "estados": None if r.estados is None else asdict(r.estados),
     }
 
@@ -578,7 +711,8 @@ def de_json(d: dict) -> Resultados:
                             _de_iso(c["desde"]), _de_iso(c["hasta"])) for c in d.get("consulta_1", [])],
         consulta_1_revisada=d.get("consulta_1_revisada", False), consulta_2=d.get("consulta_2", {}),
         consulta_3=[FilaCA(**f) for f in d.get("consulta_3", [])],
-        consulta_4=d.get("consulta_4"), consulta_5=d.get("consulta_5"),
+        consulta_4=[FilaQ4(**{**f, "monto_ti_mxn": Decimal(f["monto_ti_mxn"])}) for f in d.get("consulta_4") or []],
+        consulta_5=d.get("consulta_5"),
         estados=None if e is None else MapaEstados([FilaEstado(**f) for f in e["filas"]], e["sin_estado"],
                                                    e["menciones_excluidas"], e["por_servicio"], e["gobmx_estatal"]),
         configuracion=d.get("configuracion", {}))
@@ -618,7 +752,7 @@ def _plano(limpieza) -> dict:
 
 def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalogo | None = None,
          raiz_privada: Path = PRIVADO) -> int:
-    args = argparse.ArgumentParser(description="Consultas 1 a 3 y mapa por estado (Neo4j en solo lectura y "
+    args = argparse.ArgumentParser(description="Consultas 1 a 4 y mapa por estado (Neo4j en solo lectura y "
                                                "Cassandra como analista); resultados crudos a datos/privado/.")
     args.add_argument("--regimenes", type=Path, default=REGIMENES)
     args.add_argument("--desde-gobmx", type=fecha_utc, required=True, help="inicio de la ventana de gob_mx (UTC)")
@@ -713,6 +847,7 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
             consulta_1_revisada=revisada,
             consulta_2=consulta_2(sesion, marcas, regimenes, compartidas, umbral),
             consulta_3=consulta_3(driver, regimenes, coberturas, nombres),
+            consulta_4=consulta_4(driver, opciones.desde_gobmx, hasta),
             estados=estados,
             configuracion={"motor": opciones.motor, "max_por_cert": MAX_DOMINIOS_POR_CERT,
                            "max_por_llave": MAX_DOMINIOS_POR_LLAVE, "max_por_llave_en_grafo": MAX_POR_LLAVE_EN_GRAFO,

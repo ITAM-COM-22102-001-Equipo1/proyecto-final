@@ -11,6 +11,14 @@
 //   sin tope; solo para medir) o, con $excluir_llaves_de_excluidos, si aparece en algún certificado de plataforma
 //   con señal (como `procesamiento.campanas.aristas`; los certificados que solo vienen de gob_mx no cuentan);
 // - los certificados que solo vienen de gob_mx (con_senal: false) no entran.
+//
+// Consulta 4 (Tarea 8): por cada :Dependencia {orden: "APF"} (de los contratos o del mapa revisado, D31), los FQDN
+// distintos (EN_CERT.fqdns: solo en las relaciones de gob_mx, normalizados y sin «*.») y los certificados con
+// not_before en la ventana de gob_mx de sus dominios (OPERA solo existe para las filas revisadas), y sus contratos de
+// TI (2023-2026, sin ventana): contratos, proveedores distintos, proveedores con importe en MXN y suma del importe en
+// MXN. Una fila más ($sin_clave) junta los dominios gob_mx sin OPERA (sin fila revisada). Los dominios estatales
+// revisados tienen OPERA y no son APF: no salen aquí (van a la capa gobmx_estatal del mapa). `+ [null]` deja una
+// fila por relación aunque `fqdns` venga vacío, para no perder su certificado; count(DISTINCT) no cuenta el null.
 
 // proyeccion_campanas:
 CALL () {
@@ -74,6 +82,36 @@ RETURN d.nombre AS dominio, marcas,
 MATCH (c:Certificado {con_senal: true})-[:EMITIDO_POR]->(ca:CA)
 WHERE c.not_before >= $desde AND c.not_before < $hasta
 RETURN ca.nombre AS ca, count(DISTINCT c) AS senales
+
+// consulta_4:
+MATCH (dep:Dependencia {orden: "APF"})
+CALL (dep) {
+  OPTIONAL MATCH (dep)-[:OPERA]->(d:Dominio)
+  RETURN count(DISTINCT d) AS dominios_revisados
+}
+CALL (dep) {
+  OPTIONAL MATCH (dep)-[:OPERA]->(:Dominio)-[r:EN_CERT]->(c:Certificado)
+  WHERE r.fqdns IS NOT NULL AND c.not_before >= $desde AND c.not_before < $hasta
+  UNWIND coalesce(r.fqdns, []) + [null] AS f
+  RETURN count(DISTINCT f) AS subdominios, count(DISTINCT c) AS certificados
+}
+CALL (dep) {
+  OPTIONAL MATCH (c:Contrato)-[:DE]->(dep)
+  OPTIONAL MATCH (p:Proveedor)-[:GANO]->(c)
+  RETURN count(DISTINCT c) AS contratos_ti, count(DISTINCT p) AS proveedores_ti,
+         count(DISTINCT CASE WHEN c.importe_mxn IS NOT NULL THEN p END) AS proveedores_ti_mxn,
+         sum(c.importe_mxn) AS monto_ti_mxn
+}
+RETURN dep.clave AS clave, coalesce(dep.siglas, "") AS siglas, coalesce(dep.nombre, "") AS dependencia,
+       subdominios, certificados, contratos_ti, proveedores_ti, proveedores_ti_mxn, monto_ti_mxn, dominios_revisados
+UNION ALL
+OPTIONAL MATCH (d:Dominio)-[r:EN_CERT]->(c:Certificado)
+WHERE r.fqdns IS NOT NULL AND c.not_before >= $desde AND c.not_before < $hasta
+  AND NOT EXISTS { (:Dependencia)-[:OPERA]->(d) }
+UNWIND coalesce(r.fqdns, []) + [null] AS f
+RETURN $sin_clave AS clave, "" AS siglas, $sin_nombre AS dependencia, count(DISTINCT f) AS subdominios,
+       count(DISTINCT c) AS certificados, 0 AS contratos_ti, 0 AS proveedores_ti, 0 AS proveedores_ti_mxn,
+       0 AS monto_ti_mxn, 0 AS dominios_revisados
 
 // carga:
 MATCH (c:Carga {id: "actual"})
