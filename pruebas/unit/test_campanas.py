@@ -8,10 +8,10 @@ from types import SimpleNamespace
 
 from deteccion.catalogo import cargar_catalogo
 from ingesta.dominios import normalizar_san
-from procesamiento.campanas import (EXCLUSIONES, MAX_DOMINIOS_POR_CERT, MAX_DOMINIOS_POR_LLAVE, Arista,
-                                    aplicar_recuento, aristas, bajan_sin_llave_repetida, cargar_exclusiones,
-                                    componentes, dominios_por_llave, llaves_compartidas, main, recontar,
-                                    solo_por_llave)
+from procesamiento.campanas import (EXCLUSIONES, MAX_DOMINIOS_POR_CERT, MAX_DOMINIOS_POR_LLAVE, REGLA_RECUENTO,
+                                    Arista, aplicar_recuento, aristas, bajan_sin_llave_repetida, cargar_exclusiones,
+                                    componentes, dominios_por_llave, llaves_compartidas, main, rebajar_por_gobmx,
+                                    recontar, se_rebaja_por_gobmx, solo_por_llave)
 from procesamiento.senales import SenalCompleta
 
 PRUEBA = Path(__file__).resolve().parents[1] / "fixtures" / "catalogo_prueba"
@@ -197,7 +197,58 @@ def test_aristas_con_compartidas_precalculadas_no_recuenta():
     assert a == [] and excl["llave_compartida"] == 1
     a, _ = aristas(recontadas, PLAT, frozenset())  # el error que se evita: contar otra vez da 7 y une
     assert len(a) == 6
-    assert aplicar_recuento(filas, PLAT, frozenset(), umbral=4) == (recontadas, compartidas, 5)
+    assert aplicar_recuento(filas, PLAT, frozenset(), umbral=4) == (recontadas, compartidas, 5, 0)
+
+
+# --- señal en un certificado con un SAN de gob.mx (decidido por André el 13-dic) ---------------------------------
+# La CA valida el control de cada SAN: quien obtuvo el certificado controla ese nombre de gob.mx, así que la fila
+# cuenta como mención («probablemente oficial»). Nombres inventados bajo gob.mx.
+GOB = "portal.zq9.gob.mx"
+
+
+def test_senal_con_san_de_gobmx_cuenta_como_mencion():
+    filas = [senal(D1, (D1, GOB), tbs=b"\x0a" * 32),  # se rebaja
+             replace(senal(D2, (D2, "*.zq9.gob.mx"), tbs=b"\x0b" * 32), nivel=None),  # nivel nulo = señal: se rebaja
+             senal(D3, (D3, GOB), tbs=b"\x0e" * 32, nivel="mencion")]  # ya es mención: no se cuenta
+    salida, rebajadas = rebajar_por_gobmx(filas)
+    assert rebajadas == 2 and [s.nivel for s in salida] == ["mencion", "mencion", "mencion"]
+    assert salida[2] is filas[2]
+    assert aplicar_recuento(filas, PLAT, frozenset(), umbral=4)[1:] == (frozenset(), 0, 2)
+
+
+def test_fila_con_dominio_propio_bajo_gobmx_no_se_toca():
+    fila = senal("zq8.gob.mx", ("zq8.gob.mx", GOB), tbs=b"\x0a" * 32)
+    assert not se_rebaja_por_gobmx(fila.nivel, fila.dominio, fila.sans)
+    assert rebajar_por_gobmx([fila]) == ([fila], 0)
+
+
+def test_fila_sin_san_de_gobmx_no_se_toca():
+    """Ni el ápice gob.mx (no es un dominio registrable) ni un nombre que solo contiene «gob.mx» cuentan."""
+    filas = [senal(D1, (D1, D2), tbs=b"\x0a" * 32), senal(D2, (D2, "gob.mx"), tbs=b"\x0b" * 32),
+             senal(D3, (D3, "zqgob.mx", "gob.mx.zq7banco.com"), tbs=b"\x0e" * 32)]
+    assert rebajar_por_gobmx(filas) == (filas, 0)
+
+
+def test_llaves_compartidas_se_cuentan_antes_de_rebajar_por_gobmx():
+    """11 dominios con la misma llave, 2 con un SAN de gob.mx: la llave se cuenta sobre lo leído (11 > 10) y queda
+    compartida, aunque después de la regla de gob.mx solo le queden 9 señales."""
+    filas = _misma_llave(11)
+    filas[:2] = [replace(s, sans=(s.dominio, GOB)) for s in filas[:2]]
+    recontadas, compartidas, por_llave, por_gobmx = aplicar_recuento(filas, PLAT, frozenset(), umbral=4)
+    assert compartidas == frozenset({b"\x0c" * 32}) and (por_llave, por_gobmx) == (0, 2)
+    assert sum(s.nivel == "mencion" for s in recontadas) == 2
+
+
+def test_una_fila_que_cumple_las_dos_reglas_cuenta_por_la_llave():
+    filas = [(_solo_por_llave if i == 0 else _sin_la_llave)(s) for i, s in enumerate(_misma_llave(11))]
+    filas[0] = replace(filas[0], sans=(filas[0].dominio, GOB))
+    _, _, por_llave, por_gobmx = aplicar_recuento(filas, PLAT, frozenset(), umbral=4)
+    assert (por_llave, por_gobmx) == (1, 0)
+
+
+def test_regla_recuento_nombra_la_regla_de_gobmx():
+    """`:Carga.regla_recuento` cambia con la regla: el CLI de consultas pide recargar un grafo cargado sin ella."""
+    assert "gob.mx" in REGLA_RECUENTO and "llave_repetida" in REGLA_RECUENTO
 
 
 def test_aristas_con_compartidas_precalculadas_ignora_max_por_llave():
@@ -312,3 +363,15 @@ def test_cli_reporte_trae_el_recuento(tmp_path):
     assert "| filas «senal» que llegan al umbral solo por una llave compartida (cuentan como mención) | 6 |" in texto
     assert "| filas con nivel «mencion» | 6 |" in texto and "| filas con nivel «senal» | 5 |" in texto
     assert "| aristas por llave | 0 |" in texto
+
+
+def test_cli_reporte_cuenta_lo_rebajado_por_san_de_gobmx(tmp_path):
+    filas = [cruda(f"zq{i}banco.com", (f"zq{i}banco.com", f"www.zq{i}.gob.mx"), bytes([0x20 + i]) * 32)
+             for i in range(6)]
+    filas += [cruda(f"zq{i}pago.com", (f"zq{i}pago.com",), bytes([0x40 + i]) * 32) for i in range(5)]
+    reporte = tmp_path / "r.md"
+    assert main(["--resumen", "--reporte", str(reporte)], sesion=SesionFalsa(filas), cat=cargar_catalogo(PRUEBA)) == 0
+    texto = reporte.read_text(encoding="utf-8")
+    assert ("| filas «senal» en un certificado con un SAN de gob.mx (cuentan como mención, probablemente oficial) "
+            "| 6 |") in texto
+    assert "| filas con nivel «mencion» | 6 |" in texto and "| filas con nivel «senal» | 5 |" in texto

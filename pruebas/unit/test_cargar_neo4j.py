@@ -451,6 +451,8 @@ class SesionCassandraFalsa:
         assert texto.lstrip().upper().startswith("SELECT")
         if "ct.senales" in texto:
             filas = [f for f in self.senales if f.marca == parametros[0]]
+            if "detectado_en >= %s" in texto:
+                filas = [f for f in filas if f.detectado_en.replace(tzinfo=timezone.utc) >= parametros[1]]
             if "detectado_en < %s" in texto:  # como Cassandra: el driver devuelve fechas sin zona, en UTC
                 filas = [f for f in filas if f.detectado_en.replace(tzinfo=timezone.utc) < parametros[-1]]
             return filas
@@ -606,8 +608,35 @@ def test_carga_registra_la_configuracion(tmp_path):
         "max_dominios_por_llave": MAX_DOMINIOS_POR_LLAVE, "regla_recuento": cn.REGLA_RECUENTO,
         "umbral": CAT.reglas.umbral,
         "regla_d28": cn.REGLA_D28, "fuente_d29": cn.FUENTE_D29, "version_codigo": cn.version_codigo(),
-        "hasta": datetime(2026, 12, 11, 15, tzinfo=timezone.utc)}
+        "desde": None, "hasta": datetime(2026, 12, 11, 15, tzinfo=timezone.utc)}
     assert carga["cargado_en"].tzinfo is not None
+    d = DriverFalso()
+    assert _cli(tmp_path / "x", d, "--desde", "2026-12-10T00:00Z", "--hasta", "2026-12-11T15:00Z")[0] == 0
+    [carga] = _filas_mandadas(d, "Carga")
+    assert carga["desde"] == datetime(2026, 12, 10, tzinfo=timezone.utc)
+
+
+def test_diferencias_de_carga_compara_toda_la_configuracion(tmp_path):
+    """Una sola comparación entre `:Carga` y la configuración actual: la usan el CLI de consultas y
+    test_grafo_cargado_con_la_configuracion_actual. Cada archivo, tope, regla y fecha que cambie aparece."""
+    rutas = [tmp_path / n for n in ("emisores.csv", "dependencias.csv", "exclusiones.txt")]
+    _estaticos(tmp_path)
+    esperada = cn.configuracion_carga(*rutas, umbral=4)
+    assert set(esperada) == {"sha256_exclusiones_wcc", "sha256_emisores", "sha256_dependencias",
+                             "max_dominios_por_cert", "max_dominios_por_llave", "regla_recuento", "umbral",
+                             "regla_d28", "fuente_d29", "version_codigo"}
+    carga = {"id": "actual", **esperada, "cargado_en": AHORA}
+    assert cn.diferencias_carga(carga, esperada) == []
+    for clave in esperada:
+        assert cn.diferencias_carga({**carga, clave: "otro"}, esperada) == [clave]
+    assert cn.diferencias_carga({k: v for k, v in carga.items() if k != "umbral"}, esperada) == ["umbral"]
+    # Fechas: el driver devuelve `neo4j.time.DateTime`; se comparan como datetime de Python.
+    desde = datetime(2026, 12, 10, tzinfo=timezone.utc)
+    nativa = SimpleNamespace(to_native=lambda: desde)
+    assert cn.diferencias_carga({"desde": nativa}, {"desde": desde}) == []
+    assert cn.diferencias_carga({"desde": None}, {"desde": desde}) == ["desde"]
+    assert cn.metadatos_carga(*rutas, desde=desde, hasta=AHORA, ahora=AHORA, umbral=4) == {
+        "id": "actual", **esperada, "desde": desde, "hasta": AHORA, "cargado_en": AHORA}
 
 
 def test_carga_recuenta_por_llave_compartida(tmp_path):
@@ -661,6 +690,48 @@ def test_carga_respeta_hasta(tmp_path):
     d = DriverFalso()
     assert _cli(tmp_path / "x", d, "--hasta", (tarde + timedelta(hours=1)).isoformat(), sesion=sesion)[0] == 0
     assert {D3, "zq9.gob.mx"} <= {f["nombre"] for f in _filas_mandadas(d, "Dominio")}
+
+
+def test_carga_respeta_desde_solo_en_senales(tmp_path):
+    """`--desde` corta las señales (y con ellas el conjunto de llaves compartidas), no `gob_mx`: la consulta 4 tiene su
+    propia ventana. Así el grafo cubre lo mismo que `analisis.consultas`, que lee desde el primer régimen."""
+    antes = AHORA - timedelta(days=1)
+    t_antes = b"\x0d" * 32
+    sesion = _sesion_con_datos(senales=[senal(D3, tbs=TBS3, detectado_en=antes, not_before=antes)],
+                               gob_mx=[gob("zq9.gob.mx", "www.zq9.gob.mx", tbs=t_antes, not_before=antes)])
+    d = DriverFalso()
+    desde = (AHORA - timedelta(hours=1)).isoformat()
+    assert _cli(tmp_path, d, "--desde", desde, sesion=sesion)[0] == 0
+    dominios = {f["nombre"]: f for f in _filas_mandadas(d, "Dominio")}
+    certs = {f["tbs_sha256"] for f in _filas_mandadas(d, "Certificado")}
+    assert D1 in dominios and D3 not in dominios and TBS3.hex() not in certs
+    assert "zq9.gob.mx" in dominios and t_antes.hex() in certs  # gob_mx no se corta
+    consultas = [c for c in sesion.consultas if "ct.senales" in c]
+    assert consultas and all("detectado_en >= %s" in c for c in consultas)
+    assert not any("not_before >=" in c for c in sesion.consultas if "ct.gob_mx" in c)
+
+
+@pytest.mark.parametrize("desde", ["2026-12-10T00:00", "2026-12-10", "2026-12-10T00:00-06:00"])
+def test_desde_exige_utc_con_zona(tmp_path, desde):
+    d = DriverFalso()
+    with pytest.raises(SystemExit):
+        _cli(tmp_path, d, "--desde", desde)
+    assert d.escrituras() == []
+
+
+def test_carga_rebaja_senal_con_san_de_gobmx(tmp_path):
+    """Decidido por André el 13-dic: la señal cuyo certificado trae un SAN de gob.mx es «probablemente oficial»: su
+    dominio no entra con señal y el certificado no es `con_senal`. Se cuenta aparte en el reporte."""
+    t_gob = b"\x0e" * 32
+    sesion = _sesion_con_datos(senales=[senal(D3, (D3, "www.zq9.gob.mx"), tbs=t_gob)])
+    d = DriverFalso()
+    codigo, reporte = _cli(tmp_path, d, sesion=sesion)
+    assert codigo == 0
+    con_senal = {f["nombre"] for f in _filas_mandadas(d, "Dominio") if f["senal"]}
+    assert con_senal == {D1} and t_gob.hex() not in {f["tbs_sha256"] for f in _filas_mandadas(d, "Certificado")}
+    texto = reporte.read_text()
+    assert ("| filas «senal» en un certificado con un SAN de gob.mx (cuentan como mención, probablemente oficial) "
+            "| 1 |") in texto
 
 
 @pytest.mark.parametrize("hasta", ["2026-12-11T15:00", "2026-12-11", "2026-12-11T15:00-06:00", "mañana"])

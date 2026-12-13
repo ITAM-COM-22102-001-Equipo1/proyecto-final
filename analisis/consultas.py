@@ -8,16 +8,23 @@
   proyección y la une con `procesamiento.campanas.componentes`. Los dos motores dejan fuera las `:Llave
   {compartida: true}` (D32/D37: el tope de 10, contado al cargar sobre lo leído y antes del recuento) y no vuelven a
   contar dominios por llave en el grafo (`max_por_llave=None`; el parámetro queda para medir).
-- Consulta 2 (Cassandra): dominios distintos con señal por marca y semana ISO, dentro de cada régimen.
-- Recuento por llave compartida (D32/D37): el CLI lo aplica una vez sobre las filas leídas
+- Consulta 2 (Cassandra): dominios distintos con señal por marca y día UTC, dentro de cada régimen (D38, decidida
+  por André el 13-dic: día a día). Cuenta lo mismo que `marcas_por_dia`, que lo calcula en memoria.
+- Recuento (D32/D37 y la regla de gob.mx del 13-dic): el CLI lo aplica una vez sobre las filas leídas
   (`procesamiento.campanas.aplicar_recuento`) antes de `separar`, del mapa y de `marcas_por_dia`, y la consulta 2
-  lo aplica con el mismo conjunto de llaves a lo que lee. Lo rebajado cuenta como mención.
-- Consulta 3 (Neo4j + Cassandra): certificados con señal por CA frente a las entradas `precert` de esa CA.
+  lo aplica con el mismo conjunto de llaves a lo que lee. Lo rebajado (por llave compartida o porque el certificado
+  trae un SAN de gob.mx, «probablemente oficial») cuenta como mención.
+- Consulta 3 (Neo4j + Cassandra): certificados con señal por CA frente a las entradas `precert` de esa CA (por
+  operador de log, sumando sus tramos de vencimiento; se toma el operador con más).
 - Mapa por estado: `analisis.estados.mapa`.
 
 Las series nunca unen dos regímenes (`analisis/regimenes.yaml`, D38). Todo se guarda crudo (enteros sin suprimir)
 en `datos/privado/consultas.json`: los reportes versionados salen de `exportar_agregados.armar`, ya suprimidos,
 nunca de aquí. Por pantalla solo salen conteos (por la celda) y la ruta del archivo privado.
+
+El CLI se detiene sin escribir si `(:Carga {id: "actual"})` no coincide con la corrida
+(`procesamiento.cargar_neo4j.diferencias_carga`: archivos de decisión, topes, regla del recuento, umbral, código,
+`desde` = el del primer régimen y `hasta` = --hasta), o si --hasta está en el futuro.
 """
 
 import argparse
@@ -43,8 +50,9 @@ from deteccion.catalogo import Catalogo, cargar_catalogo
 from deteccion.tasa_base import _utc
 from procesamiento.campanas import (EXCLUSIONES, EXCLUIR_LLAVES_DE_EXCLUIDOS, MAX_DOMINIOS_POR_CERT,
                                     MAX_DOMINIOS_POR_LLAVE, REGLA_RECUENTO, UMBRAL_REVISION, Arista,
-                                    aplicar_recuento, aristas, cargar_exclusiones, componentes, se_rebaja)
-from procesamiento.cargar_neo4j import URI, hasta_utc
+                                    aplicar_recuento, aristas, cargar_exclusiones, componentes, se_rebaja,
+                                    se_rebaja_por_gobmx)
+from procesamiento.cargar_neo4j import URI, configuracion_carga, diferencias_carga, hasta_utc
 from procesamiento.emisores import EMISORES, leer_mapa
 from procesamiento.estaticos import DEPENDENCIAS, cargar_dependencias
 from procesamiento.senales import (Cobertura, SenalCompleta, cobertura, leer_gob_mx, leer_senales_completas, limpiar,
@@ -64,6 +72,7 @@ VEREDICTOS = frozenset({"candidata", "artefacto"})
 MIN_ENTRADAS_Q3 = 100_000  # con menos entradas `precert` en el denominador, `por_millon` es None
 _ID = re.compile(r"[a-z0-9][a-z0-9_.:-]*")  # el patrón `id` del esquema de agregados.json
 _ENCABEZADO = re.compile(r"(?://|--)\s*([a-z0-9_]+):\s*")
+_TRAMO = re.compile(r"(?P<operador>.+?)(?P<tramo>\d{4}(?:h[12])?)")  # elephant2027h1 → elephant, 2027h1
 # D32/D37: el tope por llave se aplica al cargar (`:Llave.compartida`); en el grafo no se vuelve a contar, porque las
 # filas rebajadas a mención ya no están y una llave cortada podría quedar bajo el tope. Solo para medir.
 MAX_POR_LLAVE_EN_GRAFO: int | None = None
@@ -273,7 +282,9 @@ def consulta_1(driver, motor: Literal["gds", "python"] = "gds", max_por_llave: i
 
 
 def cargar_revision(ruta: Path = REVISION) -> list[dict]:
-    """`revision_componentes.yaml` (D32): lista de `{tamano_revisado, veredicto, nota}`; sin archivo, lista vacía."""
+    """`revision_componentes.yaml` (D32): lista de `{tamano_revisado, veredicto, nota}`; sin archivo, lista vacía.
+    Un veredicto solo vale para un componente de más de `UMBRAL_REVISION` dominios con señal: un tamaño menor es un
+    error de tecleo."""
     if not ruta.exists():
         return []
     datos = yaml.safe_load(ruta.read_text(encoding="utf-8")) or []
@@ -282,6 +293,9 @@ def cargar_revision(ruta: Path = REVISION) -> list[dict]:
     for i, r in enumerate(datos, 1):
         if not isinstance(r, dict) or not isinstance(r.get("tamano_revisado"), int):
             raise ValueError(f"{ruta.name}, entrada {i}: falta tamano_revisado (entero)")
+        if r["tamano_revisado"] <= UMBRAL_REVISION:
+            raise ValueError(f"{ruta.name}, entrada {i}: tamano_revisado debe pasar de {UMBRAL_REVISION} (solo se "
+                             "revisan a mano los componentes de más de 200 dominios con señal)")
         if r.get("veredicto") not in VEREDICTOS:
             raise ValueError(f"{ruta.name}, entrada {i}: el veredicto debe ser candidata o artefacto")
     return datos
@@ -354,25 +368,19 @@ def _inicio(d: date) -> datetime:
     return datetime(d.year, d.month, d.day, tzinfo=timezone.utc)
 
 
-def _semana(t: datetime) -> str:
-    anio, semana, _ = t.isocalendar()
-    return f"{anio}-W{semana:02d}"
-
-
-def _periodos(r: Regimen, dias: int) -> dict[str, dict]:
-    """Etiqueta → {completa, marcas} de cada día (dias=1) o semana ISO (dias=7) que toca el régimen. Completa = el
-    régimen cubre el periodo entero."""
+def _dias(r: Regimen) -> dict[str, dict]:
+    """Día UTC («2026-12-10») → {completa, marcas} de cada día que toca el régimen. Completa = el día entero
+    [00:00Z, 24:00Z) cae dentro del régimen; como la corrida cierra el régimen en su --hasta, un día completo
+    también acaba antes de --hasta."""
     _exigir_cerrado(r)
     d = r.desde.date()
-    if dias == 7:
-        d -= timedelta(days=d.weekday())
     ultimo = (r.hasta - timedelta(microseconds=1)).date()
     salida = {}
     while d <= ultimo:
         inicio = _inicio(d)
-        etiqueta = _semana(inicio) if dias == 7 else d.isoformat()
-        salida[etiqueta] = {"completa": inicio >= r.desde and inicio + timedelta(days=dias) <= r.hasta, "marcas": {}}
-        d += timedelta(days=dias)
+        salida[d.isoformat()] = {"completa": inicio >= r.desde and inicio + timedelta(days=1) <= r.hasta,
+                                 "marcas": {}}
+        d += timedelta(days=1)
     return salida
 
 
@@ -384,17 +392,22 @@ def _llenar(periodos: dict[str, dict], vistos: dict[tuple[str, str], set[str]], 
 
 def consulta_2(sesion, marcas: Iterable[str], regimenes: list[Regimen], compartidas: frozenset[bytes] = frozenset(),
                umbral: int | None = None) -> dict:
-    """Por régimen, semana ISO («2026-W50») → {completa, marcas: marca → dominios distintos con nivel «senal»}.
-    Una consulta por marca y régimen, con la ventana del régimen (`analisis/consultas.cql`). Con `compartidas` (las
-    llaves compartidas que el CLI contó sobre lo leído) y el `umbral` del catálogo, una fila que llega al umbral
-    solo por `llave_repetida` en una de esas llaves cuenta como mención (D32/D37)."""
+    """Por régimen, día UTC («2026-12-10») → {completa, marcas: marca → dominios distintos con nivel «senal»} (D38,
+    decidida por André el 13-dic: día a día; cuenta lo mismo que `marcas_por_dia`). Una consulta por marca y
+    régimen, con la ventana del régimen (`analisis/consultas.cql`). Una fila cuyo certificado trae un SAN de gob.mx
+    cuenta como mención («probablemente oficial»); con `compartidas` (las llaves compartidas que el CLI contó sobre
+    lo leído) y el `umbral` del catálogo, también una que llega al umbral solo por `llave_repetida` en una de esas
+    llaves (D32/D37).
+
+    `publico/CONTRATO.md` todavía describe `consulta_2` por semana; la Tarea 10 lleva estos días al campo `fecha`
+    del esquema (este bloque no cambia el contrato público)."""
     if compartidas and umbral is None:
         raise ValueError("consulta_2 con llaves compartidas necesita el umbral del catálogo")
     cql = cargar_bloques(CQL)["consulta_2"]
     marcas = list(marcas)
     salida = {}
     for r in regimenes:
-        periodos = _periodos(r, 7)
+        periodos = _dias(r)
         vistos: dict[tuple[str, str], set[str]] = defaultdict(set)
         for marca in marcas:
             for f in sesion.execute(cql, (marca, r.desde, r.hasta)):
@@ -403,7 +416,9 @@ def consulta_2(sesion, marcas: Iterable[str], regimenes: list[Regimen], comparti
                     continue
                 if compartidas and se_rebaja(f.nivel, f.spki_sha256, f.score, f.evidencia, compartidas, umbral):
                     continue
-                vistos[(_semana(cuando), marca)].add(f.dominio)
+                if se_rebaja_por_gobmx(f.nivel, f.dominio, f.sans or ()):
+                    continue
+                vistos[(cuando.date().isoformat(), marca)].add(f.dominio)
         salida[r.id] = _llenar(periodos, vistos, marcas)
     return salida
 
@@ -413,7 +428,7 @@ def marcas_por_dia(senales: list[SenalCompleta], regimenes: list[Regimen], marca
     cuenta solo en el régimen que contiene su `detectado_en`; una anterior al primero no cuenta."""
     salida = {}
     for r in regimenes:
-        periodos = _periodos(r, 1)
+        periodos = _dias(r)
         vistos: dict[tuple[str, str], set[str]] = defaultdict(set)
         presentes = list(marcas)
         for s in senales:
@@ -437,19 +452,29 @@ class FilaCA:
     por_millon: float | None
 
 
+def operador_y_tramo(log_id: str) -> tuple[str, str]:
+    """(operador, tramo de vencimiento) del id de un log: `parcelyard2027h1` → (`parcelyard`, `2027h1`). Un log sin
+    tramo al final es su propio operador, con tramo vacío."""
+    m = _TRAMO.fullmatch(log_id)
+    return (m["operador"], m["tramo"]) if m else (log_id, "")
+
+
 def combinar_q3(senales_por_ca: dict[str, int], cob: Cobertura, regimen: str,
                 nombres: dict[str, str] | None = None) -> list[FilaCA]:
     """Numerador (certificados con señal de cada CA, por su nombre público) frente al denominador: las entradas
-    `precert` de esa CA en el log donde tiene más. `nombres` lleva la organización de `conteos_bucket` a su nombre
-    público; varias organizaciones con el mismo nombre se suman dentro de cada log. Sin `nombres`, la organización
-    es el nombre. `por_millon` es None con menos de `MIN_ENTRADAS_Q3` entradas."""
-    por_log: Counter = Counter()
+    `precert` de esa CA por operador de log, sumando sus tramos de vencimiento, en el operador donde tiene más. Los
+    tramos (2027h1, 2027h2) de un operador guardan certificados distintos (cada uno va al tramo de su vencimiento),
+    así que se suman; dos operadores reciben casi los mismos certificados, así que se toma el mayor (aproxima
+    certificados distintos). `nombres` lleva la organización de `conteos_bucket` a su nombre público; varias
+    organizaciones con el mismo nombre se suman antes del máximo. Sin `nombres`, la organización es el nombre.
+    `por_millon` es None con menos de `MIN_ENTRADAS_Q3` entradas."""
+    por_operador: Counter = Counter()
     for (log, organizacion, tipo), n in cob.por_emisor_log.items():
         if tipo == "precert":
             nombre = nombres.get(organizacion, organizacion) if nombres is not None else organizacion
-            por_log[(nombre, log)] += n
+            por_operador[(nombre, operador_y_tramo(log)[0])] += n
     maximo: dict[str, int] = {}
-    for (nombre, _), n in por_log.items():
+    for (nombre, _), n in por_operador.items():
         maximo[nombre] = max(maximo.get(nombre, 0), n)
     filas = []
     for ca, n in senales_por_ca.items():
@@ -494,7 +519,8 @@ class Resultados:
     """Lo que se guarda en `datos/privado/consultas.json`: enteros sin suprimir, sin dominios, RFC ni nombres. Las
     Tareas 8 y 9 llenan `consulta_4` y `consulta_5`. `configuracion` dice con qué motor y topes salió la
     consulta 1 y con qué regla se recontó (D32/D37); `limpieza` trae, además de `Limpieza`, las filas rebajadas a
-    mención (`rebajadas_por_llave_compartida`) y las llaves compartidas (`llaves_compartidas`)."""
+    mención (`rebajadas_por_llave_compartida` y `rebajadas_por_gobmx`) y las llaves compartidas
+    (`llaves_compartidas`). `consulta_2` y `marcas_por_dia` van por día UTC (D38); la Tarea 10 los lleva a `fecha`."""
     regimenes: list[Regimen] = field(default_factory=list)
     ventana_gob_mx: dict = field(default_factory=dict)
     cobertura: dict = field(default_factory=dict)
@@ -600,12 +626,16 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
     if not opciones.privado.resolve().is_relative_to(raiz_privada.resolve()):
         args.error(f"--privado debe estar dentro de {raiz_privada}")
     hasta = opciones.hasta
+    if hasta > datetime.now(timezone.utc):
+        print(f"ALTO: --hasta ({_z(hasta)}) está en el futuro: marcaría como completos días que no han terminado",
+              file=sys.stderr)
+        return 1
     try:
         regimenes = cerrar_regimenes(cargar_regimenes(opciones.regimenes), hasta)
         nombres = nombres_por_organizacion(opciones.emisores)
         dependencias = cargar_dependencias(opciones.dependencias, solo_revisadas=True)
         exclusiones = cargar_exclusiones(opciones.exclusiones)
-        cargar_revision(opciones.revision)
+        revision = cargar_revision(opciones.revision)
     except ValueError as error:
         print(f"ALTO: {error}", file=sys.stderr)
         return 1
@@ -625,29 +655,32 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
             print(f"La base neo4j está en {acceso!r}: las consultas corren con la base en solo lectura "
                   "(`docker compose --profile analisis up -d --wait neo4j`)", file=sys.stderr)
             return 3
-        carga = _registros(driver, "carga")
-        con_recuento = bool(carga) and (carga[0]["max_dominios_por_llave"], carga[0]["regla_recuento"]) == (
-            MAX_DOMINIOS_POR_LLAVE, REGLA_RECUENTO)
-        if not con_recuento:  # sin `:Llave.compartida` al día, la consulta 1 uniría por la llave compartida
-            print(f"ALTO: el grafo no se cargó con el tope por llave ({MAX_DOMINIOS_POR_LLAVE}) y el recuento de "
-                  "D32/D37 actuales; recarga con `python -m procesamiento.cargar_neo4j --reemplazar`", file=sys.stderr)
-            return 1
-        hasta_carga = _nativa(carga[0]["hasta"]) if carga else None
-        if hasta_carga is None or hasta_carga != hasta:
-            cargado = _z(hasta_carga) if hasta_carga else "¿?"
-            print(f"Aviso: el grafo se cargó hasta {cargado} y --hasta es {_z(hasta)}: las consultas 1 y 3 leen el "
-                  "grafo; lo demás, Cassandra", file=sys.stderr)
-
         cat = cat or cargar_catalogo()
+        umbral = cat.reglas.umbral
+        # `:Carga` debe ser la configuración de esta corrida (la misma comparación que
+        # test_grafo_cargado_con_la_configuracion_actual) y la misma ventana de señales: si no, las consultas 1 y 3
+        # (grafo) no hablan de las mismas filas que lo demás (Cassandra).
+        registros = _registros(driver, "carga")
+        carga = dict(registros[0]["carga"]) if registros else {}
+        esperada = {**configuracion_carga(opciones.emisores, opciones.dependencias, opciones.exclusiones, umbral),
+                    "desde": regimenes[0].desde, "hasta": hasta}
+        distintas = diferencias_carga(carga, esperada)
+        if distintas:
+            print(f"ALTO: el grafo se cargó con otra configuración ({', '.join(distintas)}); recarga con "
+                  f"`python -m procesamiento.cargar_neo4j --reemplazar --desde {_z(regimenes[0].desde)} "
+                  f"--hasta {_z(hasta)}` (con los archivos y el código de esta corrida)", file=sys.stderr)
+            return 1
+        hasta_carga = _nativa(carga["hasta"])
+
         marcas = [m.id for m in cat.marcas]
         if sesion is None:
             from ingesta.conexion import conectar
 
             sesion = conectar("analista", os.environ["CASS_ANALISTA_PASS"])
         leidas = leer_senales_completas(sesion, marcas, desde=regimenes[0].desde, hasta=hasta)
-        # D32/D37: las llaves compartidas se cuentan sobre lo leído; después, todo usa las filas recontadas.
-        umbral = cat.reglas.umbral
-        filas, compartidas, rebajadas = aplicar_recuento(leidas, cat.plataformas, exclusiones, umbral)
+        # D32/D37: las llaves compartidas se cuentan sobre lo leído; después, todo usa las filas recontadas (también
+        # sin las señales con SAN de gob.mx, «probablemente oficiales»).
+        filas, compartidas, rebajadas, por_gobmx = aplicar_recuento(leidas, cat.plataformas, exclusiones, umbral)
         limpias, limpieza = limpiar(filas)
         _, excl = aristas(limpias, cat.plataformas, exclusiones, llaves_compartidas=compartidas)
         limpieza.certs_plataforma, limpieza.certs_multiinquilino = (excl["plataforma"] + excl["exclusion"],
@@ -665,7 +698,7 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
                            "esperados": c.esperados, "faltantes": c.faltantes, "parse_errors": c.parse_errors}
                        for k, c in coberturas.items()},
             limpieza={**_plano(limpieza), "rebajadas_por_llave_compartida": rebajadas,
-                      "llaves_compartidas": len(compartidas)},
+                      "rebajadas_por_gobmx": por_gobmx, "llaves_compartidas": len(compartidas)},
             menciones={"filas": len(menciones), "dominios": estados.menciones_excluidas},
             marcas_por_dia=marcas_por_dia(senales, regimenes, marcas),
             consulta_1=campanas,
@@ -677,13 +710,13 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
                            "max_por_llave": MAX_DOMINIOS_POR_LLAVE, "max_por_llave_en_grafo": MAX_POR_LLAVE_EN_GRAFO,
                            "regla_recuento": REGLA_RECUENTO, "umbral": umbral,
                            "excluir_llaves_de_excluidos": EXCLUIR_LLAVES_DE_EXCLUIDOS,
-                           "hasta_carga": _z(hasta_carga) if hasta_carga else None})
+                           "desde_carga": _z(regimenes[0].desde), "hasta_carga": _z(hasta_carga)})
         guardar(r, opciones.privado, raiz_privada)
     finally:
         if propio:
             driver.close()
 
-    resumen = resumen_campanas(campanas)
+    resumen = resumen_campanas(campanas, revision=revision)  # el mismo total que el export
     faltantes = sum(c.faltantes for c in coberturas.values())
     print(f"{celda(len(filas))} filas de senales en {len(regimenes)} régimen(es); {celda(resumen['total'])} "
           f"candidatos a campaña (3 o más dominios con señal, motor {opciones.motor}); revisión D32 "
@@ -700,3 +733,4 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
 
 if __name__ == "__main__":
     sys.exit(main())
+

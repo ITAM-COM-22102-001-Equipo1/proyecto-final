@@ -1,7 +1,8 @@
 """Modelo del grafo y carga a Neo4j (Plan 3, Tarea 6; spec §5.4).
 
     ~/.local/bin/uv run --env-file .env python -m procesamiento.cargar_neo4j --limpios datos/privado/limpios \\
-        [--reemplazar] [--hasta AAAA-MM-DDTHH:MMZ] --reporte pruebas/resultados/AAAA-MM-DD-HHMMZ-carga-neo4j.md
+        [--reemplazar] [--desde AAAA-MM-DDTHH:MMZ] [--hasta AAAA-MM-DDTHH:MMZ] \\
+        --reporte pruebas/resultados/AAAA-MM-DD-HHMMZ-carga-neo4j.md
 
 Modelo (spec §5.4 más `:Llave`, `:Lista69B` y `:Carga`):
 - `(:Dominio {nombre, senal, gob_mx})-[:EN_CERT {fqdns}]->(:Certificado {tbs_sha256, not_before, not_after,
@@ -16,14 +17,18 @@ Modelo (spec §5.4 más `:Llave`, `:Lista69B` y `:Carga`):
 - `(:Proveedor {rfc, situacion_69b, fecha_lista})-[:GANO]->(:Contrato {...})-[:DE]->(:Dependencia)`
 - `(:Proveedor)-[:EN_69B {situacion, fecha_presuncion, ...}]->(:Lista69B {corte})`
 - `(:Carga {id: "actual", sha256_exclusiones_wcc, sha256_emisores, sha256_dependencias, max_dominios_por_cert,
-  max_dominios_por_llave, regla_recuento, umbral, regla_d28, fuente_d29, version_codigo, hasta, cargado_en})`: con
-  qué se calcularon los valores que dependen de una decisión.
+  max_dominios_por_llave, regla_recuento, umbral, regla_d28, fuente_d29, version_codigo, desde, hasta, cargado_en})`:
+  con qué se calcularon los valores que dependen de una decisión. `diferencias_carga` lo compara con la
+  configuración actual (lo usan `analisis.consultas` y `test_grafo_cargado_con_la_configuracion_actual`).
 
 Solo entran filas «senal»: las menciones nunca llegan al grafo. Antes de armar el grafo se aplica el recuento por
 llave compartida (D32/D37, `procesamiento.campanas.aplicar_recuento`): una fila que llega al umbral solo por
-`llave_repetida` en una llave compartida es una mención más. Un certificado se marca `plataforma` con la misma
-regla que deja fuera sus aristas en `procesamiento.campanas` (plataforma, exclusión o multiinquilino). Solo
-personas morales: un contrato sin RFC no tiene `GANO`, y `:Proveedor` no lleva nombre.
+`llave_repetida` en una llave compartida es una mención más, y también una señal cuyo certificado trae un SAN bajo
+`.gob.mx` («probablemente oficial», decidido por André el 13-dic). `--desde` corta solo las señales (como
+`analisis.consultas`, que lee desde el primer régimen); `gob_mx` conserva su ventana para la consulta 4. Un
+certificado se marca `plataforma` con la misma regla que deja fuera sus aristas en `procesamiento.campanas`
+(plataforma, exclusión o multiinquilino). Solo personas morales: un contrato sin RFC no tiene `GANO`, y
+`:Proveedor` no lleva nombre.
 
 El CLI revisa que la base esté en escritura y que no haya nodos del modelo (o que se pida `--reemplazar`) antes de
 escribir. Por pantalla y en el reporte salen solo conteos de lo creado (y la carga falla si no es lo mandado); los
@@ -404,28 +409,45 @@ def _sha256(ruta: Path) -> str:
     return hashlib.sha256(ruta.read_bytes()).hexdigest()
 
 
-def metadatos_carga(emisores: Path, dependencias: Path, exclusiones: Path, hasta: datetime,
-                    ahora: datetime, umbral: int) -> dict:
-    """El nodo `:Carga {id: "actual"}`: con qué archivos y opciones se calcularon los valores que dependen de una
-    decisión (plataforma: exclusiones y MAX_DOMINIOS_POR_CERT; `:Llave.compartida` y las filas que entran:
-    MAX_DOMINIOS_POR_LLAVE, la regla del recuento y el umbral del catálogo; situacion_69b y fecha_lista: D28 y D29;
-    nombres de CA: emisores.csv; dependencias: el mapa revisado), qué código cargó y hasta cuándo se leyó el
-    stream."""
-    return {"id": CARGA, "sha256_exclusiones_wcc": _sha256(exclusiones), "sha256_emisores": _sha256(emisores),
+def configuracion_carga(emisores: Path, dependencias: Path, exclusiones: Path, umbral: int) -> dict:
+    """Con qué archivos y opciones se calculan los valores que dependen de una decisión (plataforma: exclusiones y
+    MAX_DOMINIOS_POR_CERT; `:Llave.compartida` y las filas que entran: MAX_DOMINIOS_POR_LLAVE, la regla del recuento
+    y el umbral del catálogo; situacion_69b y fecha_lista: D28 y D29; nombres de CA: emisores.csv; dependencias: el
+    mapa revisado) y qué código carga. Es lo que guarda `:Carga` y lo que `diferencias_carga` compara."""
+    return {"sha256_exclusiones_wcc": _sha256(exclusiones), "sha256_emisores": _sha256(emisores),
             "sha256_dependencias": _sha256(dependencias), "max_dominios_por_cert": MAX_DOMINIOS_POR_CERT,
             "max_dominios_por_llave": MAX_DOMINIOS_POR_LLAVE, "regla_recuento": REGLA_RECUENTO, "umbral": umbral,
-            "regla_d28": REGLA_D28, "fuente_d29": FUENTE_D29, "version_codigo": version_codigo(),
+            "regla_d28": REGLA_D28, "fuente_d29": FUENTE_D29, "version_codigo": version_codigo()}
+
+
+def metadatos_carga(emisores: Path, dependencias: Path, exclusiones: Path, desde: datetime | None, hasta: datetime,
+                    ahora: datetime, umbral: int) -> dict:
+    """El nodo `:Carga {id: "actual"}`: `configuracion_carga` más la ventana de las señales (`desde`, None = sin
+    límite; `hasta`) y la hora de la carga."""
+    return {"id": CARGA, **configuracion_carga(emisores, dependencias, exclusiones, umbral), "desde": desde,
             "hasta": hasta, "cargado_en": ahora}
 
 
+def _nativo(valor):
+    """Un `neo4j.time.DateTime` como `datetime` de Python; lo demás, tal cual."""
+    return valor.to_native() if hasattr(valor, "to_native") else valor
+
+
+def diferencias_carga(carga: dict, esperada: dict) -> list[str]:
+    """Las claves de `esperada` cuyo valor no es el de `:Carga` (una que falta cuenta como distinta), en orden. Con
+    alguna, el grafo se cargó con otra configuración y hay que recargar con --reemplazar antes de consultar."""
+    return sorted(k for k, v in esperada.items() if _nativo(carga.get(k)) != v)
+
+
 def hasta_utc(texto: str) -> datetime:
-    """`--hasta`: fecha y hora ISO con zona UTC (`2026-12-16T15:00Z` o `+00:00`). Sin zona o con otra, error."""
+    """`--desde` y `--hasta`: fecha y hora ISO con zona UTC (`2026-12-16T15:00Z` o `+00:00`). Sin zona o con otra,
+    error."""
     try:
         valor = datetime.fromisoformat(texto)
     except ValueError:
         raise argparse.ArgumentTypeError(f"no es una fecha y hora ISO: {texto!r}") from None
     if valor.utcoffset() != timedelta(0):
-        raise argparse.ArgumentTypeError(f"--hasta va en UTC con zona (por ejemplo 2026-12-16T15:00Z): {texto!r}")
+        raise argparse.ArgumentTypeError(f"la fecha va en UTC con zona (por ejemplo 2026-12-16T15:00Z): {texto!r}")
     return valor.astimezone(timezone.utc)
 
 
@@ -451,6 +473,11 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
     args.add_argument("--hasta", type=hasta_utc, default=None,
                       help="fecha y hora UTC con zona (2026-12-16T15:00Z): solo señales con detectado_en anterior y "
                            "certificados de gob_mx con not_before anterior; por omisión, la hora de la carga")
+    args.add_argument("--desde", type=hasta_utc, default=None,
+                      help="fecha y hora UTC con zona (2026-12-10T00:00Z): solo señales con detectado_en igual o "
+                           "posterior; no corta gob_mx. Debe ser el desde del primer régimen "
+                           "(analisis/regimenes.yaml): analisis.consultas se detiene si no coincide. Por omisión, "
+                           "sin límite")
     opciones = args.parse_args(argv)
 
     propio = driver is None
@@ -481,21 +508,26 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
         ahora = datetime.now(timezone.utc)
         hasta = opciones.hasta or ahora
         contratos, lectura = cargar_limpios(opciones.limpios)
-        leidas = leer_senales_completas(sesion, [m.id for m in cat.marcas], hasta=hasta)
+        if opciones.desde is not None and opciones.desde >= hasta:
+            print("ALTO: --desde debe ser anterior a --hasta", file=sys.stderr)
+            return 1
+        leidas = leer_senales_completas(sesion, [m.id for m in cat.marcas], desde=opciones.desde, hasta=hasta)
         gob_mx = leer_gob_mx(sesion, hasta=hasta)
         try:  # mensajes con CN, claves o conteos; nunca un RFC, un dominio con señal ni un proveedor
             emisores = cargar_emisores(opciones.emisores)
             dependencias = cargar_dependencias(opciones.dependencias, solo_revisadas=True)
             exclusiones = cargar_exclusiones(opciones.exclusiones)
-            # D32/D37: las llaves compartidas se cuentan sobre lo leído, antes del recuento; las rebajadas no entran.
-            filas, compartidas, rebajadas = aplicar_recuento(leidas, cat.plataformas, exclusiones, cat.reglas.umbral)
+            # D32/D37: las llaves compartidas se cuentan sobre lo leído, antes del recuento; las rebajadas (por llave
+            # compartida o por SAN de gob.mx) no entran.
+            filas, compartidas, rebajadas, por_gobmx = aplicar_recuento(leidas, cat.plataformas, exclusiones,
+                                                                        cat.reglas.umbral)
             grafo = armar_grafo(filas, gob_mx, contratos, lectura.filas, dependencias, emisores, cat.plataformas,
                                 exclusiones, lectura.corte, compartidas)
         except ValueError as error:
             print(f"ALTO: {error}", file=sys.stderr)
             return 1
         grafo.nodos["Carga"] = [metadatos_carga(opciones.emisores, opciones.dependencias, opciones.exclusiones,
-                                                hasta, ahora, cat.reglas.umbral)]
+                                                opciones.desde, hasta, ahora, cat.reglas.umbral)]
 
         por_etiqueta: dict[str, int] = {}
         if opciones.reemplazar:
@@ -510,13 +542,17 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
 
         senales, menciones = separar(filas)
         certs = grafo.nodos["Certificado"]
-        entradas = [("hasta (UTC; señales por detectado_en, gob_mx por not_before)", f"{hasta:%Y-%m-%d %H:%MZ}"),
+        entradas = [("desde (UTC; solo señales, por detectado_en)",
+                     f"{opciones.desde:%Y-%m-%d %H:%MZ}" if opciones.desde else "sin límite"),
+                    ("hasta (UTC; señales por detectado_en, gob_mx por not_before)", f"{hasta:%Y-%m-%d %H:%MZ}"),
                     ("filas de senales leídas", len(filas)), ("filas «senal» (después del recuento)", len(senales)),
                     ("filas «mencion» (con las rebajadas; no entran al grafo)", len(menciones)),
                     (f"llaves con más de {MAX_DOMINIOS_POR_LLAVE} dominios con señal (no unen; D32/D37)",
                      len(compartidas)),
                     ("filas «senal» que llegan al umbral solo por una llave compartida (cuentan como mención)",
                      rebajadas),
+                    ("filas «senal» en un certificado con un SAN de gob.mx (cuentan como mención, probablemente "
+                     "oficial)", por_gobmx),
                     ("filas de gob_mx leídas", len(gob_mx)),
                     (NO_REGISTRABLES, grafo.medidas[NO_REGISTRABLES]),
                     ("certificados con señal", sum(c["con_senal"] for c in certs)),

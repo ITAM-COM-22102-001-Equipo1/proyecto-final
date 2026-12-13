@@ -17,6 +17,10 @@ Recuento por llave compartida (D32/D37): una llave es compartida si el tope la c
 usan ese mismo conjunto: si se volviera a contar sobre lo recontado, una llave de 12 dominios con 5 rebajados
 quedaría con 7 y uniría. Es una regla del análisis: lo que escribió el detector en `senales` no cambia.
 
+Señal con SAN de gob.mx (decidido por André el 13-dic): una fila «senal» cuyo certificado también trae un nombre bajo
+`.gob.mx` (y cuyo dominio propio no lo está) cuenta como «mencion», «probablemente oficial»: la CA valida el control
+de cada SAN. Se aplica en `aplicar_recuento`, después del recuento por llave y con el mismo conjunto de llaves.
+
 El CLI se conecta como `analista` (solo SELECT) y escribe un reporte con solo conteos, pasados por
 `analisis.supresion`: ningún dominio y ningún conteo de 1 a 4.
 """
@@ -29,13 +33,13 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from analisis.supresion import CELDA_MINIMA, OTRAS, SUPRIMIDA, Conteo, celda, grupo
 from deteccion.catalogo import ESTATICOS, Catalogo, cargar_catalogo
 from deteccion.tokens import partes
 from deteccion.validacion import clave_del_dominio
-from ingesta.dominios import normalizar_san
+from ingesta.dominios import dominio_registrado, normalizar_san
 from procesamiento.senales import SenalCompleta, cobertura, leer_senales_completas, limpiar, separar
 
 EXCLUSIONES = ESTATICOS / "exclusiones_wcc.txt"
@@ -43,7 +47,9 @@ MAX_DOMINIOS_POR_CERT = 10  # propuesta (D37): más claves distintas que esto = 
 MAX_DOMINIOS_POR_LLAVE = 10  # D32/D37, decidido por André el 13-dic: una llave con más dominios con señal no une
 EXCLUIR_LLAVES_DE_EXCLUIDOS = False  # D32/D37, decidido por André el 13-dic (apagado) (lo usan aristas y analisis.consultas)
 # La regla del recuento, tal como se guarda en `:Carga` y en `consultas.json` (si cambia, cambia esta cadena).
-REGLA_RECUENTO = "senal con score - llave_repetida* < umbral en llave con mas de max_dominios_por_llave -> mencion"
+REGLA_RECUENTO = ("senal con score - llave_repetida* < umbral en llave con mas de max_dominios_por_llave -> mencion; "
+                  "senal (dominio propio fuera de .gob.mx) en certificado con un SAN bajo .gob.mx -> mencion "
+                  "(probablemente oficial)")
 LLAVE_REPETIDA = "llave_repetida"  # prefijo de las claves de `evidencia` que suma la regla del detector
 UMBRAL_REVISION = 200  # el de la Tarea 7 (D32): solo se anota en el reporte
 _ETIQUETA_DE_PRUEBA = "zz"  # cualquier etiqueta válida sirve: solo se usa para ver dónde cae un nombre de abajo
@@ -211,14 +217,51 @@ def recontar(senales: Iterable[SenalCompleta], compartidas: frozenset[bytes],
     return salida, rebajadas
 
 
+def _bajo_gobmx(nombre: str) -> bool:
+    """El dominio registrado del nombre (normalizado, como los SAN de `SenalCompleta`) termina en `.gob.mx`; el ápice
+    `gob.mx` no es registrable y no cuenta."""
+    registrado = dominio_registrado(normalizar_san(nombre) or nombre)
+    return registrado is not None and registrado.endswith(".gob.mx")
+
+
+def se_rebaja_por_gobmx(nivel: str | None, dominio: str, sans: Iterable[str]) -> bool:
+    """Una fila «senal» (o de nivel nulo) cuyo dominio no está bajo gob.mx y cuyo certificado trae un SAN que sí
+    (decidido por André el 13-dic): la CA valida el control de cada SAN, así que quien obtuvo el certificado
+    controla ese nombre de gob.mx y la fila es probablemente oficial."""
+    if nivel == "mencion" or _bajo_gobmx(dominio):
+        return False
+    return any(_bajo_gobmx(s) for s in sans)
+
+
+def rebajar_por_gobmx(senales: Iterable[SenalCompleta]) -> tuple[list[SenalCompleta], int]:
+    """Las filas con nivel «mencion» donde `se_rebaja_por_gobmx`, y cuántas cambiaron. Las demás salen tal cual."""
+    salida, rebajadas = [], 0
+    for s in senales:
+        if se_rebaja_por_gobmx(s.nivel, s.dominio, s.sans):
+            s = replace(s, nivel="mencion")
+            rebajadas += 1
+        salida.append(s)
+    return salida, rebajadas
+
+
+class Recuento(NamedTuple):
+    filas: list[SenalCompleta]
+    compartidas: frozenset[bytes]
+    rebajadas_por_llave: int
+    rebajadas_por_gobmx: int
+
+
 def aplicar_recuento(filas: Iterable[SenalCompleta], plataformas: frozenset[str], exclusiones: frozenset[str],
-                     umbral: int) -> tuple[list[SenalCompleta], frozenset[bytes], int]:
-    """(filas recontadas, llaves compartidas, filas rebajadas), en el orden que exige la regla: las llaves se cuentan
-    sobre lo leído (después de `limpiar`, como las aristas) y luego se recuenta. Lo usan los tres CLI."""
+                     umbral: int) -> Recuento:
+    """(filas recontadas, llaves compartidas, rebajadas por llave compartida, rebajadas por SAN de gob.mx), en el
+    orden que exige la regla: las llaves se cuentan UNA vez sobre lo leído (después de `limpiar`, como las aristas),
+    antes de cualquier rebaja; luego se rebaja por llave compartida y, de lo que sigue siendo señal, por SAN de
+    gob.mx. Una fila que cumple las dos reglas cuenta por la llave. Lo usan los tres CLI."""
     filas = list(filas)
     compartidas = llaves_compartidas(limpiar(filas)[0], plataformas, exclusiones)
-    recontadas, rebajadas = recontar(filas, compartidas, umbral)
-    return recontadas, compartidas, rebajadas
+    recontadas, por_llave = recontar(filas, compartidas, umbral)
+    recontadas, por_gobmx = rebajar_por_gobmx(recontadas)
+    return Recuento(recontadas, compartidas, por_llave, por_gobmx)
 
 
 def componentes(nodos: Iterable[str], aristas: Iterable[Arista]) -> list[frozenset[str]]:
@@ -325,7 +368,8 @@ def main(argv: list[str] | None = None, *, sesion=None, cat: Catalogo | None = N
     leidas = leer_senales_completas(sesion, [m.id for m in cat.marcas])
     exclusiones = cargar_exclusiones()
     # D32/D37: las llaves compartidas se cuentan sobre lo leído; de aquí en adelante todo usa las filas recontadas.
-    filas, compartidas, rebajadas = aplicar_recuento(leidas, cat.plataformas, exclusiones, cat.reglas.umbral)
+    filas, compartidas, rebajadas, por_gobmx = aplicar_recuento(leidas, cat.plataformas, exclusiones,
+                                                                cat.reglas.umbral)
     limpias, l = limpiar(filas)
     a, excl = aristas(limpias, cat.plataformas, exclusiones, llaves_compartidas=compartidas)
     l.certs_plataforma, l.certs_multiinquilino = excl["plataforma"] + excl["exclusion"], excl["multiinquilino"]
@@ -378,6 +422,8 @@ def main(argv: list[str] | None = None, *, sesion=None, cat: Catalogo | None = N
                        celda(len(compartidas))),
                       ("filas «senal» que llegan al umbral solo por una llave compartida (cuentan como mención)",
                        celda(rebajadas)),
+                      ("filas «senal» en un certificado con un SAN de gob.mx (cuentan como mención, probablemente "
+                       "oficial)", celda(por_gobmx)),
                       ("dominios con señal en el mayor grupo de una sola llave (antes del recuento)",
                        celda(max(map(len, por_llave.values()), default=0))),
                       ("componentes unidos solo por aristas por llave", celda(solo_por_llave(comps, a))),
@@ -398,3 +444,4 @@ def main(argv: list[str] | None = None, *, sesion=None, cat: Catalogo | None = N
 
 if __name__ == "__main__":
     sys.exit(main())
+

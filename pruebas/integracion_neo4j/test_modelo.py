@@ -8,15 +8,17 @@ Se corren EN LA VM, con la base en solo lectura y después de `python -m procesa
 Solo afirman conteos y booleanos: ningún dominio, RFC ni nombre sale en un mensaje de error.
 """
 
+from datetime import timezone
 from pathlib import Path
 
 import pytest
 
+from analisis.consultas import cargar_regimenes
 from analisis.supresion import celda
 from deteccion.catalogo import cargar_catalogo
-from procesamiento.campanas import EXCLUSIONES, MAX_DOMINIOS_POR_CERT, MAX_DOMINIOS_POR_LLAVE, REGLA_RECUENTO
-from procesamiento.cargar_neo4j import (CARGA, CLAVE_PROVEEDOR, CLAVES, CON_CELDA, ETIQUETAS, FUENTE_D29, REGLA_D28,
-                                        RELACIONES, RFC_MORAL, _sha256, leer_conteos_reporte, version_codigo)
+from procesamiento.campanas import EXCLUSIONES
+from procesamiento.cargar_neo4j import (CARGA, CLAVE_PROVEEDOR, CLAVES, CON_CELDA, ETIQUETAS, RELACIONES, RFC_MORAL,
+                                        configuracion_carga, diferencias_carga, leer_conteos_reporte)
 from procesamiento.emisores import EMISORES
 from procesamiento.estaticos import DEPENDENCIAS
 from pruebas.integracion_neo4j.test_neo4j_acceso import RESTRICCIONES
@@ -88,17 +90,38 @@ def test_conteos_de_la_base_coinciden_con_el_reporte(solo_lectura):
 
 def test_grafo_cargado_con_la_configuracion_actual(solo_lectura):
     """`:Carga` dice con qué archivos y opciones se calcularon los valores que dependen de una decisión: si alguno
-    cambió desde la carga, hay que recargar antes de consultar."""
+    cambió desde la carga, hay que recargar antes de consultar. Es la misma comparación que hace el CLI de
+    `analisis.consultas` (`diferencias_carga`), que además compara `hasta` con su --hasta."""
     [r] = consulta(solo_lectura, "MATCH (c:Carga {id: $id}) RETURN c", id=CARGA)
     c = dict(r["c"])
-    actual = {"sha256_exclusiones_wcc": _sha256(EXCLUSIONES), "sha256_emisores": _sha256(EMISORES),
-              "sha256_dependencias": _sha256(DEPENDENCIAS), "max_dominios_por_cert": MAX_DOMINIOS_POR_CERT,
-              "max_dominios_por_llave": MAX_DOMINIOS_POR_LLAVE, "regla_recuento": REGLA_RECUENTO,
-              "umbral": cargar_catalogo().reglas.umbral,
-              "regla_d28": REGLA_D28, "fuente_d29": FUENTE_D29, "version_codigo": version_codigo()}
-    distintos = [k for k, v in actual.items() if c.get(k) != v]
+    actual = configuracion_carga(EMISORES, DEPENDENCIAS, EXCLUSIONES, cargar_catalogo().reglas.umbral)
+    actual["desde"] = cargar_regimenes()[0].desde  # --desde de la carga = desde del primer régimen
+    distintos = diferencias_carga(c, actual)
     assert distintos == [], f"el grafo se cargó con otra configuración; recarga con --reemplazar: {distintos}"
     assert c.get("hasta") is not None
+
+
+def test_ninguna_senal_antes_del_desde_de_la_carga(solo_lectura):
+    """`--desde` corta las señales: ninguna IMITA ni ningún certificado con señal es anterior al primer régimen (los
+    certificados de gob_mx sí pueden serlo: la consulta 4 tiene su propia ventana)."""
+    desde = cargar_regimenes()[0].desde.astimezone(timezone.utc)
+    r = consulta(solo_lectura, "OPTIONAL MATCH ()-[i:IMITA]->() WHERE i.detectado_en < $desde "
+                               "WITH count(i) AS imita "
+                               "OPTIONAL MATCH (x:Certificado {con_senal: true}) WHERE x.not_before < $desde "
+                               "RETURN imita, count(x) AS certs", desde=desde)[0]
+    assert (r["imita"], r["certs"]) == (0, 0), f"{r['imita']} IMITA y {r['certs']} certificados antes del régimen"
+
+
+def test_ningun_certificado_con_senal_lleva_san_de_gobmx(solo_lectura):
+    """Decidido por André el 13-dic: una señal cuyo certificado trae un SAN de gob.mx cuenta como mención
+    («probablemente oficial»), así que su certificado no queda `con_senal`. La excepción es una señal cuyo dominio
+    propio está bajo gob.mx (la regla no la toca)."""
+    r = consulta(solo_lectura, "MATCH (c:Certificado {con_senal: true}) "
+                               "WHERE any(f IN c.fqdns WHERE f ENDS WITH '.gob.mx') "
+                               "AND NOT EXISTS { (c)<-[:EN_CERT]-(d:Dominio {senal: true}) "
+                               "WHERE d.nombre ENDS WITH '.gob.mx' } "
+                               "RETURN count(c) AS n")[0]
+    assert r["n"] == 0, f"{r['n']} certificados con señal y un SAN de gob.mx"
 
 
 def test_cada_llave_dice_si_es_compartida(solo_lectura):

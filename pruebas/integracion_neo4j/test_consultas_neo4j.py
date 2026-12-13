@@ -9,7 +9,7 @@ Solo afirman conteos y booleanos: ningún dominio sale en un mensaje de error. L
 memoria para comparar los dos motores.
 """
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -48,8 +48,10 @@ def test_tope_por_llave_no_une_mas(solo_lectura):
 
 def test_proyeccion_no_incluye_certs_de_gobmx(solo_lectura):
     """Ningún certificado sin señal (los de gob_mx) ni de plataforma entra, y ningún dominio de gob_mx sin señal
-    queda en un componente. Si esto último falla, un certificado con señal trae un SAN bajo gob.mx: es un hallazgo
-    para André, no algo que se arregle aquí."""
+    queda en un componente. Lo último vale por construcción desde la regla del 13-dic (decidida por André): una señal
+    cuyo certificado trae un SAN de gob.mx cuenta como mención («probablemente oficial»), así que ese certificado ya
+    no es `con_senal` y no entra a la proyección. Si falla, la regla no se aplicó al cargar (recarga) o una señal con
+    dominio propio bajo gob.mx comparte certificado con otro dominio de gob.mx: hallazgo para André."""
     with proyeccion(solo_lectura) as nombre:
         r = consulta(solo_lectura, "CALL gds.wcc.stream($g) YIELD nodeId WITH gds.util.asNode(nodeId) AS n "
                                    "RETURN sum(CASE WHEN n:Certificado AND NOT n.con_senal THEN 1 ELSE 0 END) AS "
@@ -92,6 +94,25 @@ def test_consultas_corren_en_solo_lectura(solo_lectura):
     sobrantes = consulta(solo_lectura, "CALL gds.graph.list() YIELD graphName "
                                        "WHERE graphName STARTS WITH 'campanas_' RETURN count(*) AS n")[0]["n"]
     assert sobrantes == 0, f"{sobrantes} proyecciones de candidatos a campaña sin borrar"
+
+
+def test_senales_por_ca_ventanas_contiguas_suman_el_total(solo_lectura):
+    """La ventana de la consulta 3 (`desde <= not_before < hasta`): dos ventanas contiguas suman, CA por CA, lo de la
+    ventana entera (ningún certificado se cuenta dos veces ni se pierde en el corte), la ventana entera cuenta cada
+    certificado con señal una vez, y una ventana anterior a los datos sale vacía."""
+    r = consulta(solo_lectura, "MATCH (c:Certificado {con_senal: true})-[:EMITIDO_POR]->(:CA) "
+                               "RETURN min(c.not_before) AS primero, max(c.not_before) AS ultimo, "
+                               "count(DISTINCT c) AS n")[0]
+    assert r["n"] > 0
+    primero, fin = r["primero"].to_native(), r["ultimo"].to_native() + timedelta(seconds=1)
+    corte = primero + (fin - primero) / 2
+    total = senales_por_ca(solo_lectura, primero, fin)
+    antes, despues = senales_por_ca(solo_lectura, primero, corte), senales_por_ca(solo_lectura, corte, fin)
+    assert sum(total.values()) == r["n"], f"{sum(total.values())} de {r['n']} certificados con señal"
+    suma = {ca: antes.get(ca, 0) + despues.get(ca, 0) for ca in set(antes) | set(despues)}
+    distintas = sum(suma.get(ca) != n for ca, n in total.items()) + len(set(suma) - set(total))
+    assert distintas == 0, f"{distintas} CA cuyas dos ventanas no suman la entera"
+    assert senales_por_ca(solo_lectura, primero - timedelta(days=1), primero) == {}
 
 
 def test_exclusiones_no_estan_en_senales(solo_lectura):

@@ -1,4 +1,5 @@
-# propuesta (D38): regímenes del detector para las series de señales (Plan 3, Tarea 7). André confirma las fechas.
+# D38, decidida por André el 13-dic: regímenes del detector para las series de señales (Plan 3, Tarea 7). Un solo
+# régimen r1 desde 2026-12-10T00:00Z; las series (consulta 2 y marcas_por_dia) van día a día (UTC).
 #
 # Una serie nunca une dos regímenes. Cada régimen: id, desde y hasta (UTC con zona; hasta null = abierto, la
 # corrida lo cierra con su --hasta), la detector_version de sus filas y los logs que leía.
@@ -12,7 +13,7 @@
 # - Hay filas con not_before anterior al 9-dic 16:00Z (certificados emitidos antes y registrados después); quedan
 #   fuera porque detectado_en (el not_before) cae antes de desde.
 #
-# Propuesta: un solo régimen r1 desde el 10-dic 00:00Z, el primer día UTC completo con los cuatro logs.
+# Decisión: un solo régimen r1 desde el 10-dic 00:00Z, el primer día UTC completo con los cuatro logs.
 regimenes:
   - id: r1
     desde: "2026-12-10T00:00:00Z"
