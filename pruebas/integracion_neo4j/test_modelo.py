@@ -55,7 +55,7 @@ def test_cada_imita_apunta_a_una_marca_del_catalogo(solo_lectura):
 
 
 def test_ningun_proveedor_con_rfc_de_13(solo_lectura):
-    # D39 (a), pendiente de André: con el RFC en claro, toda clave de :Proveedor tiene el patrón completo de
+    # D39 (a), decidida por André el 13-dic: con el RFC en claro, toda clave de :Proveedor tiene el patrón completo de
     # persona moral (12), no solo su largo. `=~` de Cypher compara la cadena entera.
     r = consulta(solo_lectura, f"MATCH (p:Proveedor) RETURN count(p) AS total, "
                                f"sum(CASE WHEN p.{CLAVE_PROVEEDOR} =~ $moral THEN 0 ELSE 1 END) AS otros",

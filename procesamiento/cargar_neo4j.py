@@ -56,14 +56,14 @@ BASE = "neo4j"
 URI = os.environ.get("NEO4J_URI", "bolt://127.0.0.1:7687")
 LOTE = 1000
 
-# D39 (a), pendiente de André: el RFC va en claro en `:Proveedor {rfc}` (restricción `proveedor_rfc`). La opción (b)
+# D39 (a), decidida por André el 13-dic: el RFC va en claro en `:Proveedor {rfc}` (restricción `proveedor_rfc`). La opción (b)
 # cambia solo esto (CLAVE_PROVEEDOR = "rfc_hmac" y clave_proveedor = HMAC-SHA256 con una llave del .env), la
 # restricción de infra/neo4j/esquema.cypher y RESTRICCIONES en pruebas/integracion_neo4j/test_neo4j_acceso.py.
 CLAVE_PROVEEDOR = "rfc"
 
 
 def clave_proveedor(rfc: str) -> str:
-    """D39 (a), pendiente de André: el RFC tal cual (después de la minimización solo hay personas morales)."""
+    """D39 (a), decidida por André el 13-dic: el RFC tal cual (después de la minimización solo hay personas morales)."""
     return rfc
 
 
@@ -360,7 +360,7 @@ def armar_reporte(ahora: datetime, entradas: list[tuple[str, object]], conteos: 
     lineas = [f"# Carga del grafo a Neo4j ({ahora:%Y-%m-%d %H:%MZ})", "",
               "Plan 3, Tarea 6. Solo conteos: ningún dominio, RFC ni nombre. Generado con "
               "`python -m procesamiento.cargar_neo4j`. Los conteos de `:Proveedor` y `EN_69B` pasan por la regla de "
-              "celdas (de 1 a 4 sale «<5»). El RFC va en claro en `:Proveedor` (D39 (a), pendiente de André). Los "
+              "celdas (de 1 a 4 sale «<5»). El RFC va en claro en `:Proveedor` (D39 (a), decidida por André el 13-dic). Los "
               "nodos y relaciones son los creados en la base (contadores del servidor), no solo los mandados.", "",
               "## Entradas", ""]
     lineas += _tabla(("medida", "valor"), entradas)
