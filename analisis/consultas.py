@@ -1,0 +1,674 @@
+"""Consultas 1 a 3 y mapa por estado (Plan 3, Tarea 7; spec §5.4, §5.5 y §5.6b).
+
+    ~/.local/bin/uv run --env-file .env python -m analisis.consultas --regimenes analisis/regimenes.yaml \\
+        --desde-gobmx 2026-11-21 --hasta 2026-12-16T15:00Z --privado datos/privado/consultas.json
+
+- Consulta 1 (Neo4j + GDS): candidatos a campaña = componentes conexos (WCC) de la proyección de dominios que
+  comparten certificado o llave (`analisis/consultas.cypher`). `motor="python"` es el plan B: lee la misma
+  proyección y la une con `procesamiento.campanas.componentes`. Los dos motores aplican los mismos topes por llave
+  que `procesamiento.campanas.aristas` (D32/D37, apagados hasta que André decida).
+- Consulta 2 (Cassandra): dominios distintos con señal por marca y semana ISO, dentro de cada régimen.
+- Consulta 3 (Neo4j + Cassandra): certificados con señal por CA frente a las entradas `precert` de esa CA.
+- Mapa por estado: `analisis.estados.mapa`.
+
+Las series nunca unen dos regímenes (`analisis/regimenes.yaml`, D38). Todo se guarda crudo (enteros sin suprimir)
+en `datos/privado/consultas.json`: los reportes versionados salen de `exportar_agregados.armar`, ya suprimidos,
+nunca de aquí. Por pantalla solo salen conteos (por la celda) y la ruta del archivo privado.
+"""
+
+import argparse
+import json
+import os
+import re
+import sys
+import uuid
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass, field, fields, replace
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Literal
+
+import yaml
+
+from analisis.contrato import RAIZ
+from analisis.estados import FilaEstado, MapaEstados, mapa
+from analisis.supresion import celda, mediana_publicable
+from deteccion.catalogo import Catalogo, cargar_catalogo
+from deteccion.tasa_base import _utc
+from procesamiento.campanas import (EXCLUSIONES, EXCLUIR_LLAVES_DE_EXCLUIDOS, MAX_DOMINIOS_POR_CERT,
+                                    MAX_DOMINIOS_POR_LLAVE, UMBRAL_REVISION, Arista, aristas, cargar_exclusiones,
+                                    componentes)
+from procesamiento.cargar_neo4j import URI, hasta_utc
+from procesamiento.emisores import EMISORES, leer_mapa
+from procesamiento.estaticos import DEPENDENCIAS, cargar_dependencias
+from procesamiento.senales import (Cobertura, SenalCompleta, cobertura, leer_gob_mx, leer_senales_completas, limpiar,
+                                   separar)
+
+ANALISIS = Path(__file__).resolve().parent
+CYPHER = ANALISIS / "consultas.cypher"
+CQL = ANALISIS / "consultas.cql"
+REGIMENES = ANALISIS / "regimenes.yaml"
+REVISION = ANALISIS / "revision_componentes.yaml"
+PREGUNTAS = ANALISIS / "preguntas.yaml"
+PRIVADO = RAIZ / "datos" / "privado"
+BASE = "neo4j"
+
+_LIMITES = ((3, 4), (5, 9), (10, 49), (50, 199), (UMBRAL_REVISION, None))
+VEREDICTOS = frozenset({"candidata", "artefacto"})
+MIN_ENTRADAS_Q3 = 100_000  # con menos entradas `precert` en el denominador, `por_millon` es None
+_ID = re.compile(r"[a-z0-9][a-z0-9_.:-]*")  # el patrón `id` del esquema de agregados.json
+_ENCABEZADO = re.compile(r"(?://|--)\s*([a-z0-9_]+):\s*")
+
+
+def cargar_bloques(ruta: Path) -> dict[str, str]:
+    """Separa un archivo de consultas por sus líneas `// nombre:` (Cypher) o `-- nombre:` (CQL). Lo que va antes del
+    primer bloque es el encabezado del archivo y no se devuelve. Un nombre repetido es un error."""
+    bloques: dict[str, list[str]] = {}
+    actual = None
+    for linea in ruta.read_text(encoding="utf-8").splitlines():
+        if m := _ENCABEZADO.fullmatch(linea.strip()):
+            actual = m.group(1)
+            if actual in bloques:
+                raise ValueError(f"{ruta.name}: el bloque {actual!r} está repetido")
+            bloques[actual] = []
+        elif actual is not None:
+            bloques[actual].append(linea)
+    return {k: "\n".join(v).strip() for k, v in bloques.items()}
+
+
+# --- regímenes (D38) ------------------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Regimen:
+    id: str
+    desde: datetime
+    hasta: datetime | None  # None = abierto; la corrida lo cierra con su --hasta (`cerrar_regimenes`)
+    detector_version: str
+    logs: tuple[str, ...]
+
+
+def _fecha_utc(valor: object, campo: str, rid: str) -> datetime:
+    texto = valor.isoformat() if isinstance(valor, datetime) else str(valor)
+    try:
+        fecha = datetime.fromisoformat(texto)
+    except ValueError:
+        raise ValueError(f"régimen {rid}: {campo} no es una fecha y hora ISO") from None
+    if fecha.utcoffset() != timedelta(0):
+        raise ValueError(f"régimen {rid}: {campo} va en UTC con zona (por ejemplo 2026-12-10T00:00:00Z)")
+    return fecha.astimezone(timezone.utc)
+
+
+def cargar_regimenes(ruta: Path = REGIMENES) -> list[Regimen]:
+    """Los regímenes en orden. Revisa ids únicos (con el patrón del esquema), fechas UTC con zona, `desde < hasta`,
+    que no se traslapen y que solo el último quede abierto."""
+    datos = yaml.safe_load(ruta.read_text(encoding="utf-8")) or {}
+    salida: list[Regimen] = []
+    for r in datos.get("regimenes") or []:
+        rid = str(r.get("id", ""))
+        if not _ID.fullmatch(rid) or any(x.id == rid for x in salida):
+            raise ValueError(f"{ruta.name}: id de régimen inválido o repetido: {rid!r}")
+        desde = _fecha_utc(r.get("desde"), "desde", rid)
+        hasta = None if r.get("hasta") is None else _fecha_utc(r["hasta"], "hasta", rid)
+        if hasta is not None and hasta <= desde:
+            raise ValueError(f"{ruta.name}: régimen {rid}: hasta debe ser posterior a desde")
+        logs = tuple(str(x) for x in r.get("logs") or ())
+        if not logs or not r.get("detector_version"):
+            raise ValueError(f"{ruta.name}: régimen {rid}: faltan logs o detector_version")
+        if salida:
+            previo = salida[-1]
+            if previo.hasta is None or desde < previo.hasta:
+                raise ValueError(f"{ruta.name}: el régimen {rid} empieza antes de que acabe {previo.id}")
+        salida.append(Regimen(rid, desde, hasta, str(r["detector_version"]), logs))
+    if not salida:
+        raise ValueError(f"{ruta.name}: no hay regímenes")
+    return salida
+
+
+def cerrar_regimenes(regimenes: list[Regimen], hasta: datetime) -> list[Regimen]:
+    """Los regímenes de la corrida: el abierto (o el que acaba después) se cierra en `hasta`, y uno que empieza en
+    `hasta` o después no entra."""
+    return [replace(r, hasta=hasta if r.hasta is None or r.hasta > hasta else r.hasta)
+            for r in regimenes if r.desde < hasta]
+
+
+def _exigir_cerrado(r: Regimen) -> None:
+    if r.hasta is None:
+        raise ValueError(f"el régimen {r.id} no tiene hasta: ciérralo con cerrar_regimenes y el --hasta de la "
+                         "corrida")
+
+
+# --- consulta 1: candidatos a campaña ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Campana:
+    """Un componente de la proyección: `dominios` = dominios con señal; `acompanantes` = los demás (SAN sin señal
+    que solo sirven de puente); `senales` = certificados con señal que lo unen (los de la proyección, sin los de
+    plataforma); `marcas` = marcas que imitan sus dominios con señal; `desde`/`hasta` = primer y último `not_before`
+    de los certificados con señal de esos dominios (también los de plataforma, que no unen pero sí fechan)."""
+    dominios: int
+    acompanantes: int
+    senales: int
+    marcas: frozenset[str]
+    desde: datetime | None
+    hasta: datetime | None
+
+    @property
+    def duracion_dias(self) -> float | None:
+        if self.desde is None or self.hasta is None:
+            return None
+        return (self.hasta - self.desde).total_seconds() / 86400
+
+
+Grupo = tuple[frozenset[str], int]  # (dominios con señal, acompañantes)
+
+
+def componentes_proyeccion(senal: set[str], certs: dict[str, set[str]], llaves: dict[str, tuple[set[str], bool]],
+                           max_por_llave: int | None = MAX_DOMINIOS_POR_LLAVE,
+                           excluir_llaves_de_excluidos: bool = EXCLUIR_LLAVES_DE_EXCLUIDOS) -> list[Grupo]:
+    """El motor Python de la consulta 1, sobre la proyección ya leída de Neo4j.
+
+    `senal`: los dominios con señal (todos entran, aunque queden solos). `certs`: certificado de la proyección →
+    sus dominios. `llaves`: llave → (sus certificados de la proyección, si aparece en algún certificado de
+    plataforma). Los topes son los de `procesamiento.campanas.aristas`: una llave que aparece en un certificado
+    excluido (con `excluir_llaves_de_excluidos`) o que une más de `max_por_llave` dominios con señal no une nada.
+    """
+    nodos = set(senal)
+    salida: list[Arista] = []
+    for dominios in certs.values():
+        primero, *resto = sorted(dominios)
+        nodos.add(primero)
+        nodos.update(resto)
+        salida += [Arista(primero, d, "cert") for d in resto]
+    for cs, de_excluido in llaves.values():
+        dominios = set().union(*(certs[c] for c in cs if c in certs))
+        if len(dominios) < 2 or (excluir_llaves_de_excluidos and de_excluido):
+            continue
+        if max_por_llave is not None and len(dominios & senal) > max_por_llave:
+            continue
+        primero, *resto = sorted(dominios)
+        salida += [Arista(primero, d, "llave") for d in resto]
+    return [(frozenset(c & senal), len(c - senal)) for c in componentes(nodos, salida)]
+
+
+def _registros(driver, bloque: str, **parametros) -> list:
+    return driver.execute_query(cargar_bloques(CYPHER)[bloque], parametros, database_=BASE).records
+
+
+@contextmanager
+def proyeccion(driver, max_por_llave: int | None = MAX_DOMINIOS_POR_LLAVE,
+               excluir_llaves_de_excluidos: bool = EXCLUIR_LLAVES_DE_EXCLUIDOS) -> Iterator[str]:
+    """Crea la proyección de GDS (agregación de Cypher, en memoria) con un nombre único y la borra al salir, aunque
+    algo falle. Da el nombre."""
+    nombre = f"campanas_{uuid.uuid4().hex}"
+    try:
+        _registros(driver, "proyeccion_campanas", nombre=nombre, max_por_llave=max_por_llave,
+                   excluir_llaves_de_excluidos=excluir_llaves_de_excluidos)
+        yield nombre
+    finally:
+        _registros(driver, "borrar_proyeccion", nombre=nombre)
+
+
+def _grupos_gds(driver, max_por_llave: int | None, excluir_llaves_de_excluidos: bool) -> list[Grupo]:
+    """`gds.wcc.stream` sobre la proyección: solo `stream`, nada que escriba."""
+    with proyeccion(driver, max_por_llave, excluir_llaves_de_excluidos) as nombre:
+        return [(frozenset(r["senal"]), r["acompanantes"]) for r in _registros(driver, "componentes_gds",
+                                                                                nombre=nombre)]
+
+
+def _grupos_python(driver, max_por_llave: int | None, excluir_llaves_de_excluidos: bool) -> list[Grupo]:
+    senal = {r["dominio"] for r in _registros(driver, "dominios_senal")}
+    certs = {r["cert"]: set(r["dominios"]) for r in _registros(driver, "certs_proyeccion")}
+    llaves = {r["llave"]: (set(r["certs"]), r["de_excluido"]) for r in _registros(driver, "llaves_proyeccion")}
+    return componentes_proyeccion(senal, certs, llaves, max_por_llave, excluir_llaves_de_excluidos)
+
+
+def grupos(driver, motor: Literal["gds", "python"] = "gds", max_por_llave: int | None = MAX_DOMINIOS_POR_LLAVE,
+           excluir_llaves_de_excluidos: bool = EXCLUIR_LLAVES_DE_EXCLUIDOS) -> list[Grupo]:
+    """Los componentes con sus dominios con señal (nombres: solo para seguir consultando, nunca se imprimen)."""
+    if motor == "gds":
+        return _grupos_gds(driver, max_por_llave, excluir_llaves_de_excluidos)
+    if motor == "python":
+        return _grupos_python(driver, max_por_llave, excluir_llaves_de_excluidos)
+    raise ValueError(f"motor desconocido: {motor!r}")
+
+
+def _nativa(valor) -> datetime | None:
+    if valor is None:
+        return None
+    return valor.to_native() if hasattr(valor, "to_native") else valor
+
+
+def consulta_1(driver, motor: Literal["gds", "python"] = "gds", max_por_llave: int | None = MAX_DOMINIOS_POR_LLAVE,
+               excluir_llaves_de_excluidos: bool = EXCLUIR_LLAVES_DE_EXCLUIDOS) -> list[Campana]:
+    """Los componentes de la proyección con sus atributos (vueltos a pedir a Neo4j). Solo lee."""
+    gs = grupos(driver, motor, max_por_llave, excluir_llaves_de_excluidos)
+    todos = sorted(set().union(*(s for s, _ in gs))) if gs else []
+    atributos = {r["dominio"]: (r["marcas"], r["certs"]) for r in _registros(driver, "atributos_campanas",
+                                                                               dominios=todos)}
+    salida = []
+    for senal, acompanantes in gs:
+        marcas: set[str] = set()
+        certs: dict[str, tuple[datetime | None, bool]] = {}
+        for d in senal:
+            ms, cs = atributos.get(d, ([], []))
+            marcas.update(m for m in ms if m)
+            for c in cs:
+                if c and c.get("cert") is not None:
+                    certs[c["cert"]] = (_nativa(c.get("not_before")), bool(c.get("plataforma")))
+        fechas = [nb for nb, _ in certs.values() if nb is not None]
+        salida.append(Campana(len(senal), acompanantes, sum(not p for _, p in certs.values()), frozenset(marcas),
+                              min(fechas, default=None), max(fechas, default=None)))
+    return sorted(salida, key=lambda c: (-c.dominios, -c.acompanantes, sorted(c.marcas), _iso(c.desde) or ""))
+
+
+def cargar_revision(ruta: Path = REVISION) -> list[dict]:
+    """`revision_componentes.yaml` (D32): lista de `{tamano_revisado, veredicto, nota}`; sin archivo, lista vacía."""
+    if not ruta.exists():
+        return []
+    datos = yaml.safe_load(ruta.read_text(encoding="utf-8")) or []
+    if not isinstance(datos, list):
+        raise ValueError(f"{ruta.name}: debe ser una lista")
+    for i, r in enumerate(datos, 1):
+        if not isinstance(r, dict) or not isinstance(r.get("tamano_revisado"), int):
+            raise ValueError(f"{ruta.name}, entrada {i}: falta tamano_revisado (entero)")
+        if r.get("veredicto") not in VEREDICTOS:
+            raise ValueError(f"{ruta.name}, entrada {i}: el veredicto debe ser candidata o artefacto")
+    return datos
+
+
+def revision_pendiente(campanas: list[Campana], ruta: Path = REVISION) -> bool:
+    """True si algún componente pasa de `UMBRAL_REVISION` dominios con señal sin veredicto para su tamaño (D32)."""
+    revisados = {r["tamano_revisado"] for r in cargar_revision(ruta)}
+    return any(c.dominios > UMBRAL_REVISION and c.dominios not in revisados for c in campanas)
+
+
+def _rangos(minimo: int) -> list[tuple[str, int, int | None]]:
+    """(etiqueta, desde, hasta) de los rangos de tamaño; el primero empieza en `minimo`."""
+    limites = ([(minimo, 2)] if minimo < 3 else []) + list(_LIMITES)
+    salida = []
+    for bajo, alto in limites:
+        if alto is not None and alto < minimo:
+            continue
+        bajo = max(bajo, minimo)
+        etiqueta = f"{bajo}+" if alto is None else (str(bajo) if bajo == alto else f"{bajo}-{alto}")
+        salida.append((etiqueta, bajo, alto))
+    return salida
+
+
+RANGOS = tuple(e for e, _, _ in _rangos(3))
+
+
+def _mediana(valores: list[float]) -> float | None:
+    m = mediana_publicable(valores)
+    return None if m is None else round(m, 2)
+
+
+def resumen_campanas(campanas: list[Campana], minimo: int = 3, por: Literal["senales", "dominios"] = "senales",
+                     revision: Iterable[dict] = ()) -> dict:
+    """Totales de la consulta 1, sin suprimir (la supresión es de `exportar_agregados`).
+
+    El tamaño, el mínimo, los rangos y la mediana usan la misma unidad (D37): `por="senales"`, dominios con señal
+    (opción b); `por="dominios"`, todos los dominios del componente (opción a). Un componente con veredicto
+    `artefacto` para su tamaño (dominios con señal, D32) sale de `total`, `por_tamano` y `por_marca` y se cuenta en
+    `excluidos_por_revision`; `componente_mayor` es el mayor de todos, también de los excluidos.
+    """
+    def tam(c: Campana) -> int:
+        return c.dominios if por == "senales" else c.dominios + c.acompanantes
+
+    artefactos = {r["tamano_revisado"] for r in revision if r.get("veredicto") == "artefacto"}
+    elegibles = [c for c in campanas if tam(c) >= minimo]
+    cuentan = [c for c in elegibles if c.dominios not in artefactos]
+    por_marca = []
+    for marca in sorted(set().union(*(c.marcas for c in cuentan)) if cuentan else ()):
+        lista = [c for c in cuentan if marca in c.marcas]
+        duraciones = [d for c in lista if (d := c.duracion_dias) is not None]
+        por_marca.append({"marca": marca, "n": len(lista), "mediana_dominios": _mediana([tam(c) for c in lista]),
+                          "mediana_duracion_dias": _mediana(duraciones)})
+    por_marca.sort(key=lambda x: (-x["n"], x["marca"]))
+    return {
+        "total": len(cuentan),
+        "por_tamano": [{"rango": e, "n": sum(bajo <= tam(c) and (alto is None or tam(c) <= alto) for c in cuentan)}
+                       for e, bajo, alto in _rangos(minimo)],
+        "por_marca": por_marca,
+        "componente_mayor": max((tam(c) for c in campanas), default=0),
+        "excluidos_por_revision": len(elegibles) - len(cuentan),
+        "unidad": por,
+        "minimo": minimo,
+    }
+
+
+# --- consulta 2 y marcas por día --------------------------------------------------------------------------------
+
+def _inicio(d: date) -> datetime:
+    return datetime(d.year, d.month, d.day, tzinfo=timezone.utc)
+
+
+def _semana(t: datetime) -> str:
+    anio, semana, _ = t.isocalendar()
+    return f"{anio}-W{semana:02d}"
+
+
+def _periodos(r: Regimen, dias: int) -> dict[str, dict]:
+    """Etiqueta → {completa, marcas} de cada día (dias=1) o semana ISO (dias=7) que toca el régimen. Completa = el
+    régimen cubre el periodo entero."""
+    _exigir_cerrado(r)
+    d = r.desde.date()
+    if dias == 7:
+        d -= timedelta(days=d.weekday())
+    ultimo = (r.hasta - timedelta(microseconds=1)).date()
+    salida = {}
+    while d <= ultimo:
+        inicio = _inicio(d)
+        etiqueta = _semana(inicio) if dias == 7 else d.isoformat()
+        salida[etiqueta] = {"completa": inicio >= r.desde and inicio + timedelta(days=dias) <= r.hasta, "marcas": {}}
+        d += timedelta(days=dias)
+    return salida
+
+
+def _llenar(periodos: dict[str, dict], vistos: dict[tuple[str, str], set[str]], marcas: list[str]) -> dict:
+    for etiqueta, p in periodos.items():
+        p["marcas"] = {m: len(vistos.get((etiqueta, m), ())) for m in marcas}
+    return periodos
+
+
+def consulta_2(sesion, marcas: Iterable[str], regimenes: list[Regimen]) -> dict:
+    """Por régimen, semana ISO («2026-W50») → {completa, marcas: marca → dominios distintos con nivel «senal»}.
+    Una consulta por marca y régimen, con la ventana del régimen (`analisis/consultas.cql`)."""
+    cql = cargar_bloques(CQL)["consulta_2"]
+    marcas = list(marcas)
+    salida = {}
+    for r in regimenes:
+        periodos = _periodos(r, 7)
+        vistos: dict[tuple[str, str], set[str]] = defaultdict(set)
+        for marca in marcas:
+            for f in sesion.execute(cql, (marca, r.desde, r.hasta)):
+                cuando = _utc(f.detectado_en)
+                if (f.nivel or "senal") == "mencion" or not r.desde <= cuando < r.hasta:
+                    continue
+                vistos[(_semana(cuando), marca)].add(f.dominio)
+        salida[r.id] = _llenar(periodos, vistos, marcas)
+    return salida
+
+
+def marcas_por_dia(senales: list[SenalCompleta], regimenes: list[Regimen], marcas: Iterable[str] = ()) -> dict:
+    """Por régimen, día UTC → {completa, marcas: marca → dominios distintos con nivel «senal»}. Cada señal
+    cuenta solo en el régimen que contiene su `detectado_en`; una anterior al primero no cuenta."""
+    salida = {}
+    for r in regimenes:
+        periodos = _periodos(r, 1)
+        vistos: dict[tuple[str, str], set[str]] = defaultdict(set)
+        presentes = list(marcas)
+        for s in senales:
+            if s.nivel == "mencion" or not r.desde <= s.detectado_en < r.hasta:
+                continue
+            vistos[(s.detectado_en.date().isoformat(), s.marca)].add(s.dominio)
+            if s.marca not in presentes:
+                presentes.append(s.marca)
+        salida[r.id] = _llenar(periodos, vistos, presentes)
+    return salida
+
+
+# --- consulta 3 -------------------------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class FilaCA:
+    regimen: str
+    ca: str
+    senales: int
+    entradas: int
+    por_millon: float | None
+
+
+def combinar_q3(senales_por_ca: dict[str, int], cob: Cobertura, regimen: str,
+                nombres: dict[str, str] | None = None) -> list[FilaCA]:
+    """Numerador (certificados con señal de cada CA, por su nombre público) frente al denominador: las entradas
+    `precert` de esa CA en el log donde tiene más. `nombres` lleva la organización de `conteos_bucket` a su nombre
+    público; varias organizaciones con el mismo nombre se suman dentro de cada log. Sin `nombres`, la organización
+    es el nombre. `por_millon` es None con menos de `MIN_ENTRADAS_Q3` entradas."""
+    por_log: Counter = Counter()
+    for (log, organizacion, tipo), n in cob.por_emisor_log.items():
+        if tipo == "precert":
+            nombre = nombres.get(organizacion, organizacion) if nombres is not None else organizacion
+            por_log[(nombre, log)] += n
+    maximo: dict[str, int] = {}
+    for (nombre, _), n in por_log.items():
+        maximo[nombre] = max(maximo.get(nombre, 0), n)
+    filas = []
+    for ca, n in senales_por_ca.items():
+        entradas = maximo.get(ca, 0)
+        por_millon = None if entradas < MIN_ENTRADAS_Q3 else round(n / entradas * 1_000_000, 2)
+        filas.append(FilaCA(regimen, ca, n, entradas, por_millon))
+    return sorted(filas, key=lambda f: (-f.senales, f.ca))
+
+
+def nombres_por_organizacion(ruta: Path = EMISORES) -> dict[str, str]:
+    """Organización del emisor → nombre público de la CA, de `emisores.csv`. Una organización con dos nombres es un
+    error: su denominador no sabría a qué CA ir."""
+    nombres: dict[str, set[str]] = defaultdict(set)
+    for organizacion, nombre in leer_mapa(ruta).values():
+        nombres[organizacion].add(nombre)
+    ambiguas = sum(len(v) > 1 for v in nombres.values())
+    if ambiguas:
+        raise ValueError(f"{ruta.name}: {ambiguas} organización(es) con más de un nombre_publico")
+    return {o: next(iter(v)) for o, v in nombres.items()}
+
+
+def senales_por_ca(driver, desde: datetime, hasta: datetime) -> dict[str, int]:
+    """Certificados distintos con señal por CA con `desde <= not_before < hasta` (el `not_before` es el
+    `detectado_en` de la señal)."""
+    return {r["ca"]: r["senales"] for r in _registros(driver, "senales_por_ca", desde=desde, hasta=hasta)}
+
+
+def consulta_3(driver, regimenes: list[Regimen], cob_por_regimen: dict[str, Cobertura],
+               nombres: dict[str, str] | None = None) -> list[FilaCA]:
+    """La consulta 3 de cada régimen, con su numerador y su cobertura: nunca se mezclan."""
+    filas = []
+    for r in regimenes:
+        _exigir_cerrado(r)
+        filas += combinar_q3(senales_por_ca(driver, r.desde, r.hasta), cob_por_regimen[r.id], r.id, nombres)
+    return filas
+
+
+# --- resultados -------------------------------------------------------------------------------------------------
+
+@dataclass
+class Resultados:
+    """Lo que se guarda en `datos/privado/consultas.json`: enteros sin suprimir, sin dominios, RFC ni nombres. Las
+    Tareas 8 y 9 llenan `consulta_4` y `consulta_5`. `configuracion` dice con qué motor y topes salió la
+    consulta 1."""
+    regimenes: list[Regimen] = field(default_factory=list)
+    ventana_gob_mx: dict = field(default_factory=dict)
+    cobertura: dict = field(default_factory=dict)
+    limpieza: dict = field(default_factory=dict)
+    menciones: dict = field(default_factory=dict)
+    marcas_por_dia: dict = field(default_factory=dict)
+    consulta_1: list[Campana] = field(default_factory=list)
+    consulta_1_revisada: bool = False
+    consulta_2: dict = field(default_factory=dict)
+    consulta_3: list[FilaCA] = field(default_factory=list)
+    consulta_4: Any = None
+    consulta_5: Any = None
+    estados: MapaEstados | None = None
+    configuracion: dict = field(default_factory=dict)
+
+
+def _iso(t: datetime | None) -> str | None:
+    return None if t is None else t.isoformat()
+
+
+def _de_iso(t: str | None) -> datetime | None:
+    return None if t is None else datetime.fromisoformat(t)
+
+
+def a_json(r: Resultados) -> dict:
+    return {
+        **{k: v for k, v in asdict(r).items() if k not in ("regimenes", "consulta_1", "consulta_3", "estados")},
+        "regimenes": [{"id": x.id, "desde": _iso(x.desde), "hasta": _iso(x.hasta),
+                       "detector_version": x.detector_version, "logs": list(x.logs)} for x in r.regimenes],
+        "consulta_1": [{"dominios": c.dominios, "acompanantes": c.acompanantes, "senales": c.senales,
+                        "marcas": sorted(c.marcas), "desde": _iso(c.desde), "hasta": _iso(c.hasta)}
+                       for c in r.consulta_1],
+        "consulta_3": [asdict(f) for f in r.consulta_3],
+        "estados": None if r.estados is None else asdict(r.estados),
+    }
+
+
+def de_json(d: dict) -> Resultados:
+    e = d.get("estados")
+    return Resultados(
+        regimenes=[Regimen(x["id"], _de_iso(x["desde"]), _de_iso(x["hasta"]), x["detector_version"],
+                           tuple(x["logs"])) for x in d.get("regimenes", [])],
+        ventana_gob_mx=d.get("ventana_gob_mx", {}), cobertura=d.get("cobertura", {}),
+        limpieza=d.get("limpieza", {}), menciones=d.get("menciones", {}),
+        marcas_por_dia=d.get("marcas_por_dia", {}),
+        consulta_1=[Campana(c["dominios"], c["acompanantes"], c["senales"], frozenset(c["marcas"]),
+                            _de_iso(c["desde"]), _de_iso(c["hasta"])) for c in d.get("consulta_1", [])],
+        consulta_1_revisada=d.get("consulta_1_revisada", False), consulta_2=d.get("consulta_2", {}),
+        consulta_3=[FilaCA(**f) for f in d.get("consulta_3", [])],
+        consulta_4=d.get("consulta_4"), consulta_5=d.get("consulta_5"),
+        estados=None if e is None else MapaEstados([FilaEstado(**f) for f in e["filas"]], e["sin_estado"],
+                                                   e["menciones_excluidas"], e["por_servicio"], e["gobmx_estatal"]),
+        configuracion=d.get("configuracion", {}))
+
+
+def guardar(r: Resultados, ruta: Path, privado: Path = PRIVADO) -> None:
+    """Escribe `r` en JSON, solo dentro de `privado` (datos/privado/); fuera lanza ValueError sin escribir nada."""
+    if not ruta.resolve().is_relative_to(privado.resolve()):
+        raise ValueError(f"los resultados crudos solo se escriben dentro de datos/privado/, no en {ruta}")
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    parcial = ruta.with_name(ruta.name + ".part")
+    parcial.write_text(json.dumps(a_json(r), ensure_ascii=False, indent=1), encoding="utf-8")
+    parcial.replace(ruta)
+
+
+def leer(ruta: Path) -> Resultados:
+    return de_json(json.loads(ruta.read_text(encoding="utf-8")))
+
+
+# --- CLI ------------------------------------------------------------------------------------------------------
+
+def fecha_utc(texto: str) -> datetime:
+    """`--hasta` y `--desde-gobmx`: una fecha (`2026-11-21`, medianoche UTC) o fecha y hora UTC con zona."""
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", texto):
+        return _inicio(date.fromisoformat(texto))
+    return hasta_utc(texto)
+
+
+def _z(t: datetime) -> str:
+    return t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _plano(limpieza) -> dict:
+    """`Limpieza` como diccionario simple (`asdict` rehace un `Counter` contando sus pares, no copiándolo)."""
+    return {f.name: dict(v) if isinstance(v := getattr(limpieza, f.name), Counter) else v for f in fields(limpieza)}
+
+
+def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalogo | None = None,
+         raiz_privada: Path = PRIVADO) -> int:
+    args = argparse.ArgumentParser(description="Consultas 1 a 3 y mapa por estado (Neo4j en solo lectura y "
+                                               "Cassandra como analista); resultados crudos a datos/privado/.")
+    args.add_argument("--regimenes", type=Path, default=REGIMENES)
+    args.add_argument("--desde-gobmx", type=fecha_utc, required=True, help="inicio de la ventana de gob_mx (UTC)")
+    args.add_argument("--hasta", type=fecha_utc, required=True,
+                      help="fecha u hora UTC con zona (2026-12-16T15:00Z): la de la carga a Neo4j en la corrida final")
+    args.add_argument("--privado", type=Path, required=True, help="datos/privado/consultas.json")
+    args.add_argument("--motor", choices=("gds", "python"), default="gds", help="python = plan B sin GDS")
+    args.add_argument("--emisores", type=Path, default=EMISORES)
+    args.add_argument("--dependencias", type=Path, default=DEPENDENCIAS)
+    args.add_argument("--exclusiones", type=Path, default=EXCLUSIONES)
+    args.add_argument("--revision", type=Path, default=REVISION)
+    opciones = args.parse_args(argv)
+    if not opciones.privado.resolve().is_relative_to(raiz_privada.resolve()):
+        args.error(f"--privado debe estar dentro de {raiz_privada}")
+    hasta = opciones.hasta
+    try:
+        regimenes = cerrar_regimenes(cargar_regimenes(opciones.regimenes), hasta)
+        nombres = nombres_por_organizacion(opciones.emisores)
+        dependencias = cargar_dependencias(opciones.dependencias, solo_revisadas=True)
+        exclusiones = cargar_exclusiones(opciones.exclusiones)
+        cargar_revision(opciones.revision)
+    except ValueError as error:
+        print(f"ALTO: {error}", file=sys.stderr)
+        return 1
+    if not regimenes:
+        print("ALTO: ningún régimen empieza antes de --hasta", file=sys.stderr)
+        return 1
+
+    propio = driver is None
+    if propio:
+        from neo4j import GraphDatabase
+
+        driver = GraphDatabase.driver(URI, auth=("neo4j", os.environ["NEO4J_PASS"]))
+    try:
+        acceso = driver.execute_query("SHOW DATABASE neo4j YIELD access RETURN access",
+                                      database_="system").records[0]["access"]
+        if acceso != "read-only":
+            print(f"La base neo4j está en {acceso!r}: las consultas corren con la base en solo lectura "
+                  "(`docker compose --profile analisis up -d --wait neo4j`)", file=sys.stderr)
+            return 3
+        carga = _registros(driver, "carga")
+        hasta_carga = _nativa(carga[0]["hasta"]) if carga else None
+        if hasta_carga is None or hasta_carga != hasta:
+            cargado = _z(hasta_carga) if hasta_carga else "¿?"
+            print(f"Aviso: el grafo se cargó hasta {cargado} y --hasta es {_z(hasta)}: las consultas 1 y 3 leen el "
+                  "grafo; lo demás, Cassandra", file=sys.stderr)
+
+        cat = cat or cargar_catalogo()
+        marcas = [m.id for m in cat.marcas]
+        if sesion is None:
+            from ingesta.conexion import conectar
+
+            sesion = conectar("analista", os.environ["CASS_ANALISTA_PASS"])
+        filas = leer_senales_completas(sesion, marcas, desde=regimenes[0].desde, hasta=hasta)
+        limpias, limpieza = limpiar(filas)
+        _, excl = aristas(limpias, cat.plataformas, exclusiones)
+        limpieza.certs_plataforma, limpieza.certs_multiinquilino = (excl["plataforma"] + excl["exclusion"],
+                                                                    excl["multiinquilino"])
+        senales, menciones = separar(filas)
+        gob_mx = leer_gob_mx(sesion, desde=opciones.desde_gobmx, hasta=hasta)
+        estados = mapa(filas, gob_mx, dependencias)
+        campanas = consulta_1(driver, opciones.motor)
+        revisada = not revision_pendiente(campanas, opciones.revision)
+        coberturas = {r.id: cobertura(sesion, r.logs, r.desde, r.hasta) for r in regimenes}
+        r = Resultados(
+            regimenes=regimenes,
+            ventana_gob_mx={"desde": _z(opciones.desde_gobmx), "hasta": _z(hasta)},
+            cobertura={k: {"logs": len(next(x for x in regimenes if x.id == k).logs), "buckets": c.buckets,
+                           "esperados": c.esperados, "faltantes": c.faltantes, "parse_errors": c.parse_errors}
+                       for k, c in coberturas.items()},
+            limpieza=_plano(limpieza),
+            menciones={"filas": len(menciones), "dominios": estados.menciones_excluidas},
+            marcas_por_dia=marcas_por_dia(senales, regimenes, marcas),
+            consulta_1=campanas,
+            consulta_1_revisada=revisada,
+            consulta_2=consulta_2(sesion, marcas, regimenes),
+            consulta_3=consulta_3(driver, regimenes, coberturas, nombres),
+            estados=estados,
+            configuracion={"motor": opciones.motor, "max_por_cert": MAX_DOMINIOS_POR_CERT,
+                           "max_por_llave": MAX_DOMINIOS_POR_LLAVE,
+                           "excluir_llaves_de_excluidos": EXCLUIR_LLAVES_DE_EXCLUIDOS,
+                           "hasta_carga": _z(hasta_carga) if hasta_carga else None})
+        guardar(r, opciones.privado, raiz_privada)
+    finally:
+        if propio:
+            driver.close()
+
+    resumen = resumen_campanas(campanas)
+    faltantes = sum(c.faltantes for c in coberturas.values())
+    print(f"{celda(len(filas))} filas de senales en {len(regimenes)} régimen(es); {celda(resumen['total'])} "
+          f"candidatos a campaña (3 o más dominios con señal, motor {opciones.motor}); revisión D32 "
+          f"{'al día' if revisada else 'pendiente'}; faltantes: {celda(faltantes)} → {opciones.privado}")
+    if not revisada:
+        print(f"D32: hay componentes de más de {UMBRAL_REVISION} dominios con señal sin veredicto en "
+              f"{opciones.revision.name}; André los revisa antes de exportar", file=sys.stderr)
+    if faltantes:
+        print(f"ALTO: {celda(faltantes)} entradas faltantes en conteos_bucket; revisar antes de seguir",
+              file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

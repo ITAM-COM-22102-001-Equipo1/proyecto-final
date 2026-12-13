@@ -35,6 +35,7 @@ from procesamiento.senales import SenalCompleta, cobertura, leer_senales_complet
 EXCLUSIONES = ESTATICOS / "exclusiones_wcc.txt"
 MAX_DOMINIOS_POR_CERT = 10  # propuesta (D37): más claves distintas que esto = CDN, WAF o panel
 MAX_DOMINIOS_POR_LLAVE = None  # D32/D37, pendiente de André
+EXCLUIR_LLAVES_DE_EXCLUIDOS = False  # D32/D37, pendiente de André (lo usan aristas y analisis.consultas)
 UMBRAL_REVISION = 200  # el de la Tarea 7 (D32): solo se anota en el reporte
 _ETIQUETA_DE_PRUEBA = "zz"  # cualquier etiqueta válida sirve: solo se usa para ver dónde cae un nombre de abajo
 
@@ -136,7 +137,7 @@ def dominios_por_llave(senales: Iterable[SenalCompleta], plataformas: frozenset[
 
 def aristas(senales: Iterable[SenalCompleta], plataformas: frozenset[str], exclusiones: frozenset[str],
             max_por_cert: int | None = MAX_DOMINIOS_POR_CERT, max_por_llave: int | None = MAX_DOMINIOS_POR_LLAVE,
-            excluir_llaves_de_excluidos: bool = False) -> tuple[list[Arista], Counter[str]]:
+            excluir_llaves_de_excluidos: bool = EXCLUIR_LLAVES_DE_EXCLUIDOS) -> tuple[list[Arista], Counter[str]]:
     """Aristas sin repetir y certificados excluidos por motivo. Las menciones no entran.
 
     Se deduplica por `tbs_sha256` antes de armar aristas (el mismo certificado en dos marcas o con dos dominios

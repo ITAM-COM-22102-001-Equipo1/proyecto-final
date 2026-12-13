@@ -1,0 +1,21 @@
+# propuesta (D38): regímenes del detector para las series de señales (Plan 3, Tarea 7). André confirma las fechas.
+#
+# Una serie nunca une dos regímenes. Cada régimen: id, desde y hasta (UTC con zona; hasta null = abierto, la
+# corrida lo cierra con su --hasta), la detector_version de sus filas y los logs que leía.
+#
+# Lo que se midió (Plan 3, Tarea 3, Step 5, y Plan 2, Tarea 7, Step 2):
+# - Toda la tabla ct.senales es de una sola versión del detector, 0.2.0+efb62258, desplegada el 9-dic-2026 (la
+#   tabla nació con la migración 002 de ese despliegue: no hay filas 0.1.0). El cambio de reglas no parte la serie.
+# - Los consumidores de parcelyard2027h1 y elephant2027h1 empezaron el 9-dic a las 16:22:31Z y 16:33:12Z.
+# - Los logs 2027h2 (parcelyard2027h2, elephant2027h2) empezaron el 9-dic hacia las 17:45Z: entre las 16:22Z y
+#   las 17:45Z del 9-dic se leían 2 logs, y después 4. Ese tramo de 2 logs queda fuera de r1.
+# - Hay filas con not_before anterior al 9-dic 16:00Z (certificados emitidos antes y registrados después); quedan
+#   fuera porque detectado_en (el not_before) cae antes de desde.
+#
+# Propuesta: un solo régimen r1 desde el 10-dic 00:00Z, el primer día UTC completo con los cuatro logs.
+regimenes:
+  - id: r1
+    desde: "2026-12-10T00:00:00Z"
+    hasta: null
+    detector_version: "0.2.0+efb62258"
+    logs: [elephant2027h1, parcelyard2027h1, elephant2027h2, parcelyard2027h2]

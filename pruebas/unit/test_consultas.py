@@ -1,0 +1,559 @@
+"""Consultas 1 a 3 (Plan 3, Tarea 7). Sesión y driver falsos, nombres inventados (pruebas/ficticios.py)."""
+
+from collections import Counter, namedtuple
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+
+import pytest
+import yaml
+
+from analisis.consultas import (CQL, CYPHER, PREGUNTAS, RANGOS, REGIMENES, REVISION, UMBRAL_REVISION, Campana,
+                                FilaCA, Regimen, Resultados, cargar_bloques, cargar_regimenes, cerrar_regimenes,
+                                combinar_q3, componentes_proyeccion, consulta_1, consulta_2, consulta_3, guardar,
+                                leer, marcas_por_dia, nombres_por_organizacion, resumen_campanas, revision_pendiente)
+from analisis.contrato import Prohibidos, acusaciones, fugas_en
+from analisis.estados import FilaEstado, MapaEstados
+from procesamiento.campanas import EXCLUIR_LLAVES_DE_EXCLUIDOS, MAX_DOMINIOS_POR_LLAVE
+from procesamiento.senales import Cobertura, SenalCompleta
+
+UTC = timezone.utc
+D1, D2, D3, D4 = "zq1banco.com", "zq2banco.com", "zq3pago.com", "zq4pago.com"
+INICIO = datetime(2026, 12, 1, tzinfo=UTC)
+
+
+def camp(dominios, acompanantes=0, marcas=("bbva",), dias=1.0, senales=1):
+    return Campana(dominios, acompanantes, senales, frozenset(marcas), INICIO, INICIO + timedelta(days=dias))
+
+
+def regimen(id_, desde, hasta, version="0.2.0+abcd1234", logs=("log-a", "log-b")):
+    return Regimen(id_, desde, hasta, version, tuple(logs))
+
+
+# --- bloques ----------------------------------------------------------------------------------------------------
+
+def test_cargar_bloques_separa_por_nombre(tmp_path):
+    (tmp_path / "q.cypher").write_text("// encabezado del archivo\n\n// uno:\nMATCH (n)\n// comentario dentro\n"
+                                       "RETURN n\n\n// dos:\nRETURN 1\n")
+    (tmp_path / "q.cql").write_text("-- tres:\nSELECT 1\n")
+    assert cargar_bloques(tmp_path / "q.cypher") == {"uno": "MATCH (n)\n// comentario dentro\nRETURN n",
+                                                     "dos": "RETURN 1"}
+    assert cargar_bloques(tmp_path / "q.cql") == {"tres": "SELECT 1"}
+
+
+def test_bloque_repetido_falla(tmp_path):
+    (tmp_path / "q.cypher").write_text("// uno:\nRETURN 1\n// uno:\nRETURN 2\n")
+    with pytest.raises(ValueError, match="uno"):
+        cargar_bloques(tmp_path / "q.cypher")
+
+
+def test_bloques_del_repo_existen():
+    assert {"proyeccion_campanas", "componentes_gds", "borrar_proyeccion", "dominios_senal", "certs_proyeccion",
+            "llaves_proyeccion", "atributos_campanas", "senales_por_ca"} <= set(cargar_bloques(CYPHER))
+    assert "consulta_2" in cargar_bloques(CQL)
+
+
+# --- regímenes --------------------------------------------------------------------------------------------------
+
+def test_regimenes_del_repo_cargan():
+    rs = cargar_regimenes(REGIMENES)
+    assert [r.id for r in rs] == ["r1"]
+    assert rs[0].desde == datetime(2026, 12, 10, tzinfo=UTC) and rs[0].hasta is None
+    assert len(rs[0].logs) == 4 and rs[0].detector_version
+
+
+def test_regimenes_que_se_traslapan_fallan(tmp_path):
+    (tmp_path / "r.yaml").write_text(
+        "regimenes:\n"
+        "  - {id: r1, desde: '2026-12-01T00:00Z', hasta: '2026-12-10T00:00Z', detector_version: v1, logs: [a]}\n"
+        "  - {id: r2, desde: '2026-12-09T00:00Z', hasta: null, detector_version: v2, logs: [a, b]}\n")
+    with pytest.raises(ValueError, match="r2"):
+        cargar_regimenes(tmp_path / "r.yaml")
+
+
+def test_regimen_sin_zona_falla(tmp_path):
+    (tmp_path / "r.yaml").write_text(
+        "regimenes:\n  - {id: r1, desde: '2026-12-01T00:00', hasta: null, detector_version: v1, logs: [a]}\n")
+    with pytest.raises(ValueError, match="UTC"):
+        cargar_regimenes(tmp_path / "r.yaml")
+
+
+def test_cerrar_regimenes_con_el_hasta_de_la_corrida():
+    hasta = datetime(2026, 12, 12, 15, tzinfo=UTC)
+    rs = [regimen("r1", datetime(2026, 12, 1, tzinfo=UTC), datetime(2026, 12, 9, tzinfo=UTC)),
+          regimen("r2", datetime(2026, 12, 9, tzinfo=UTC), None),
+          regimen("r3", datetime(2026, 12, 13, tzinfo=UTC), None)]
+    cerrados = cerrar_regimenes(rs, hasta)
+    assert [(r.id, r.hasta) for r in cerrados] == [("r1", datetime(2026, 12, 9, tzinfo=UTC)), ("r2", hasta)]
+
+
+# --- consulta 1: resumen y revisión ------------------------------------------------------------------------------
+
+def test_resumen_campanas_rangos_y_minimo_3():
+    r = resumen_campanas([camp(2), camp(3), camp(4), camp(7), camp(250)])
+    assert r["total"] == 4 and r["componente_mayor"] == 250
+    assert dict((x["rango"], x["n"]) for x in r["por_tamano"]) == {"3-4": 2, "5-9": 1, "10-49": 0, "50-199": 0,
+                                                                   "200+": 1}
+    assert tuple(x["rango"] for x in r["por_tamano"]) == RANGOS
+
+
+def test_un_dominio_con_senal_y_dos_san_sin_senal_no_es_campana():
+    assert resumen_campanas([camp(1, acompanantes=2)])["total"] == 0
+    assert resumen_campanas([camp(1, acompanantes=2)], por="dominios")["total"] == 1  # D37 (a)
+
+
+def test_componente_mayor_de_200_sin_revision_bloquea(tmp_path):
+    assert revision_pendiente([camp(250)], tmp_path / "no_existe.yaml")
+    (tmp_path / "r.yaml").write_text("- {tamano_revisado: 250, veredicto: candidata, nota: ''}\n")
+    assert not revision_pendiente([camp(250)], tmp_path / "r.yaml")
+    assert revision_pendiente([camp(251)], tmp_path / "r.yaml")
+
+
+def test_segundo_componente_mayor_de_200_tambien_bloquea(tmp_path):
+    (tmp_path / "r.yaml").write_text("- {tamano_revisado: 400, veredicto: candidata, nota: ''}\n")
+    assert revision_pendiente([camp(400), camp(300)], tmp_path / "r.yaml")
+    assert not revision_pendiente([camp(400), camp(200)], tmp_path / "r.yaml")  # 200 no pasa de 200
+
+
+def test_revision_del_repo_es_una_lista_vacia():
+    assert yaml.safe_load(REVISION.read_text()) == []
+    assert revision_pendiente([camp(UMBRAL_REVISION + 1)], REVISION)
+
+
+def test_veredicto_desconocido_falla(tmp_path):
+    (tmp_path / "r.yaml").write_text("- {tamano_revisado: 250, veredicto: tal_vez, nota: ''}\n")
+    with pytest.raises(ValueError, match="veredicto"):
+        revision_pendiente([camp(250)], tmp_path / "r.yaml")
+
+
+def test_veredicto_artefacto_excluye_el_componente():
+    campanas = [camp(3), camp(5), camp(250)]
+    antes = resumen_campanas(campanas)
+    despues = resumen_campanas(campanas, revision=[{"tamano_revisado": 250, "veredicto": "artefacto", "nota": ""}])
+    assert despues["excluidos_por_revision"] == 1 and antes["excluidos_por_revision"] == 0
+    assert despues["total"] == antes["total"] - 1
+    assert dict((x["rango"], x["n"]) for x in despues["por_tamano"])["200+"] == 0
+    assert despues["por_marca"][0]["n"] == 2
+
+
+def test_mediana_por_marca_nula_con_menos_de_5():
+    r = resumen_campanas([camp(3, marcas=("bbva",))] * 4 + [camp(3, marcas=("hsbc",))] * 5)
+    por = {x["marca"]: x for x in r["por_marca"]}
+    assert por["bbva"]["n"] == 4 and por["bbva"]["mediana_dominios"] is None
+    assert por["bbva"]["mediana_duracion_dias"] is None
+    assert por["hsbc"]["n"] == 5 and por["hsbc"]["mediana_dominios"] == 3.0
+
+
+def test_campana_multimarca_cuenta_en_cada_marca_y_una_vez_en_total():
+    r = resumen_campanas([camp(4, marcas=("bbva", "hsbc")), camp(3, marcas=("bbva",))])
+    assert r["total"] == 2
+    assert {x["marca"]: x["n"] for x in r["por_marca"]} == {"bbva": 2, "hsbc": 1}
+
+
+def test_duracion_en_dias_de_la_campana():
+    assert camp(3, dias=2.5).duracion_dias == 2.5
+    assert Campana(3, 0, 1, frozenset({"bbva"}), None, None).duracion_dias is None
+    r = resumen_campanas([camp(3, dias=d) for d in (1, 2, 3, 4, 10)])
+    assert r["por_marca"][0]["mediana_duracion_dias"] == 3.0
+
+
+def test_resumen_nombra_su_unidad_y_su_minimo():
+    r = resumen_campanas([camp(2, acompanantes=1)], minimo=2, por="dominios")
+    assert r["unidad"] == "dominios" and r["minimo"] == 2
+    assert dict((x["rango"], x["n"]) for x in r["por_tamano"])["2"] == 0
+    assert dict((x["rango"], x["n"]) for x in r["por_tamano"])["3-4"] == 1
+
+
+# --- consulta 1: motores -----------------------------------------------------------------------------------------
+
+def test_componentes_proyeccion_une_por_cert_y_por_llave():
+    senal = {D1, D2, D3}
+    certs = {"c1": {D1, "zq9otro.com"}, "c2": {D2}, "c3": {D3}}
+    llaves = {"k1": ({"c2", "c3"}, False)}
+    grupos = componentes_proyeccion(senal, certs, llaves)
+    assert sorted((len(s), a) for s, a in grupos) == [(1, 1), (2, 0)]
+
+
+def test_dominio_con_senal_sin_cert_en_la_proyeccion_queda_solo():
+    grupos = componentes_proyeccion({D1, D2}, {"c1": {D1}}, {})
+    assert sorted((sorted(s), a) for s, a in grupos) == [([D1], 0), ([D2], 0)]
+
+
+def test_tope_por_llave_en_el_motor_python():
+    senal = {D1, D2, D3}
+    certs = {"c1": {D1}, "c2": {D2}, "c3": {D3}}
+    llaves = {"k1": ({"c1", "c2", "c3"}, False)}
+    assert [len(s) for s, _ in componentes_proyeccion(senal, certs, llaves, max_por_llave=None)] == [3]
+    assert [len(s) for s, _ in componentes_proyeccion(senal, certs, llaves, max_por_llave=3)] == [3]
+    assert sorted(len(s) for s, _ in componentes_proyeccion(senal, certs, llaves, max_por_llave=2)) == [1, 1, 1]
+
+
+def test_tope_por_llave_cuenta_dominios_con_senal_no_acompanantes():
+    certs = {"c1": {D1, "zq7otro.com", "zq8otro.com"}, "c2": {D2}}
+    grupos = componentes_proyeccion({D1, D2}, certs, {"k1": ({"c1", "c2"}, False)}, max_por_llave=2)
+    assert [(len(s), a) for s, a in grupos] == [(2, 2)]
+
+
+def test_llave_vista_en_cert_excluido_no_une_si_se_pide():
+    certs = {"c1": {D1}, "c2": {D2}}
+    llaves = {"k1": ({"c1", "c2"}, True)}
+    assert [len(s) for s, _ in componentes_proyeccion({D1, D2}, certs, llaves)] == [2]
+    assert sorted(len(s) for s, _ in componentes_proyeccion({D1, D2}, certs, llaves,
+                                                             excluir_llaves_de_excluidos=True)) == [1, 1]
+
+
+class DriverFalso:
+    """Responde a los bloques de analisis/consultas.cypher con un grafo chico en memoria."""
+
+    def __init__(self, falla_en=None, por_ca=None):
+        self.bloques = cargar_bloques(CYPHER)
+        self.llamadas = []
+        self.falla_en = falla_en
+        self.por_ca = por_ca or {}
+        nb = datetime(2026, 12, 10, 1, tzinfo=UTC)
+        self.senal = [D1, D2, D3, D4]
+        self.certs = {"c1": [D1, "zq9otro.com"], "c2": [D2], "c3": [D3]}  # c4 (de D4) es de plataforma
+        self.llaves = {"k1": (["c2", "c3"], False)}
+        self.atributos = {
+            D1: (["bbva"], [{"cert": "c1", "not_before": nb, "plataforma": False}]),
+            D2: (["bbva"], [{"cert": "c2", "not_before": nb + timedelta(days=1), "plataforma": False}]),
+            D3: (["hsbc"], [{"cert": "c3", "not_before": nb + timedelta(days=3), "plataforma": False}]),
+            D4: (["hsbc"], [{"cert": "c4", "not_before": nb, "plataforma": True}]),
+        }
+
+    def execute_query(self, cypher, parametros=None, database_=None, **_):
+        parametros = parametros or {}
+        nombre = next(k for k, v in self.bloques.items() if v == cypher)
+        self.llamadas.append((nombre, parametros))
+        if nombre == self.falla_en:
+            raise RuntimeError("falla de prueba")
+        registros = []
+        if nombre == "dominios_senal":
+            registros = [{"dominio": d} for d in self.senal]
+        elif nombre == "certs_proyeccion":
+            registros = [{"cert": c, "dominios": ds} for c, ds in self.certs.items()]
+        elif nombre == "llaves_proyeccion":
+            registros = [{"llave": k, "certs": cs, "de_excluido": e} for k, (cs, e) in self.llaves.items()]
+        elif nombre == "atributos_campanas":
+            registros = [{"dominio": d, "marcas": self.atributos[d][0], "certs": self.atributos[d][1]}
+                         for d in parametros["dominios"]]
+        elif nombre == "senales_por_ca":
+            registros = [{"ca": ca, "senales": n} for ca, n in self.por_ca.get(parametros["desde"], {}).items()]
+        return SimpleNamespace(records=registros)
+
+
+def test_consulta_1_python_arma_campanas_con_atributos():
+    campanas = consulta_1(DriverFalso(), motor="python")
+    assert sorted((c.dominios, c.acompanantes) for c in campanas) == [(1, 0), (1, 1), (2, 0)]
+    par = next(c for c in campanas if c.dominios == 2)
+    assert par.marcas == frozenset({"bbva", "hsbc"}) and par.senales == 2
+    assert par.duracion_dias == 2.0  # del not_before del primer certificado al del último
+    sola = next(c for c in campanas if c.marcas == frozenset({"hsbc"}) and c.dominios == 1)
+    assert sola.senales == 0  # su único certificado es de plataforma: no une, pero da fechas
+    assert sola.desde is not None
+
+
+def test_consulta_1_python_respeta_el_tope_por_llave():
+    campanas = consulta_1(DriverFalso(), motor="python", max_por_llave=1)
+    assert sorted((c.dominios, c.acompanantes) for c in campanas) == [(1, 0), (1, 0), (1, 0), (1, 1)]
+
+
+def test_consulta_1_por_omision_usa_los_topes_de_campanas():
+    # Hoy el tope por llave está apagado (D32/D37): la llave k1 une sus dos dominios con señal.
+    assert MAX_DOMINIOS_POR_LLAVE is None and EXCLUIR_LLAVES_DE_EXCLUIDOS is False
+    d = DriverFalso()
+    d.llaves = {"k1": (["c2", "c3"], True)}  # la llave también aparece en un certificado de plataforma
+    assert sorted((c.dominios, c.acompanantes) for c in consulta_1(d, motor="python")) == [(1, 0), (1, 1), (2, 0)]
+    d = DriverFalso(falla_en="componentes_gds")
+    with pytest.raises(RuntimeError):
+        consulta_1(d, motor="gds")
+    assert d.llamadas[0][1]["max_por_llave"] is None and d.llamadas[0][1]["excluir_llaves_de_excluidos"] is False
+
+
+def test_proyeccion_gds_se_borra_aunque_falle():
+    d = DriverFalso(falla_en="componentes_gds")
+    with pytest.raises(RuntimeError):
+        consulta_1(d, motor="gds", max_por_llave=10, excluir_llaves_de_excluidos=True)
+    nombres = [n for n, _ in d.llamadas]
+    assert nombres[0] == "proyeccion_campanas" and nombres[-1] == "borrar_proyeccion"
+    proyeccion, borrado = d.llamadas[0][1], d.llamadas[-1][1]
+    assert proyeccion["max_por_llave"] == 10 and proyeccion["excluir_llaves_de_excluidos"] is True
+    assert proyeccion["nombre"] == borrado["nombre"] and proyeccion["nombre"].startswith("campanas_")
+
+
+def test_bloques_de_consulta_1_no_escriben():
+    bloques = cargar_bloques(CYPHER)
+    for nombre, texto in bloques.items():
+        t = texto.upper()
+        assert not any(p in t for p in ("CREATE ", "MERGE ", " SET ", "DELETE ", ".WRITE", ".MUTATE")), nombre
+
+
+# --- consulta 2 y marcas por día ----------------------------------------------------------------------------------
+
+FilaQ2 = namedtuple("FilaQ2", "dominio detectado_en nivel")
+
+
+class SesionFalsa:
+    def __init__(self, filas_por_marca):
+        self.filas, self.consultas = filas_por_marca, []
+
+    def execute(self, consulta, parametros=()):
+        self.consultas.append((consulta, parametros))
+        assert "ct.senales" in consulta and "ALLOW FILTERING" not in consulta.upper()
+        marca, desde, hasta = parametros
+        desde_n, hasta_n = desde.replace(tzinfo=None), hasta.replace(tzinfo=None)
+        return [f for f in self.filas.get(marca, []) if desde_n <= f.detectado_en < hasta_n]
+
+
+def test_consulta_2_semana_iso_y_sin_menciones():
+    r1 = regimen("r1", datetime(2026, 12, 7, tzinfo=UTC), datetime(2026, 12, 21, tzinfo=UTC))
+    filas = {"bbva": [FilaQ2(D1, datetime(2026, 12, 8, 3), "senal"), FilaQ2(D1, datetime(2026, 12, 9, 3), "senal"),
+                      FilaQ2(D2, datetime(2026, 12, 9, 4), None), FilaQ2(D3, datetime(2026, 12, 9, 5), "mencion"),
+                      FilaQ2(D3, datetime(2026, 12, 15, 5), "senal")]}
+    r = consulta_2(SesionFalsa(filas), ["bbva", "hsbc"], [r1])
+    assert list(r["r1"]) == ["2026-W50", "2026-W51"]
+    assert r["r1"]["2026-W50"]["marcas"] == {"bbva": 2, "hsbc": 0}  # D1 una vez; D2 (nivel nulo) cuenta
+    assert r["r1"]["2026-W51"]["marcas"] == {"bbva": 1, "hsbc": 0}
+
+
+def test_semana_parcial_marcada():
+    r1 = regimen("r1", datetime(2026, 12, 10, tzinfo=UTC), datetime(2026, 12, 20, 15, tzinfo=UTC))
+    r = consulta_2(SesionFalsa({}), ["bbva"], [r1])
+    assert {s: v["completa"] for s, v in r["r1"].items()} == {"2026-W50": False, "2026-W51": False}
+    r1 = regimen("r1", datetime(2026, 12, 7, tzinfo=UTC), datetime(2026, 12, 14, tzinfo=UTC))
+    assert {s: v["completa"] for s, v in consulta_2(SesionFalsa({}), ["bbva"], [r1])["r1"].items()} == {
+        "2026-W50": True}
+
+
+def senal(dominio, cuando, marca="bbva", nivel="senal", estado=None, nivel_atribucion=3, evidencia=None):
+    return SenalCompleta(marca, cuando, dominio, b"\x01" * 32, b"\x02" * 32, 5, evidencia or {}, "0.2.0+abcd1234",
+                         (dominio,), "CA Prueba", "DV", cuando, cuando + timedelta(days=90), "log-a", 1, estado,
+                         nivel_atribucion, nivel)
+
+
+def test_serie_no_mezcla_regimenes():
+    corte = datetime(2026, 12, 9, tzinfo=UTC)
+    rs = [regimen("r1", datetime(2026, 12, 1, tzinfo=UTC), corte),
+          regimen("r2", corte, datetime(2026, 12, 12, tzinfo=UTC))]
+    filas = [senal(D1, datetime(2026, 12, 8, 10, tzinfo=UTC)), senal(D2, datetime(2026, 12, 10, 10, tzinfo=UTC))]
+    r = marcas_por_dia(filas, rs, ["bbva"])
+    assert set(r) == {"r1", "r2"}
+    assert r["r1"]["2026-12-08"]["marcas"] == {"bbva": 1} and "2026-12-10" not in r["r1"]
+    assert r["r2"]["2026-12-10"]["marcas"] == {"bbva": 1} and "2026-12-08" not in r["r2"]
+    assert sum(d["marcas"]["bbva"] for d in r["r1"].values()) == 1
+    assert sum(d["marcas"]["bbva"] for d in r["r2"].values()) == 1
+
+
+def test_marcas_por_dia_cuenta_dominio_una_vez_por_marca_y_marca_dias_parciales():
+    r1 = regimen("r1", datetime(2026, 12, 10, 12, tzinfo=UTC), datetime(2026, 12, 12, tzinfo=UTC))
+    cuando = datetime(2026, 12, 11, 3, tzinfo=UTC)
+    filas = [senal(D1, cuando), senal(D1, cuando + timedelta(hours=2)), senal(D1, cuando, marca="hsbc"),
+             senal(D2, cuando, nivel="mencion")]
+    r = marcas_por_dia(filas, [r1])
+    assert r["r1"]["2026-12-11"]["marcas"] == {"bbva": 1, "hsbc": 1}
+    assert r["r1"]["2026-12-10"]["completa"] is False and r["r1"]["2026-12-11"]["completa"] is True
+
+
+def test_ventana_de_senales_no_empieza_antes_del_primer_regimen():
+    r1 = regimen("r1", datetime(2026, 12, 10, tzinfo=UTC), datetime(2026, 12, 12, tzinfo=UTC))
+    previa = senal(D1, datetime(2026, 12, 9, 20, tzinfo=UTC))
+    r = marcas_por_dia([previa], [r1], ["bbva"])
+    assert "2026-12-09" not in r["r1"] and all(d["marcas"]["bbva"] == 0 for d in r["r1"].values())
+    sesion = SesionFalsa({"bbva": [FilaQ2(D1, datetime(2026, 12, 9, 20), "senal")]})
+    q2 = consulta_2(sesion, ["bbva"], [r1])
+    assert all(p[1] >= r1.desde for _, p in sesion.consultas)
+    assert sum(s["marcas"]["bbva"] for s in q2["r1"].values()) == 0
+
+
+def test_regimen_abierto_no_se_consulta():
+    with pytest.raises(ValueError, match="hasta"):
+        marcas_por_dia([], [regimen("r1", datetime(2026, 12, 10, tzinfo=UTC), None)])
+
+
+# --- consulta 3 -------------------------------------------------------------------------------------------------
+
+def test_combinar_q3_precert_del_log_mayor():
+    cob = Cobertura(2, 131072, 0, 0, Counter({("L1", "CA Uno", "precert"): 1_000_000,
+                                              ("L2", "CA Uno", "precert"): 400_000,
+                                              ("L1", "CA Uno", "x509"): 600_000}))
+    assert combinar_q3({"CA Uno": 7, "sin_mapa": 6}, cob, "r2") == [
+        FilaCA("r2", "CA Uno", 7, 1_000_000, 7.0), FilaCA("r2", "sin_mapa", 6, 0, None)]
+
+
+def test_combinar_q3_suma_organizaciones_con_el_mismo_nombre():
+    cob = Cobertura(2, 0, 0, 0, Counter({("L1", "CA Uno Irlanda", "precert"): 300_000,
+                                         ("L1", "CA Uno", "precert"): 500_000,
+                                         ("L2", "CA Uno", "precert"): 700_000}))
+    nombres = {"CA Uno Irlanda": "CA Uno", "CA Uno": "CA Uno"}
+    assert combinar_q3({"CA Uno": 8}, cob, "r1", nombres) == [FilaCA("r1", "CA Uno", 8, 800_000, 10.0)]
+
+
+def test_por_millon_nulo_con_denominador_chico():
+    cob = Cobertura(1, 0, 0, 0, Counter({("L1", "CA Uno", "precert"): 99_999, ("L1", "CA Dos", "precert"): 100_000}))
+    filas = {f.ca: f for f in combinar_q3({"CA Uno": 5, "CA Dos": 5}, cob, "r1")}
+    assert filas["CA Uno"].por_millon is None and filas["CA Uno"].entradas == 99_999
+    assert filas["CA Dos"].por_millon == 50.0
+
+
+def test_nombres_por_organizacion_junta_y_rechaza_ambiguas(tmp_path):
+    ruta = tmp_path / "emisores.csv"
+    ruta.write_text("issuer_cn,organizacion,nombre_publico\nCN Uno A,CA Uno Irlanda,CA Uno\nCN Uno B,CA Uno,CA Uno\n"
+                    "CN Dos,CA Dos,CA Dos\n")
+    assert nombres_por_organizacion(ruta) == {"CA Uno Irlanda": "CA Uno", "CA Uno": "CA Uno", "CA Dos": "CA Dos"}
+    ruta.write_text("issuer_cn,organizacion,nombre_publico\nCN Uno A,CA Uno,CA Uno\nCN Uno B,CA Uno,CA Otra\n")
+    with pytest.raises(ValueError, match="organizaci"):
+        nombres_por_organizacion(ruta)
+
+
+def test_consulta_3_no_mezcla_regimenes():
+    c1, c2, fin = (datetime(2026, 12, d, tzinfo=UTC) for d in (1, 9, 12))
+    rs = [regimen("r1", c1, c2), regimen("r2", c2, fin)]
+    d = DriverFalso(por_ca={c1: {"CA Uno": 5}, c2: {"CA Uno": 9}})
+    cobs = {"r1": Cobertura(1, 0, 0, 0, Counter({("L1", "CA Uno", "precert"): 1_000_000})),
+            "r2": Cobertura(1, 0, 0, 0, Counter({("L1", "CA Uno", "precert"): 3_000_000}))}
+    filas = consulta_3(d, rs, cobs)
+    assert filas == [FilaCA("r1", "CA Uno", 5, 1_000_000, 5.0), FilaCA("r2", "CA Uno", 9, 3_000_000, 3.0)]
+    assert [(p["desde"], p["hasta"]) for n, p in d.llamadas if n == "senales_por_ca"] == [(c1, c2), (c2, fin)]
+
+
+# --- resultados y preguntas --------------------------------------------------------------------------------------
+
+def test_resultados_ida_y_vuelta_a_json(tmp_path):
+    r = Resultados(
+        regimenes=[regimen("r1", datetime(2026, 12, 10, tzinfo=UTC), datetime(2026, 12, 12, 15, tzinfo=UTC))],
+        ventana_gob_mx={"desde": "2026-11-21T00:00:00Z", "hasta": "2026-12-12T15:00:00Z"},
+        cobertura={"r1": {"buckets": 3, "esperados": 196608, "faltantes": 0, "parse_errors": 0}},
+        limpieza={"filas": 10, "por_nivel": {"senal": 7, "mencion": 3}},
+        menciones={"filas": 3, "dominios": 2},
+        marcas_por_dia={"r1": {"2026-12-10": {"completa": True, "marcas": {"bbva": 5}}}},
+        consulta_1=[camp(3, 1, ("bbva", "hsbc")), Campana(1, 0, 0, frozenset(), None, None)],
+        consulta_1_revisada=True,
+        consulta_2={"r1": {"2026-W50": {"completa": False, "marcas": {"bbva": 5}}}},
+        consulta_3=[FilaCA("r1", "CA Uno", 7, 1_000_000, 7.0)],
+        estados=MapaEstados([FilaEstado("01", "Aguascalientes", 5, 0)], 3, 2, {"predial": 1}, {"01": 4}),
+        configuracion={"motor": "gds", "max_por_llave": None})
+    ruta = tmp_path / "privado" / "consultas.json"
+    guardar(r, ruta, privado=tmp_path / "privado")
+    assert leer(ruta) == r
+
+
+def test_guardar_fuera_de_privado_falla(tmp_path):
+    with pytest.raises(ValueError, match="privado"):
+        guardar(Resultados(), tmp_path / "consultas.json", privado=tmp_path / "privado")
+    assert not (tmp_path / "consultas.json").exists()
+
+
+def test_preguntas_propuestas_pasan_el_vocabulario():
+    preguntas = yaml.safe_load(PREGUNTAS.read_text())
+    assert sorted(preguntas) == ["1", "2", "3", "4", "5"]
+    vacio = Prohibidos(frozenset(), frozenset(), frozenset())
+    for n, texto in preguntas.items():
+        assert acusaciones(texto) == [], n
+        assert fugas_en(texto, vacio, dominios_por_patron=True) == [], n
+    assert "candidatos a campaña" in preguntas["1"]
+    assert "# propuesta (D34)" in PREGUNTAS.read_text()
+
+
+# --- CLI --------------------------------------------------------------------------------------------------------
+
+FilaSenal = namedtuple("FilaSenal", "marca detectado_en dominio tbs_sha256 spki_sha256 score evidencia "
+                                    "detector_version sans issuer_cn validation_type not_before not_after log_id idx "
+                                    "estado nivel_atribucion nivel")
+FilaConteo = namedtuple("FilaConteo", "log_id bucket esperados faltantes parse_errors ts_min por_emisor_tipo")
+
+
+class SesionCliFalsa:
+    """`senales`, `gob_mx` y `conteos_bucket` en memoria, con fechas sin zona como las da el driver."""
+
+    def __init__(self, senales, conteos):
+        self.senales, self.conteos, self.consultas = senales, conteos, []
+
+    def execute(self, consulta, parametros=()):
+        texto = getattr(consulta, "query_string", consulta)
+        self.consultas.append((texto, parametros))
+        assert "ALLOW FILTERING" not in texto.upper()
+        if "ct.senales" in texto:
+            marca, desde, hasta = parametros
+            return [f for f in self.senales if f.marca == marca
+                    and desde.replace(tzinfo=None) <= f.detectado_en < hasta.replace(tzinfo=None)]
+        if "ct.gob_mx" in texto:
+            return []
+        if "ct.conteos_bucket" in texto:
+            return [f for f in self.conteos if f.log_id == parametros[0]]
+        raise AssertionError(texto)
+
+
+class DriverCliFalso(DriverFalso):
+    def __init__(self, acceso="read-only", **kw):
+        super().__init__(**kw)
+        self.acceso = acceso
+
+    def execute_query(self, cypher, parametros=None, database_=None, **kw):
+        if cypher.startswith("SHOW DATABASE"):
+            return SimpleNamespace(records=[{"access": self.acceso}])
+        if cypher == self.bloques["carga"]:
+            return SimpleNamespace(records=[{"hasta": datetime(2026, 12, 12, 15, tzinfo=UTC)}])
+        return super().execute_query(cypher, parametros, database_, **kw)
+
+
+def _cli(tmp_path, capsys, driver=None, faltantes=0):
+    from analisis.consultas import main
+    from deteccion.catalogo import cargar_catalogo
+    from pathlib import Path
+
+    prueba = Path(__file__).resolve().parents[1] / "fixtures" / "catalogo_prueba"
+    nb = datetime(2026, 12, 10, 6)
+    senales = [FilaSenal("bbva", nb, D1, b"\x01" * 32, b"\x02" * 32, 6, {}, "0.2.0+abcd1234", [D1], "CN Uno", "DV",
+                         nb, nb + timedelta(days=90), "log-a", 1, "09", 1, "senal"),
+               FilaSenal("hsbc", nb, D2, b"\x03" * 32, b"\x04" * 32, 6, {}, "0.2.0+abcd1234", [D2], "CN Uno", "DV",
+                         nb, nb + timedelta(days=90), "log-a", 2, None, 3, "mencion")]
+    conteos = [FilaConteo("log-a", 1, 65536, faltantes, 0, datetime(2026, 12, 10, 1),
+                          {"CA Uno|precert": 200_000})]
+    emisores = tmp_path / "emisores.csv"
+    emisores.write_text("issuer_cn,organizacion,nombre_publico\nCN Uno,CA Uno,CA Uno\n")
+    regimenes = tmp_path / "regimenes.yaml"
+    regimenes.write_text("regimenes:\n  - {id: r1, desde: '2026-12-10T00:00:00Z', hasta: null, "
+                         "detector_version: 0.2.0+abcd1234, logs: [log-a]}\n")
+    privado = tmp_path / "privado"
+    driver = driver or DriverCliFalso(por_ca={datetime(2026, 12, 10, tzinfo=UTC): {"CA Uno": 3}})
+    codigo = main(["--regimenes", str(regimenes), "--desde-gobmx", "2026-11-21", "--hasta", "2026-12-12T15:00Z",
+                   "--privado", str(privado / "consultas.json"), "--motor", "python", "--emisores", str(emisores),
+                   "--revision", str(tmp_path / "no_existe.yaml")],
+                  driver=driver, sesion=SesionCliFalsa(senales, conteos), cat=cargar_catalogo(prueba),
+                  raiz_privada=privado)
+    return codigo, privado / "consultas.json", capsys.readouterr()
+
+
+def test_cli_escribe_resultados_y_solo_imprime_conteos(tmp_path, capsys):
+    codigo, ruta, salida = _cli(tmp_path, capsys)
+    assert codigo == 0
+    r = leer(ruta)
+    assert [x.id for x in r.regimenes] == ["r1"] and r.regimenes[0].hasta == datetime(2026, 12, 12, 15, tzinfo=UTC)
+    assert r.ventana_gob_mx == {"desde": "2026-11-21T00:00:00Z", "hasta": "2026-12-12T15:00:00Z"}
+    assert r.cobertura["r1"]["buckets"] == 1 and r.cobertura["r1"]["faltantes"] == 0
+    assert r.limpieza["filas"] == 2 and r.menciones == {"filas": 1, "dominios": 1}
+    assert r.marcas_por_dia["r1"]["2026-12-10"]["marcas"]["bbva"] == 1
+    assert r.consulta_2["r1"]["2026-W50"]["marcas"]["bbva"] == 1
+    assert r.consulta_3 == [FilaCA("r1", "CA Uno", 3, 200_000, 15.0)]
+    assert r.estados.filas[8].nivel1 == 1 and r.consulta_1 and r.consulta_1_revisada is True
+    assert r.configuracion["motor"] == "python" and "max_por_llave" in r.configuracion
+    texto = salida.out + salida.err
+    assert not any(d in texto for d in (D1, D2, D3, D4, "zq9otro.com"))
+    assert str(ruta) in salida.out
+
+
+def test_cli_exige_neo4j_en_solo_lectura(tmp_path, capsys):
+    codigo, ruta, salida = _cli(tmp_path, capsys, driver=DriverCliFalso(acceso="read-write"))
+    assert codigo == 3 and not ruta.exists() and "solo lectura" in salida.err
+
+
+def test_cli_con_faltantes_escribe_y_sale_con_2(tmp_path, capsys):
+    codigo, ruta, salida = _cli(tmp_path, capsys, faltantes=3)
+    assert codigo == 2 and ruta.exists() and "faltantes" in salida.err
+
+
+def test_cli_rechaza_privado_fuera_de_datos_privado(tmp_path):
+    from analisis.consultas import main
+
+    with pytest.raises(SystemExit):
+        main(["--desde-gobmx", "2026-11-21", "--hasta", "2026-12-12T15:00Z", "--privado",
+              str(tmp_path / "consultas.json")], raiz_privada=tmp_path / "privado")
