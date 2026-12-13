@@ -1,5 +1,9 @@
 """Limpia la 69-B y los contratos de TI de la APF a datos/privado/limpios/, sin personas físicas.
 
+Escribe tres CSV: `contratos_ti.csv` (los contratos de TI de la APF), `lista69b.csv` (las personas morales de la
+69-B) y `contratos_69b_fuera_ti.csv` (consulta 5, D40: los contratos APF que no son de TI de los RFC que están en
+la 69-B con cualquier situación, sin título ni nombre del proveedor; no se cargan al grafo).
+
     uv run python -m procesamiento.limpieza --descargas datos/privado/descargas --salida datos/privado/limpios \\
         --reporte pruebas/resultados/AAAA-MM-DD-limpieza.md [--fecha AAAA-MM-DD] [--conteo-69b]
 
@@ -18,7 +22,7 @@ import sys
 import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import astuple, dataclass, fields
+from dataclasses import astuple, dataclass, fields, replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from functools import lru_cache
@@ -33,6 +37,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 PRIVADO = RAIZ / "datos" / "privado"
 FUENTES_LIMPIEZA = ("69b", "contratos_2023", "contratos_2024", "contratos_2025", "contratos_2026")
 CONTRATOS_CSV, LISTA_CSV = "contratos_ti.csv", "lista69b.csv"
+FUERA_TI_CSV = "contratos_69b_fuera_ti.csv"
 
 DEFINITIVO, PRESUNTO, DESVIRTUADO, SENTENCIA = "Definitivo", "Presunto", "Desvirtuado", "Sentencia Favorable"
 _SITUACIONES = {sin_acentos(s): s for s in (DEFINITIVO, PRESUNTO, DESVIRTUADO, SENTENCIA)}
@@ -480,6 +485,12 @@ def leer_contratos(ruta: Path, anio: int, filtro: FiltroTI) -> tuple[list[Contra
     return [c for c, _ in vistos.values()], conteos
 
 
+def sin_rfc(contratos: Iterable[Contrato]) -> int:
+    """Contratos sin RFC ni nombre (persona física o RFC no válido): cuentan para el gasto, no cruzan con la 69-B.
+    Lo usan el reporte de la limpieza y la nota de la consulta 5."""
+    return sum(c.rfc is None for c in contratos)
+
+
 def unir_contratos(listas: Iterable[list[Contrato]]) -> tuple[list[Contrato], int]:
     """Une los años. Un código repetido entre archivos se queda con el del archivo más reciente; da cuántos."""
     mejor: dict[str, Contrato] = {}
@@ -516,26 +527,59 @@ def _escribir_csv(ruta: Path, encabezado: list[str], filas: Iterable[Iterable]) 
     parcial.replace(ruta)
 
 
-def escribir_limpios(salida: Path, contratos: list[Contrato], lectura: Lectura69B) -> None:
-    """contratos_ti.csv y lista69b.csv (con la fecha de corte en cada fila), solo dentro de datos/privado/."""
+def fuera_de_ti_en_69b(contratos_69b: Iterable[Contrato], ti: Iterable[Contrato]) -> list[Contrato]:
+    """Consulta 5, conjunto «Contratos APF fuera de TI» (D40): de los contratos APF de RFC en la 69-B (la pasada
+    sin filtro de TI), los que no están en `ti`. Los dos conjuntos no se traslapan (T4-1: publicar un conjunto y uno
+    que lo contiene dejaría despejar por resta). Minimización: sin título ni nombre del proveedor (la consulta usa
+    RFC, fecha, importe, moneda y dependencia)."""
+    ids_ti = {c.id for c in ti}
+    return [replace(c, titulo="", proveedor=None) for c in contratos_69b if c.id not in ids_ti]
+
+
+def contratos_de_la_69b(rutas: Iterable[tuple[Path, int]], lectura: Lectura69B) -> list[Contrato]:
+    """Los contratos APF (de TI o no) de las personas morales de la 69-B, con cualquier situación: un código
+    repetido dentro de un archivo se queda con la última fila y entre archivos con el más reciente, como los de TI.
+    Lo que se descarta (sin fecha, importe ilegible, sin código) no se cuenta aquí."""
+    rfcs = frozenset(f.rfc for f in lectura.filas)
+    listas = []
+    for ruta, anio in rutas:
+        por_id = {c.id: c for c, _ in _iterar_contratos(ruta, anio, None, Counter(), rfcs)}
+        listas.append(list(por_id.values()))
+    return unir_contratos(listas)[0]
+
+
+def escribir_limpios(salida: Path, contratos: list[Contrato], lectura: Lectura69B,
+                     fuera_ti: list[Contrato]) -> None:
+    """contratos_ti.csv, lista69b.csv (con la fecha de corte en cada fila) y contratos_69b_fuera_ti.csv, solo
+    dentro de datos/privado/."""
     _revisar_privado(salida)
     salida.mkdir(parents=True, exist_ok=True)
     _escribir_csv(salida / CONTRATOS_CSV, [x.name for x in fields(Contrato)], map(astuple, contratos))
+    _escribir_csv(salida / FUERA_TI_CSV, [x.name for x in fields(Contrato)], map(astuple, fuera_ti))
     _escribir_csv(salida / LISTA_CSV, ["corte"] + [x.name for x in fields(Fila69B)],
                   ([lectura.corte, *astuple(f)] for f in lectura.filas))
 
 
+def _leer_contratos_csv(ruta: Path) -> list[Contrato]:
+    with ruta.open(encoding="utf-8", newline="") as f:
+        return [Contrato(r["id"], int(r["anio_archivo"]), r["clave_institucion"], r["siglas"], r["institucion"],
+                         r["clave_uc"], tuple(r["partidas"].split("|")) if r["partidas"] else (),
+                         r["tipo_procedimiento"], r["titulo"], date.fromisoformat(r["fecha"]), r["fuente_fecha"],
+                         Decimal(r["importe"]), r["moneda"], r["rfc"] or None, r["proveedor"] or None)
+                for r in csv.DictReader(f)]
+
+
+def cargar_fuera_ti(directorio: Path) -> list[Contrato]:
+    """Lee contratos_69b_fuera_ti.csv (consulta 5, D40). Si falta, FileNotFoundError: vuelve a correr la limpieza."""
+    return _leer_contratos_csv(directorio / FUERA_TI_CSV)
+
+
 def cargar_limpios(directorio: Path) -> tuple[list[Contrato], Lectura69B]:
-    """Lee lo que escribió escribir_limpios (para la carga a Neo4j). `conteos` vuelve vacío."""
+    """Lee contratos_ti.csv y lista69b.csv (para la carga a Neo4j). `conteos` vuelve vacío."""
     def dia(x: str) -> date | None:
         return date.fromisoformat(x) if x else None
 
-    with (directorio / CONTRATOS_CSV).open(encoding="utf-8", newline="") as f:
-        contratos = [Contrato(r["id"], int(r["anio_archivo"]), r["clave_institucion"], r["siglas"], r["institucion"],
-                              r["clave_uc"], tuple(r["partidas"].split("|")) if r["partidas"] else (),
-                              r["tipo_procedimiento"], r["titulo"], date.fromisoformat(r["fecha"]), r["fuente_fecha"],
-                              Decimal(r["importe"]), r["moneda"], r["rfc"] or None, r["proveedor"] or None)
-                     for r in csv.DictReader(f)]
+    contratos = _leer_contratos_csv(directorio / CONTRATOS_CSV)
     with (directorio / LISTA_CSV).open(encoding="utf-8", newline="") as f:
         filas = list(csv.DictReader(f))
     if not filas:
@@ -701,11 +745,11 @@ def armar_reporte(fecha: date, archivos: dict[str, str], lectura: Lectura69B, po
                       f"{d['duplicados']} | {d['sin_fecha']} | {d['importe_invalido']} | {d['sin_codigo']} | "
                       f"{celda(n['firma_ilegible'])} | {celda(n['columnas_distintas'])} | {n['reemplazos']} |")
     inicio = sum(c.fuente_fecha == "inicio" for c in contratos)
-    sin_rfc = sum(c.rfc is None for c in contratos)
+    n_sin_rfc = sin_rfc(contratos)
     t = unidos["unicos"]
     if isinstance(t, int):  # cada desglose de los únicos, con su complemento, por un solo grupo
         por_fecha = grupo({"firma": total - inicio, "inicio": inicio})
-        s = grupo({"con_rfc": total - sin_rfc, "sin_rfc": sin_rfc})["sin_rfc"]
+        s = grupo({"con_rfc": total - n_sin_rfc, "sin_rfc": n_sin_rfc})["sin_rfc"]
     else:  # los únicos no se ven: sus dos partes, sumadas, los despejarían
         por_fecha, s = {"firma": NO_SE_PUBLICA, "inicio": NO_SE_PUBLICA}, NO_SE_PUBLICA
     lineas += ["", "Los bytes reemplazados son bytes que cp1252 no define (se leen como U+FFFD); no son casos.", "",
@@ -715,7 +759,7 @@ def armar_reporte(fecha: date, archivos: dict[str, str], lectura: Lectura69B, po
                f"| fechados por firma | {por_fecha['firma']} | {_pct(total - inicio, total, por_fecha['firma'], t)} |",
                f"| fechados por inicio (firma vacía o ilegible) | {por_fecha['inicio']} | "
                f"{_pct(inicio, total, por_fecha['inicio'], t)} |",
-               f"| sin RFC ni nombre (persona física o RFC no válido) | {s} | {_pct(sin_rfc, total, s, t)} |", "",
+               f"| sin RFC ni nombre (persona física o RFC no válido) | {s} | {_pct(n_sin_rfc, total, s, t)} |", "",
                "## Contratos en otra moneda (D30 ii; no se suman ni se convierten)", "",
                "| Moneda | Contratos | Proveedores (personas morales) | Importe |", "|---|---|---|---|"]
     monedas = sorted({c.moneda for c in contratos if c.importe_mxn is None})
@@ -813,6 +857,8 @@ def main(argv: list[str] | None = None) -> int:
             archivos[nombre], por_archivo[nombre] = ruta.name, conteos
             listas.append(lista)
         contratos, repetidos = unir_contratos(listas)
+        rutas = [(_verificada(opciones.descargas, n, opciones.fecha), int(n.rsplit("_", 1)[1])) for n in contratos_anio]
+        fuera_ti = fuera_de_ti_en_69b(contratos_de_la_69b(rutas, lectura), contratos)
         d40, d40_descartes = None, None
         if opciones.conteo_69b:
             situaciones = situacion_para_consulta(lectura.filas)
@@ -827,11 +873,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"falla: {type(e).__name__}: {e}"[:300], file=sys.stderr)
         return 1
 
-    escribir_limpios(opciones.salida, contratos, lectura)
+    escribir_limpios(opciones.salida, contratos, lectura, fuera_ti)
     print(f"69-B: {lectura.conteos['filas']} filas, {len(lectura.filas)} de personas morales "
           f"→ {opciones.salida / LISTA_CSV}")
     print(f"contratos de TI de la APF: {len(contratos)} únicos, {repetidos} repetidos entre archivos "
           f"→ {opciones.salida / CONTRATOS_CSV}")
+    print(f"contratos APF fuera de TI de RFC en la 69-B (cualquier situación): {supresion.celda(len(fuera_ti))} "
+          f"→ {opciones.salida / FUERA_TI_CSV}")
     if opciones.reporte:
         hoy = datetime.now(timezone.utc).date()
         opciones.reporte.parent.mkdir(parents=True, exist_ok=True)

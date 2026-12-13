@@ -19,6 +19,14 @@
 // MXN. Una fila más ($sin_clave) junta los dominios gob_mx sin OPERA (sin fila revisada). Los dominios estatales
 // revisados tienen OPERA y no son APF: no salen aquí (van a la capa gobmx_estatal del mapa). `+ [null]` deja una
 // fila por relación aunque `fqdns` venga vacío, para no perder su certificado; count(DISTINCT) no cuenta el null.
+//
+// Consulta 5 (Tarea 9), conjunto «Contratos APF de TI» (D40: solo la fila nacional): contratos de proveedores con
+// :Proveedor.situacion_69b Definitivo o Presunto (calculada al cargar con D28 sin_reversa: Desvirtuado y Sentencia
+// Favorable no cuentan), momento con c.fecha frente a :Proveedor.fecha_lista (D29: el definitivo en el DOF o la
+// página del SAT; el presunto, su presunción), y el gasto total de TI (todos los :Contrato, en MXN). El cruce es
+// solo por RFC (la clave de :Proveedor): los contratos de persona física no tienen GANO. Sin contratos que crucen,
+// el OPTIONAL MATCH deja un solo renglón con situacion null que solo trae el gasto. El conjunto «fuera de TI» no
+// está en el grafo: sale de contratos_69b_fuera_ti.csv (analisis.consultas.filas_q5_fuera_ti).
 
 // proyeccion_campanas:
 CALL () {
@@ -112,6 +120,20 @@ UNWIND coalesce(r.fqdns, []) + [null] AS f
 RETURN $sin_clave AS clave, "" AS siglas, $sin_nombre AS dependencia, count(DISTINCT f) AS subdominios,
        count(DISTINCT c) AS certificados, 0 AS contratos_ti, 0 AS proveedores_ti, 0 AS proveedores_ti_mxn,
        0 AS monto_ti_mxn, 0 AS dominios_revisados
+
+// consulta_5:
+MATCH (todos:Contrato)
+WITH sum(todos.importe_mxn) AS gasto_ti
+OPTIONAL MATCH (p:Proveedor)-[:GANO]->(c:Contrato)
+WHERE p.situacion_69b IN ["Definitivo", "Presunto"]
+WITH gasto_ti, p, c,
+     CASE WHEN p IS NULL THEN null
+          WHEN p.fecha_lista IS NULL THEN "sin_fecha"
+          WHEN c.fecha >= p.fecha_lista THEN "despues"
+          ELSE "antes" END AS momento
+RETURN toLower(p.situacion_69b) AS situacion, momento, count(c) AS contratos, count(DISTINCT p) AS proveedores,
+       count(DISTINCT CASE WHEN c.importe_mxn IS NOT NULL THEN p END) AS proveedores_mxn,
+       sum(c.importe_mxn) AS monto_mxn, gasto_ti
 
 // carga:
 MATCH (c:Carga {id: "actual"})

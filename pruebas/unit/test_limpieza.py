@@ -198,9 +198,13 @@ def test_limpios_ida_y_vuelta(tmp_path, monkeypatch):
     monkeypatch.setattr(limpieza, "PRIVADO", tmp_path)
     contratos = leer_contratos(CONTRATOS, 2025, FILTRO)[0]
     lectura = leer_69b(LISTA)
-    escribir_limpios(tmp_path / "limpios", contratos, lectura)
+    fuera = [limpieza.Contrato("F-1", 2024, "99001", "DEPFIC", "DEPENDENCIA FICTICIA UNO", "099001999", ("21101",),
+                               "ADJUDICACIÓN DIRECTA", "", date(2024, 1, 10), "firma", Decimal("30000.50"), "MXN",
+                               "EEE050505EE5", None)]
+    escribir_limpios(tmp_path / "limpios", contratos, lectura, fuera)
     otros, otra = cargar_limpios(tmp_path / "limpios")
     assert otros == contratos and otra.filas == lectura.filas and otra.corte == lectura.corte
+    assert limpieza.cargar_fuera_ti(tmp_path / "limpios") == fuera
 
 
 def _entorno(tmp_path, monkeypatch, contratos: bytes | None = None):
@@ -233,7 +237,7 @@ def test_limpios_no_traen_rfc_de_13(tmp_path, monkeypatch, capsys):
     privado = _entorno(tmp_path, monkeypatch)
     assert _cli(privado, tmp_path) == 0
     escritos = sorted((privado / "limpios").iterdir())
-    assert [p.name for p in escritos] == ["contratos_ti.csv", "lista69b.csv"]
+    assert [p.name for p in escritos] == ["contratos_69b_fuera_ti.csv", "contratos_ti.csv", "lista69b.csv"]
     for p in escritos:
         texto = p.read_text(encoding="utf-8")
         assert not RFC_13.search(texto) and "PERSONA FICTICIA" not in texto
@@ -242,6 +246,27 @@ def test_limpios_no_traen_rfc_de_13(tmp_path, monkeypatch, capsys):
     salida = capsys.readouterr()
     for texto in (reporte, salida.out + salida.err):
         assert not RFC_12_O_13.search(texto) and "FICTICI" not in texto
+
+
+def test_fuera_de_ti_solo_contratos_apf_de_rfc_en_la_69b_sin_nombre(tmp_path, monkeypatch, capsys):
+    """Consulta 5, conjunto «fuera de TI» (D40): `contratos_69b_fuera_ti.csv` lleva los contratos APF que NO son de
+    TI de los RFC (personas morales) que están en la 69-B con cualquier situación (la consulta decide cuáles
+    cuentan, D28). Del fixture: CT-0006 y CT-0007 (EEE…, definitivo); más F-BBB (presunto) y F-CCC (desvirtuado),
+    copias de CT-0006 con otro RFC. No entran F-FFF (su RFC no está en la lista), los de TI (CT-0001, CT-0002,
+    CT-0003), el estatal (CT-0004) ni el de persona física (CT-0005). Sin nombre ni título: la consulta no los usa."""
+    extra = [_fila("F-BBB", c64="BBB020202BB2"), _fila("F-CCC", c64="CCC030303CC3"),
+             _fila("F-FFF", c64="FFF060606FF6")]
+    privado = _entorno(tmp_path, monkeypatch, _cp1252(_filas_contratos() + extra))
+    assert _cli(privado, tmp_path) == 0
+    fuera = limpieza.cargar_fuera_ti(privado / "limpios")
+    assert sorted(c.id for c in fuera) == ["CT-0006", "CT-0007", "F-BBB", "F-CCC"]
+    assert {c.rfc for c in fuera} == {"EEE050505EE5", "BBB020202BB2", "CCC030303CC3"}
+    assert all(c.proveedor is None and c.titulo == "" for c in fuera)
+    assert not {c.id for c in cargar_limpios(privado / "limpios")[0]} & {c.id for c in fuera}
+    escrito = (privado / "limpios" / limpieza.FUERA_TI_CSV).read_text(encoding="utf-8")
+    assert "PROVEEDOR FICTICIO" not in escrito and "limpieza" not in escrito.lower()
+    salida = capsys.readouterr().out
+    assert "fuera de TI" in salida and not RFC_12_O_13.search(salida)
 
 
 def test_reporte_pasa_los_conteos_por_la_celda(tmp_path, monkeypatch):
@@ -276,7 +301,7 @@ def test_cli_verifica_el_manifiesto(tmp_path, monkeypatch):
 def test_escritor_rechaza_ruta_fuera_de_privado(tmp_path, monkeypatch):
     monkeypatch.setattr(limpieza, "PRIVADO", tmp_path / "privado")
     with pytest.raises(ValueError):
-        escribir_limpios(tmp_path / "fuera", [], leer_69b(LISTA))
+        escribir_limpios(tmp_path / "fuera", [], leer_69b(LISTA), [])
     assert not (tmp_path / "fuera").exists()
 
 
@@ -530,7 +555,7 @@ def test_titulo_de_persona_fisica_no_lleva_nombre_ni_rfc(tmp_path, monkeypatch):
     contratos = leer_contratos(CONTRATOS, 2025, FILTRO)[0]
     c = por_id(contratos)["CT-0005"]
     assert c.titulo.startswith("Mantenimiento de sistema de citas") and "[persona física]" in c.titulo
-    escribir_limpios(tmp_path / "limpios", contratos, leer_69b(LISTA))
+    escribir_limpios(tmp_path / "limpios", contratos, leer_69b(LISTA), [])
     escrito = (tmp_path / "limpios" / "contratos_ti.csv").read_text(encoding="utf-8")
     for texto in (" ".join(map(str, astuple(c))), escrito):
         assert not RFC_13.search(texto.upper()) and "persona ficticia" not in sin_acentos(texto)

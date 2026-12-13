@@ -23,7 +23,7 @@ from procesamiento.cargar_neo4j import (CLAVE_PROVEEDOR, CON_CELDA, ETIQUETAS, R
                                         _cypher_relacion, armar_grafo, armar_reporte, borrar_modelo, cargar, main)
 from procesamiento.emisores import COLUMNAS, EMISORES, SUFIJOS_SOCIETARIOS
 from procesamiento.estaticos import Dependencia, cargar_dependencias
-from procesamiento.limpieza import (CONTRATOS_CSV, DEFINITIVO, LISTA_CSV, PRESUNTO, SENTENCIA, Contrato, Fila69B,
+from procesamiento.limpieza import (CONTRATOS_CSV, DEFINITIVO, FUERA_TI_CSV, LISTA_CSV, PRESUNTO, SENTENCIA, Contrato, Fila69B,
                                     fecha_lista, situacion_para_consulta)
 from procesamiento.senales import CertGobMx, SenalCompleta
 from pruebas.ficticios import DOMINIO_DOS, DOMINIO_UNO, PROVEEDOR_UNO, RFC_DOS, RFC_LIMPIEZA, RFC_UNO
@@ -477,9 +477,10 @@ def _sesion_con_datos(senales=(), gob_mx=()):
 
 
 def _limpios(tmp_path: Path) -> Path:
-    """Los dos CSV con el mismo formato que escribe procesamiento.limpieza.escribir_limpios."""
+    """Los tres CSV con el mismo formato que escribe procesamiento.limpieza.escribir_limpios (el de fuera de TI no
+    se carga al grafo, pero su huella va en :Carga)."""
     d = tmp_path / "limpios"
-    d.mkdir()
+    d.mkdir(exist_ok=True)
     texto = lambda x: "" if x is None else "|".join(x) if isinstance(x, tuple) else (
         x.isoformat() if isinstance(x, date) else str(x))
     with (d / CONTRATOS_CSV).open("w", newline="", encoding="utf-8") as f:
@@ -491,6 +492,10 @@ def _limpios(tmp_path: Path) -> Path:
         w = csv.writer(f)
         w.writerow(["corte"] + [x.name for x in fields(Fila69B)])
         w.writerow([texto(x) for x in (CORTE, *astuple(fila69b(RFC_UNO)))])
+    with (d / FUERA_TI_CSV).open("w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow([x.name for x in fields(Contrato)])
+        w.writerow([texto(x) for x in astuple(contrato("C-9", RFC_UNO))])
     return d
 
 
@@ -604,7 +609,8 @@ def test_carga_registra_la_configuracion(tmp_path):
     assert (cn.REGLA_D28, cn.FUENTE_D29) == ("sin_reversa", "dof_definitivo")  # recomendaciones de D28 y D29
     assert {k: v for k, v in carga.items() if k != "cargado_en"} == {
         "id": "actual", "sha256_exclusiones_wcc": sha("exclusiones.txt"), "sha256_emisores": sha("emisores.csv"),
-        "sha256_dependencias": sha("dependencias.csv"), "max_dominios_por_cert": MAX_DOMINIOS_POR_CERT,
+        "sha256_dependencias": sha("dependencias.csv"), "sha256_limpios": cn.huella_limpios(tmp_path / "limpios"),
+        "max_dominios_por_cert": MAX_DOMINIOS_POR_CERT,
         "max_dominios_por_llave": MAX_DOMINIOS_POR_LLAVE, "regla_recuento": cn.REGLA_RECUENTO,
         "umbral": CAT.reglas.umbral,
         "regla_d28": cn.REGLA_D28, "fuente_d29": cn.FUENTE_D29, "version_codigo": cn.version_codigo(),
@@ -621,8 +627,9 @@ def test_diferencias_de_carga_compara_toda_la_configuracion(tmp_path):
     test_grafo_cargado_con_la_configuracion_actual. Cada archivo, tope, regla y fecha que cambie aparece."""
     rutas = [tmp_path / n for n in ("emisores.csv", "dependencias.csv", "exclusiones.txt")]
     _estaticos(tmp_path)
-    esperada = cn.configuracion_carga(*rutas, umbral=4)
-    assert set(esperada) == {"sha256_exclusiones_wcc", "sha256_emisores", "sha256_dependencias",
+    limpios = _limpios(tmp_path)
+    esperada = cn.configuracion_carga(*rutas, umbral=4, limpios=limpios)
+    assert set(esperada) == {"sha256_exclusiones_wcc", "sha256_emisores", "sha256_dependencias", "sha256_limpios",
                              "max_dominios_por_cert", "max_dominios_por_llave", "regla_recuento", "umbral",
                              "regla_d28", "fuente_d29", "version_codigo"}
     carga = {"id": "actual", **esperada, "cargado_en": AHORA}
@@ -635,8 +642,38 @@ def test_diferencias_de_carga_compara_toda_la_configuracion(tmp_path):
     nativa = SimpleNamespace(to_native=lambda: desde)
     assert cn.diferencias_carga({"desde": nativa}, {"desde": desde}) == []
     assert cn.diferencias_carga({"desde": None}, {"desde": desde}) == ["desde"]
-    assert cn.metadatos_carga(*rutas, desde=desde, hasta=AHORA, ahora=AHORA, umbral=4) == {
+    assert cn.metadatos_carga(*rutas, desde=desde, hasta=AHORA, ahora=AHORA, umbral=4, limpios=limpios) == {
         "id": "actual", **esperada, "desde": desde, "hasta": AHORA, "cargado_en": AHORA}
+
+
+def test_huella_de_limpios_cambia_con_cada_archivo_y_sin_alguno_es_none(tmp_path):
+    """`sha256_limpios` (en :Carga) cubre los tres CSV limpios: la consulta 5 junta el grafo (contratos de TI y
+    situación de la 69-B de cada proveedor) con contratos_69b_fuera_ti.csv y lista69b.csv, que deben salir de la
+    misma corrida de la limpieza. Cambia si cambia cualquiera; sin alguno, None (y el CLI de consultas se detiene)."""
+    d = _limpios(tmp_path)
+    original = cn.huella_limpios(d)
+    assert isinstance(original, str) and len(original) == 64
+    vistas = {original}
+    for nombre in (CONTRATOS_CSV, LISTA_CSV, FUERA_TI_CSV):
+        ruta = d / nombre
+        guardado = ruta.read_bytes()
+        ruta.write_bytes(guardado + b"\n")
+        vistas.add(cn.huella_limpios(d))
+        ruta.unlink()
+        assert cn.huella_limpios(d) is None, nombre
+        ruta.write_bytes(guardado)
+    assert len(vistas) == 4 and cn.huella_limpios(d) == original
+
+
+def test_cli_alto_si_faltan_los_contratos_fuera_de_ti(tmp_path, capsys):
+    """Sin contratos_69b_fuera_ti.csv (limpios de antes de la Tarea 9) no se carga: la huella de los limpios en
+    :Carga no se podría comparar y la consulta 5 no tendría su conjunto de fuera de TI."""
+    (_limpios(tmp_path) / FUERA_TI_CSV).unlink()
+    d = DriverFalso(existentes=5)
+    codigo = main(["--limpios", str(tmp_path / "limpios"), "--reporte", str(tmp_path / "carga.md"), "--reemplazar",
+                   *_estaticos(tmp_path)], driver=d, sesion=_sesion_con_datos(), cat=CAT)
+    assert codigo == 1 and d.escrituras() == [] and d.corridas == [] and not (tmp_path / "carga.md").exists()
+    assert "procesamiento.limpieza" in capsys.readouterr().err
 
 
 def test_carga_recuenta_por_llave_compartida(tmp_path):

@@ -16,8 +16,9 @@ Modelo (spec §5.4 más `:Llave`, `:Lista69B` y `:Carga`):
   varios dominios pueden compartir clave.
 - `(:Proveedor {rfc, situacion_69b, fecha_lista})-[:GANO]->(:Contrato {...})-[:DE]->(:Dependencia)`
 - `(:Proveedor)-[:EN_69B {situacion, fecha_presuncion, ...}]->(:Lista69B {corte})`
-- `(:Carga {id: "actual", sha256_exclusiones_wcc, sha256_emisores, sha256_dependencias, max_dominios_por_cert,
-  max_dominios_por_llave, regla_recuento, umbral, regla_d28, fuente_d29, version_codigo, desde, hasta, cargado_en})`:
+- `(:Carga {id: "actual", sha256_exclusiones_wcc, sha256_emisores, sha256_dependencias, sha256_limpios,
+  max_dominios_por_cert, max_dominios_por_llave, regla_recuento, umbral, regla_d28, fuente_d29, version_codigo, desde,
+  hasta, cargado_en})`:
   con qué se calcularon los valores que dependen de una decisión. `diferencias_carga` lo compara con la
   configuración actual (lo usan `analisis.consultas` y `test_grafo_cargado_con_la_configuracion_actual`).
 
@@ -57,8 +58,8 @@ from procesamiento.campanas import (EXCLUSIONES, MAX_DOMINIOS_POR_CERT, MAX_DOMI
                                     aplicar_recuento, cargar_exclusiones, motivo_de_exclusion)
 from procesamiento.emisores import EMISORES, cargar_emisores
 from procesamiento.estaticos import DEPENDENCIAS, RAIZ, Dependencia, cargar_dependencias
-from procesamiento.limpieza import (Contrato, Fila69B, FuenteListado, ReglaD28, cargar_limpios, fecha_lista,
-                                    situacion_para_consulta)
+from procesamiento.limpieza import (CONTRATOS_CSV, FUERA_TI_CSV, LISTA_CSV, Contrato, Fila69B, FuenteListado,
+                                    ReglaD28, cargar_limpios, fecha_lista, situacion_para_consulta)
 from procesamiento.senales import CertGobMx, SenalCompleta, leer_gob_mx, leer_senales_completas, limpiar, separar
 
 BASE = "neo4j"
@@ -409,22 +410,39 @@ def _sha256(ruta: Path) -> str:
     return hashlib.sha256(ruta.read_bytes()).hexdigest()
 
 
-def configuracion_carga(emisores: Path, dependencias: Path, exclusiones: Path, umbral: int) -> dict:
+LIMPIOS = RAIZ / "datos" / "privado" / "limpios"
+ARCHIVOS_LIMPIOS = (CONTRATOS_CSV, LISTA_CSV, FUERA_TI_CSV)  # los tres de procesamiento.limpieza (`huella_limpios`)
+
+
+def huella_limpios(directorio: Path) -> str | None:
+    """Huella de los tres CSV limpios (sha256 de «nombre:sha256» de cada uno, en orden); None si falta alguno. La
+    consulta 5 junta el grafo (contratos de TI y situación de la 69-B de cada proveedor, de contratos_ti.csv y
+    lista69b.csv) con contratos_69b_fuera_ti.csv: los tres deben ser de la misma corrida de la limpieza."""
+    if not all((directorio / a).is_file() for a in ARCHIVOS_LIMPIOS):
+        return None
+    texto = "\n".join(f"{a}:{_sha256(directorio / a)}" for a in ARCHIVOS_LIMPIOS)
+    return hashlib.sha256(texto.encode()).hexdigest()
+
+
+def configuracion_carga(emisores: Path, dependencias: Path, exclusiones: Path, umbral: int,
+                        limpios: Path = LIMPIOS) -> dict:
     """Con qué archivos y opciones se calculan los valores que dependen de una decisión (plataforma: exclusiones y
     MAX_DOMINIOS_POR_CERT; `:Llave.compartida` y las filas que entran: MAX_DOMINIOS_POR_LLAVE, la regla del recuento
     y el umbral del catálogo; situacion_69b y fecha_lista: D28 y D29; nombres de CA: emisores.csv; dependencias: el
-    mapa revisado) y qué código carga. Es lo que guarda `:Carga` y lo que `diferencias_carga` compara."""
+    mapa revisado; contratos y 69-B: los limpios, `huella_limpios`) y qué código carga. Es lo que guarda `:Carga` y lo
+    que `diferencias_carga` compara."""
     return {"sha256_exclusiones_wcc": _sha256(exclusiones), "sha256_emisores": _sha256(emisores),
-            "sha256_dependencias": _sha256(dependencias), "max_dominios_por_cert": MAX_DOMINIOS_POR_CERT,
+            "sha256_dependencias": _sha256(dependencias), "sha256_limpios": huella_limpios(limpios),
+            "max_dominios_por_cert": MAX_DOMINIOS_POR_CERT,
             "max_dominios_por_llave": MAX_DOMINIOS_POR_LLAVE, "regla_recuento": REGLA_RECUENTO, "umbral": umbral,
             "regla_d28": REGLA_D28, "fuente_d29": FUENTE_D29, "version_codigo": version_codigo()}
 
 
 def metadatos_carga(emisores: Path, dependencias: Path, exclusiones: Path, desde: datetime | None, hasta: datetime,
-                    ahora: datetime, umbral: int) -> dict:
+                    ahora: datetime, umbral: int, limpios: Path = LIMPIOS) -> dict:
     """El nodo `:Carga {id: "actual"}`: `configuracion_carga` más la ventana de las señales (`desde`, None = sin
     límite; `hasta`) y la hora de la carga."""
-    return {"id": CARGA, **configuracion_carga(emisores, dependencias, exclusiones, umbral), "desde": desde,
+    return {"id": CARGA, **configuracion_carga(emisores, dependencias, exclusiones, umbral, limpios), "desde": desde,
             "hasta": hasta, "cargado_en": ahora}
 
 
@@ -499,6 +517,10 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
         if not opciones.emisores.exists():
             print(f"Falta {opciones.emisores}: corre antes `python -m procesamiento.emisores`", file=sys.stderr)
             return 1
+        if huella_limpios(opciones.limpios) is None:
+            print(f"Faltan CSV limpios en {opciones.limpios} (se necesitan {', '.join(ARCHIVOS_LIMPIOS)}): corre "
+                  "antes `python -m procesamiento.limpieza`", file=sys.stderr)
+            return 1
 
         cat = cat or cargar_catalogo()
         if sesion is None:
@@ -527,7 +549,7 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
             print(f"ALTO: {error}", file=sys.stderr)
             return 1
         grafo.nodos["Carga"] = [metadatos_carga(opciones.emisores, opciones.dependencias, opciones.exclusiones,
-                                                opciones.desde, hasta, ahora, cat.reglas.umbral)]
+                                                opciones.desde, hasta, ahora, cat.reglas.umbral, opciones.limpios)]
 
         por_etiqueta: dict[str, int] = {}
         if opciones.reemplazar:

@@ -1,4 +1,4 @@
-"""Consultas 1, 3 y 4 sobre el grafo cargado en el Neo4j de producción (Plan 3, Tareas 7 y 8).
+"""Consultas 1, 3, 4 y 5 sobre el grafo cargado en el Neo4j de producción (Plan 3, Tareas 7 a 9).
 
 Se corren EN LA VM, con la base en solo lectura y después de `python -m procesamiento.cargar_neo4j`:
 
@@ -15,10 +15,12 @@ from decimal import Decimal
 
 import pytest
 
-from analisis.consultas import (combinar_q4, consulta_1, consulta_4, gasto_ti, grupos, proyeccion,
-                                senales_por_ca)
+from analisis.consultas import (combinar_q4, combinar_q5, consulta_1, consulta_4, consulta_5, gasto_ti, grupos,
+                                proyeccion, senales_por_ca)
 from procesamiento.campanas import cargar_exclusiones
+from procesamiento.cargar_neo4j import FUENTE_D29, LIMPIOS, REGLA_D28
 from procesamiento.estaticos import DEPENDENCIAS, cargar_dependencias
+from procesamiento.limpieza import cargar_fuera_ti, cargar_limpios, sin_rfc, situacion_para_consulta
 
 DESDE_GOBMX = datetime(2026, 11, 21, tzinfo=timezone.utc)  # inicio de la ventana de gob_mx (--desde-gobmx)
 TOLERANCIA = Decimal("0.05")  # `importe_mxn` es float en Neo4j: la suma del servidor y la de Python difieren en centavos
@@ -182,3 +184,57 @@ def test_consulta_4_suma_igual_a_contratos_cargados(solo_lectura):
                                "RETURN count(DISTINCT c) AS n")[0]["n"]
     filas = consulta_4(solo_lectura, DESDE_GOBMX, _hasta_carga(solo_lectura))
     assert n > 0 and sum(f.contratos_ti for f in filas) == n
+
+
+# --- consulta 5 (Tarea 9) ---------------------------------------------------------------------------------------
+# Leen datos/privado/limpios/ de la VM (la misma corrida de la limpieza que se cargó: sha256_limpios en :Carga, ver
+# test_grafo_cargado_con_la_configuracion_actual). Solo afirman conteos de diferencias, nunca los valores.
+
+def test_consulta_5_cypher_coincide_con_python(solo_lectura):
+    """El bloque `consulta_5` (situación y fecha de listado de :Proveedor, calculadas al cargar) da lo mismo que
+    `combinar_q5` con los contratos del grafo y la 69-B limpia pasada por `situacion_para_consulta` con REGLA_D28 y
+    FUENTE_D29: también revisa que la carga aplicó D28 y D29."""
+    contratos = [{"rfc": r["rfc"], "fecha": r["fecha"].to_native(), "importe_mxn": _importe(r["importe"]),
+                  "clave": r["clave"]}
+                 for r in consulta(solo_lectura, "MATCH (c:Contrato) OPTIONAL MATCH (p:Proveedor)-[:GANO]->(c) "
+                                                 "OPTIONAL MATCH (c)-[:DE]->(d:Dependencia) RETURN p.rfc AS rfc, "
+                                                 "c.fecha AS fecha, c.importe_mxn AS importe, d.clave AS clave")]
+    _, lectura = cargar_limpios(LIMPIOS)
+    gasto = sum((c["importe_mxn"] for c in contratos if c["importe_mxn"] is not None), Decimal(0))
+    python = combinar_q5(contratos, situacion_para_consulta(lectura.filas, REGLA_D28, FUENTE_D29), {"00": gasto})
+    cypher = consulta_5(solo_lectura)
+
+    def conteos(f):
+        return (f.clave, f.situacion, f.momento, f.contratos, f.proveedores, f.proveedores_mxn, f.conjunto)
+
+    assert len(python) == len(cypher) == 6
+    distintos = sum(conteos(a) != conteos(b) or abs(a.monto_mxn - b.monto_mxn) > TOLERANCIA
+                    or abs(a.gasto_ti_mxn - b.gasto_ti_mxn) > TOLERANCIA for a, b in zip(python, cypher))
+    assert distintos == 0, f"{distintos} renglones distintos entre Cypher y Python"
+
+
+def test_consulta_5_proveedores_en_69b_son_subconjunto_de_proveedores_con_contrato(solo_lectura):
+    """Todo :Proveedor con situación en la 69-B tiene contrato (la carga solo crea proveedores desde los contratos) y
+    ningún renglón de la consulta 5 cuenta más proveedores que los listados con contrato."""
+    huerfanos = consulta(solo_lectura, "MATCH (p:Proveedor) WHERE p.situacion_69b IS NOT NULL "
+                                       "AND NOT (p)-[:GANO]->() RETURN count(p) AS n")[0]["n"]
+    listados = consulta(solo_lectura, "MATCH (p:Proveedor)-[:GANO]->() WHERE p.situacion_69b IN "
+                                      "['Definitivo', 'Presunto'] RETURN count(DISTINCT p) AS n")[0]["n"]
+    con_contrato = consulta(solo_lectura, "MATCH (p:Proveedor)-[:GANO]->() RETURN count(DISTINCT p) AS n")[0]["n"]
+    assert huerfanos == 0 and listados <= con_contrato
+    assert sum(f.proveedores > listados for f in consulta_5(solo_lectura)) == 0
+
+
+def test_contratos_sin_rfc_de_la_nota_son_los_del_grafo(solo_lectura):
+    """El número de la nota de la consulta 5 (contratos de TI sin RFC ni nombre, de la limpieza) es el de los
+    :Contrato sin GANO: el cruce con la 69-B no los puede alcanzar."""
+    n = consulta(solo_lectura, "MATCH (c:Contrato) WHERE NOT ()-[:GANO]->(c) RETURN count(c) AS n")[0]["n"]
+    assert n == sin_rfc(cargar_limpios(LIMPIOS)[0])
+
+
+def test_fuera_de_ti_no_se_traslapa_con_el_grafo(solo_lectura):
+    """Ningún contrato de contratos_69b_fuera_ti.csv está en el grafo (los de TI): los dos conjuntos de la consulta
+    5 no se traslapan (T4-1)."""
+    ids = sorted({c.id for c in cargar_fuera_ti(LIMPIOS)})
+    n = consulta(solo_lectura, "MATCH (c:Contrato) WHERE c.id IN $ids RETURN count(c) AS n", ids=ids)[0]["n"]
+    assert n == 0

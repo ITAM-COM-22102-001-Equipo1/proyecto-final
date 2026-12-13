@@ -1,4 +1,4 @@
-"""Consultas 1 a 4 y mapa por estado (Plan 3, Tareas 7 y 8; spec §5.4, §5.5 y §5.6b).
+"""Las 5 consultas y el mapa por estado (Plan 3, Tareas 7 a 9; spec §5.4, §5.5, §5.6b y §7).
 
     ~/.local/bin/uv run --env-file .env python -m analisis.consultas --regimenes analisis/regimenes.yaml \\
         --desde-gobmx 2026-11-21 --hasta 2026-12-16T15:00Z --privado datos/privado/consultas.json
@@ -19,6 +19,10 @@
 - Consulta 4 (Neo4j): por dependencia APF, subdominios gob.mx con certificado nuevo en la ventana de gob_mx
   (--desde-gobmx → --hasta) junto a sus contratos de TI de 2023 a 2026 (`FilaQ4`). Los dominios sin fila revisada
   (D31) van a «Sin dependencia asignada»; los estatales, a la capa gobmx_estatal del mapa.
+- Consulta 5 (Neo4j + limpios): contratos de proveedores (personas morales, cruce solo por RFC exacto) que están en
+  la 69-B como definitivo o presunto (aparte: presunto no es definitivo), por momento frente a la fecha de listado,
+  solo la fila nacional (D40). Dos conjuntos que no se traslapan y nunca se suman: «ti» (el grafo) y «fuera_ti»
+  (`contratos_69b_fuera_ti.csv`, que no está en el grafo). `FilaQ5` y `Consulta5`.
 - Mapa por estado: `analisis.estados.mapa`.
 
 Las series nunca unen dos regímenes (`analisis/regimenes.yaml`, D38). Todo se guarda crudo (enteros sin suprimir)
@@ -26,8 +30,9 @@ en `datos/privado/consultas.json`: los reportes versionados salen de `exportar_a
 nunca de aquí. Por pantalla solo salen conteos (por la celda) y la ruta del archivo privado.
 
 El CLI se detiene sin escribir si `(:Carga {id: "actual"})` no coincide con la corrida
-(`procesamiento.cargar_neo4j.diferencias_carga`: archivos de decisión, topes, regla del recuento, umbral, código,
-`desde` = el del primer régimen y `hasta` = --hasta), o si --hasta está en el futuro.
+(`procesamiento.cargar_neo4j.diferencias_carga`: archivos de decisión, huella de los limpios, topes, regla del
+recuento, umbral, código, `desde` = el del primer régimen y `hasta` = --hasta), si --hasta está en el futuro o si
+faltan los limpios (--limpios, por omisión datos/privado/limpios).
 """
 
 import argparse
@@ -43,11 +48,11 @@ from dataclasses import asdict, dataclass, field, fields, replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 
 import yaml
 
-from analisis.contrato import RAIZ, SIN_DEPENDENCIA
+from analisis.contrato import NACIONAL, RAIZ, SIN_DEPENDENCIA
 from analisis.estados import FilaEstado, MapaEstados, mapa
 from analisis.supresion import celda, mediana_publicable
 from deteccion.catalogo import Catalogo, cargar_catalogo
@@ -56,9 +61,12 @@ from procesamiento.campanas import (EXCLUSIONES, EXCLUIR_LLAVES_DE_EXCLUIDOS, MA
                                     MAX_DOMINIOS_POR_LLAVE, REGLA_RECUENTO, UMBRAL_REVISION, Arista,
                                     aplicar_recuento, aristas, cargar_exclusiones, componentes, se_rebaja,
                                     se_rebaja_por_gobmx)
-from procesamiento.cargar_neo4j import URI, configuracion_carga, diferencias_carga, hasta_utc
+from procesamiento.cargar_neo4j import (FUENTE_D29, REGLA_D28, URI, configuracion_carga, diferencias_carga,
+                                        hasta_utc)
 from procesamiento.emisores import EMISORES, leer_mapa
 from procesamiento.estaticos import DEPENDENCIAS, Dependencia, cargar_dependencias
+from procesamiento.limpieza import (DEFINITIVO, PRESUNTO, Contrato, Fila69B, cargar_fuera_ti, cargar_limpios,
+                                    fecha_lista, sin_rfc, situacion_para_consulta)
 from procesamiento.senales import (Cobertura, SenalCompleta, cobertura, leer_gob_mx, leer_senales_completas, limpiar,
                                    separar)
 
@@ -651,6 +659,134 @@ def consulta_4(driver, desde: datetime, hasta: datetime) -> list[FilaQ4]:
     return sorted(filas, key=_orden_q4)
 
 
+# --- consulta 5 -------------------------------------------------------------------------------------------------
+
+SITUACIONES_Q5 = ("definitivo", "presunto")
+MOMENTOS_Q5 = ("despues", "antes", "sin_fecha")
+CONJUNTO_TI, CONJUNTO_FUERA_TI = "ti", "fuera_ti"
+CLAVE_NACIONAL = "00"
+_SITUACION_Q5 = {DEFINITIVO: "definitivo", PRESUNTO: "presunto"}  # Desvirtuado y Sentencia Favorable no cuentan
+
+
+@dataclass(frozen=True)
+class FilaQ5:
+    """Un renglón crudo de la consulta 5 (sin suprimir; `exportar_agregados` aplica celda, montos y la frase «menos
+    de 5 proveedores; no se publica el monto»).
+
+    - `conjunto`: `"ti"` = contratos APF de TI (del grafo); `"fuera_ti"` = contratos APF que no son de TI (de
+      `contratos_69b_fuera_ti.csv`, no están en el grafo). No se traslapan y su unión NUNCA se publica (T4-1: un
+      conjunto junto con uno que lo contiene deja despejar una celda por resta).
+    - `clave` = "00" y `dependencia` = `contrato.NACIONAL`: con D40 (1) solo hay renglón nacional.
+    - `situacion`: `"definitivo"` o `"presunto"` (D28 sin reversa: un RFC con fila Desvirtuado o Sentencia
+      Favorable no cuenta). Presunto no es definitivo: van en renglones aparte.
+    - `momento`: `"despues"` si la fecha del contrato (firma; si falta, inicio) es igual o posterior a la fecha de
+      listado (D29: el definitivo en el DOF y, si falta, en la página del SAT; el presunto, su presunción),
+      `"antes"` si es anterior, `"sin_fecha"` si el proveedor no tiene fecha de listado. Describe fechas, nada más.
+    - `contratos`, `proveedores` (personas morales distintas, cruce solo por RFC exacto), `proveedores_mxn` (los que
+      tienen algún contrato en MXN: decide si el monto se publica), `monto_mxn` (suma en MXN; otra moneda no se suma).
+    - `gasto_ti_mxn`: gasto total de TI de la APF en MXN (denominador de `proporcion_gasto_ti`), solo en `"ti"`; en
+      `"fuera_ti"` es None (no hay proporción).
+    Cada conjunto trae siempre sus 6 renglones (2 situaciones × 3 momentos), también en 0.
+    """
+    clave: str
+    dependencia: str
+    situacion: str
+    momento: str
+    contratos: int
+    proveedores: int
+    monto_mxn: Decimal
+    gasto_ti_mxn: Decimal | None
+    proveedores_mxn: int
+    conjunto: str
+
+
+@dataclass(frozen=True)
+class Consulta5:
+    """`Resultados.consulta_5`: `filas` (los 6 renglones de «ti» y luego los 6 de «fuera_ti», ver `FilaQ5`),
+    `contratos_ti_sin_rfc` (contratos de TI sin RFC ni nombre: persona física o RFC no válido; el cruce cubre solo
+    personas morales y la nota del bloque da este número por la celda; es el «sin RFC ni nombre» de la limpieza) y
+    las reglas de D28 y D29 con que se calculó."""
+    filas: list[FilaQ5]
+    contratos_ti_sin_rfc: int
+    regla_d28: str
+    fuente_d29: str
+
+
+def clasificar_momento(fecha_contrato: date, fecha_lista: date | None) -> Literal["despues", "antes", "sin_fecha"]:
+    """«despues» si `fecha_contrato >= fecha_lista` (el mismo día cuenta como después), «antes» si es anterior,
+    «sin_fecha» sin fecha de listado. La misma regla que el conteo previo de D40 de `procesamiento.limpieza`."""
+    if fecha_lista is None:
+        return "sin_fecha"
+    return "despues" if fecha_contrato >= fecha_lista else "antes"
+
+
+def _rejilla(celdas: dict, gasto: Decimal | None, conjunto: str) -> list[FilaQ5]:
+    filas = []
+    for situacion in SITUACIONES_Q5:
+        for momento in MOMENTOS_Q5:
+            c = celdas.get((situacion, momento), {})
+            filas.append(FilaQ5(CLAVE_NACIONAL, NACIONAL, situacion, momento, c.get("contratos", 0),
+                                c.get("proveedores", 0), c.get("monto", Decimal(0)), gasto, c.get("proveedores_mxn", 0),
+                                conjunto))
+    return filas
+
+
+def combinar_q5(contratos: Iterable[dict], situaciones: dict[str, Fila69B], gasto_ti: dict[str, Decimal] | None,
+                conjunto: str = CONJUNTO_TI) -> list[FilaQ5]:
+    """Oráculo de la consulta 5 en Python (pura), solo la fila nacional (D40).
+
+    `contratos`: `rfc` (o None), `fecha`, `importe_mxn` (o None) y `clave`. `situaciones`: RFC → fila de la 69-B que
+    usa la consulta (`situacion_para_consulta` con REGLA_D28 y FUENTE_D29). `gasto_ti`: {"00": gasto total de TI}, o
+    None en el conjunto de fuera de TI. El cruce es por RFC exacto: un contrato sin RFC (persona física) nunca
+    cruza."""
+    celdas: dict[tuple[str, str], dict] = {}
+    for c in contratos:
+        fila = situaciones.get(c["rfc"]) if c["rfc"] is not None else None
+        if fila is None or fila.situacion not in _SITUACION_Q5:
+            continue
+        clave = (_SITUACION_Q5[fila.situacion], clasificar_momento(c["fecha"], fecha_lista(fila, FUENTE_D29)))
+        x = celdas.setdefault(clave, {"contratos": 0, "rfc": set(), "mxn": set(), "monto": Decimal(0)})
+        x["contratos"] += 1
+        x["rfc"].add(c["rfc"])
+        if c["importe_mxn"] is not None:
+            x["monto"] += c["importe_mxn"]
+            x["mxn"].add(c["rfc"])
+    for x in celdas.values():
+        x["proveedores"], x["proveedores_mxn"] = len(x.pop("rfc")), len(x.pop("mxn"))
+    gasto = None if gasto_ti is None else gasto_ti.get(CLAVE_NACIONAL, Decimal(0))
+    return _rejilla(celdas, gasto, conjunto)
+
+
+def filas_q5_fuera_ti(fuera_ti: Iterable[Contrato], lista69b: Iterable[Fila69B]) -> list[FilaQ5]:
+    """El conjunto «Contratos APF fuera de TI» (D40), desde `contratos_69b_fuera_ti.csv` y `lista69b.csv`, con la
+    misma regla que el grafo (D28 y D29 de `procesamiento.cargar_neo4j`)."""
+    contratos = [{"rfc": c.rfc, "fecha": c.fecha, "importe_mxn": c.importe_mxn, "clave": c.clave_institucion}
+                 for c in fuera_ti]
+    return combinar_q5(contratos, situacion_para_consulta(lista69b, REGLA_D28, FUENTE_D29), None,
+                       CONJUNTO_FUERA_TI)
+
+
+def consulta_5(driver) -> list[FilaQ5]:
+    """El conjunto «Contratos APF de TI» desde el grafo: el bloque `consulta_5` agrega en Cypher con
+    `:Proveedor.situacion_69b` y `fecha_lista` (calculadas al cargar con REGLA_D28 y FUENTE_D29); aquí solo se
+    completa la rejilla con ceros."""
+    registros = _registros(driver, "consulta_5")
+    gasto = a_decimal(registros[0]["gasto_ti"] if registros else 0)
+    celdas = {(r["situacion"], r["momento"]): {"contratos": r["contratos"], "proveedores": r["proveedores"],
+                                                "proveedores_mxn": r["proveedores_mxn"],
+                                                "monto": a_decimal(r["monto_mxn"])}
+              for r in registros if r["situacion"] is not None}
+    return _rejilla(celdas, gasto, CONJUNTO_TI)
+
+
+def armar_consulta_5(driver, contratos_ti: list[Contrato], lista69b: list[Fila69B],
+                     fuera_ti: list[Contrato]) -> Consulta5:
+    """Los dos conjuntos de la consulta 5 y el número de contratos de TI sin RFC (de los limpios, cuya huella
+    coincide con la del grafo: `sha256_limpios` en :Carga)."""
+    return Consulta5(consulta_5(driver) + filas_q5_fuera_ti(fuera_ti, lista69b), sin_rfc(contratos_ti), REGLA_D28,
+                     FUENTE_D29)
+
+
 # --- resultados -------------------------------------------------------------------------------------------------
 
 @dataclass
@@ -671,7 +807,7 @@ class Resultados:
     consulta_2: dict = field(default_factory=dict)
     consulta_3: list[FilaCA] = field(default_factory=list)
     consulta_4: list[FilaQ4] = field(default_factory=list)
-    consulta_5: Any = None
+    consulta_5: Consulta5 | None = None
     estados: MapaEstados | None = None
     configuracion: dict = field(default_factory=dict)
 
@@ -687,7 +823,7 @@ def _de_iso(t: str | None) -> datetime | None:
 def a_json(r: Resultados) -> dict:
     return {
         **{k: v for k, v in asdict(r).items()
-           if k not in ("regimenes", "consulta_1", "consulta_3", "consulta_4", "estados")},
+           if k not in ("regimenes", "consulta_1", "consulta_3", "consulta_4", "consulta_5", "estados")},
         "regimenes": [{"id": x.id, "desde": _iso(x.desde), "hasta": _iso(x.hasta),
                        "detector_version": x.detector_version, "logs": list(x.logs)} for x in r.regimenes],
         "consulta_1": [{"dominios": c.dominios, "acompanantes": c.acompanantes, "senales": c.senales,
@@ -695,6 +831,11 @@ def a_json(r: Resultados) -> dict:
                        for c in r.consulta_1],
         "consulta_3": [asdict(f) for f in r.consulta_3],
         "consulta_4": [{**asdict(f), "monto_ti_mxn": str(f.monto_ti_mxn)} for f in r.consulta_4],
+        "consulta_5": None if r.consulta_5 is None else {
+            **{k: v for k, v in asdict(r.consulta_5).items() if k != "filas"},
+            "filas": [{**asdict(f), "monto_mxn": str(f.monto_mxn),
+                       "gasto_ti_mxn": None if f.gasto_ti_mxn is None else str(f.gasto_ti_mxn)}
+                      for f in r.consulta_5.filas]},
         "estados": None if r.estados is None else asdict(r.estados),
     }
 
@@ -712,10 +853,19 @@ def de_json(d: dict) -> Resultados:
         consulta_1_revisada=d.get("consulta_1_revisada", False), consulta_2=d.get("consulta_2", {}),
         consulta_3=[FilaCA(**f) for f in d.get("consulta_3", [])],
         consulta_4=[FilaQ4(**{**f, "monto_ti_mxn": Decimal(f["monto_ti_mxn"])}) for f in d.get("consulta_4") or []],
-        consulta_5=d.get("consulta_5"),
+        consulta_5=_consulta_5_de_json(d.get("consulta_5")),
         estados=None if e is None else MapaEstados([FilaEstado(**f) for f in e["filas"]], e["sin_estado"],
                                                    e["menciones_excluidas"], e["por_servicio"], e["gobmx_estatal"]),
         configuracion=d.get("configuracion", {}))
+
+
+def _consulta_5_de_json(c: dict | None) -> Consulta5 | None:
+    if c is None:
+        return None
+    filas = [FilaQ5(**{**f, "monto_mxn": Decimal(f["monto_mxn"]),
+                       "gasto_ti_mxn": None if f["gasto_ti_mxn"] is None else Decimal(f["gasto_ti_mxn"])})
+             for f in c["filas"]]
+    return Consulta5(filas, c["contratos_ti_sin_rfc"], c["regla_d28"], c["fuente_d29"])
 
 
 def guardar(r: Resultados, ruta: Path, privado: Path = PRIVADO) -> None:
@@ -752,7 +902,7 @@ def _plano(limpieza) -> dict:
 
 def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalogo | None = None,
          raiz_privada: Path = PRIVADO) -> int:
-    args = argparse.ArgumentParser(description="Consultas 1 a 4 y mapa por estado (Neo4j en solo lectura y "
+    args = argparse.ArgumentParser(description="Las 5 consultas y el mapa por estado (Neo4j en solo lectura y "
                                                "Cassandra como analista); resultados crudos a datos/privado/.")
     args.add_argument("--regimenes", type=Path, default=REGIMENES)
     args.add_argument("--desde-gobmx", type=fecha_utc, required=True, help="inicio de la ventana de gob_mx (UTC)")
@@ -764,6 +914,8 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
     args.add_argument("--dependencias", type=Path, default=DEPENDENCIAS)
     args.add_argument("--exclusiones", type=Path, default=EXCLUSIONES)
     args.add_argument("--revision", type=Path, default=REVISION)
+    args.add_argument("--limpios", type=Path, default=PRIVADO / "limpios",
+                      help="los CSV de procesamiento.limpieza (consulta 5: contratos fuera de TI y 69-B)")
     opciones = args.parse_args(argv)
     if not opciones.privado.resolve().is_relative_to(raiz_privada.resolve()):
         args.error(f"--privado debe estar dentro de {raiz_privada}")
@@ -783,6 +935,13 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
         return 1
     if not regimenes:
         print("ALTO: ningún régimen empieza antes de --hasta", file=sys.stderr)
+        return 1
+    try:
+        contratos_ti, lectura = cargar_limpios(opciones.limpios)
+        fuera_ti = cargar_fuera_ti(opciones.limpios)
+    except (OSError, ValueError, KeyError) as error:
+        print(f"ALTO: no se leen los limpios de {opciones.limpios} ({type(error).__name__}); corre "
+              "`python -m procesamiento.limpieza` y recarga el grafo", file=sys.stderr)
         return 1
 
     propio = driver is None
@@ -804,7 +963,8 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
         # (grafo) no hablan de las mismas filas que lo demás (Cassandra).
         registros = _registros(driver, "carga")
         carga = dict(registros[0]["carga"]) if registros else {}
-        esperada = {**configuracion_carga(opciones.emisores, opciones.dependencias, opciones.exclusiones, umbral),
+        esperada = {**configuracion_carga(opciones.emisores, opciones.dependencias, opciones.exclusiones, umbral,
+                                          opciones.limpios),
                     "desde": regimenes[0].desde, "hasta": hasta}
         distintas = diferencias_carga(carga, esperada)
         if distintas:
@@ -848,6 +1008,7 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
             consulta_2=consulta_2(sesion, marcas, regimenes, compartidas, umbral),
             consulta_3=consulta_3(driver, regimenes, coberturas, nombres),
             consulta_4=consulta_4(driver, opciones.desde_gobmx, hasta),
+            consulta_5=armar_consulta_5(driver, contratos_ti, lectura.filas, fuera_ti),
             estados=estados,
             configuracion={"motor": opciones.motor, "max_por_cert": MAX_DOMINIOS_POR_CERT,
                            "max_por_llave": MAX_DOMINIOS_POR_LLAVE, "max_por_llave_en_grafo": MAX_POR_LLAVE_EN_GRAFO,
@@ -864,6 +1025,11 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
     print(f"{celda(len(filas))} filas de senales en {len(regimenes)} régimen(es); {celda(resumen['total'])} "
           f"candidatos a campaña (3 o más dominios con señal, motor {opciones.motor}); revisión D32 "
           f"{'al día' if revisada else 'pendiente'}; faltantes: {celda(faltantes)} → {opciones.privado}")
+    c5 = {conjunto: sum(f.contratos for f in r.consulta_5.filas if f.conjunto == conjunto)
+          for conjunto in (CONJUNTO_TI, CONJUNTO_FUERA_TI)}
+    print(f"consulta 4: {len(r.consulta_4)} renglones (dependencias APF y «{SIN_DEPENDENCIA}»); consulta 5: "
+          f"{celda(c5[CONJUNTO_TI])} contratos APF de TI y {celda(c5[CONJUNTO_FUERA_TI])} fuera de TI con proveedor "
+          "en la 69-B (definitivo o presunto)")
     if not revisada:
         print(f"D32: hay componentes de más de {UMBRAL_REVISION} dominios con señal sin veredicto en "
               f"{opciones.revision.name}; André los revisa antes de exportar", file=sys.stderr)

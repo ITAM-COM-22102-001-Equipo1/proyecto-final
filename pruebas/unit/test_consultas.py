@@ -1,7 +1,7 @@
 """Consultas 1 a 3 (Plan 3, Tarea 7). Sesión y driver falsos, nombres inventados (pruebas/ficticios.py)."""
 
 from collections import Counter, namedtuple
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -9,18 +9,20 @@ import pytest
 import yaml
 
 from analisis.consultas import (CQL, CYPHER, PREGUNTAS, RANGOS, REGIMENES, REVISION, SIN_DEPENDENCIA_CLAVE,
-                                UMBRAL_REVISION, Campana, FilaCA, FilaQ4, GastoTI, Regimen, Resultados,
-                                cargar_bloques, cargar_regimenes, cerrar_regimenes, cargar_revision, combinar_q3,
-                                combinar_q4, componentes_proyeccion, consulta_1, consulta_2, consulta_3, consulta_4,
+                                UMBRAL_REVISION, Campana, Consulta5, FilaCA, FilaQ4, FilaQ5, GastoTI, Regimen,
+                                Resultados, cargar_bloques, cargar_regimenes, cerrar_regimenes, cargar_revision,
+                                clasificar_momento, combinar_q3, combinar_q4, combinar_q5, componentes_proyeccion,
+                                consulta_1, consulta_2, consulta_3, consulta_4, consulta_5, filas_q5_fuera_ti,
                                 gasto_ti, guardar, leer, marcas_por_dia, nombres_por_organizacion, operador_y_tramo,
                                 resumen_campanas, revision_pendiente)
-from analisis.contrato import SIN_DEPENDENCIA, Prohibidos, acusaciones, fugas_en
+from analisis.contrato import NACIONAL, SIN_DEPENDENCIA, Prohibidos, acusaciones, fugas_en
 from analisis.estados import FilaEstado, MapaEstados
 from procesamiento.campanas import EXCLUIR_LLAVES_DE_EXCLUIDOS, EXCLUSIONES, MAX_DOMINIOS_POR_LLAVE, REGLA_RECUENTO
-from procesamiento.cargar_neo4j import configuracion_carga
+from procesamiento.cargar_neo4j import FUENTE_D29, REGLA_D28, configuracion_carga
 from procesamiento.estaticos import DEPENDENCIAS, Dependencia
+from procesamiento.limpieza import Contrato, Fila69B, situacion_para_consulta
 from procesamiento.senales import Cobertura, SenalCompleta
-from pruebas.ficticios import RFC_DOS, RFC_UNO
+from pruebas.ficticios import PROVEEDOR_UNO, RFC_DOS, RFC_UNO
 
 UTC = timezone.utc
 D1, D2, D3, D4 = "zq1banco.com", "zq2banco.com", "zq3pago.com", "zq4pago.com"
@@ -54,7 +56,8 @@ def test_bloque_repetido_falla(tmp_path):
 
 def test_bloques_del_repo_existen():
     assert {"proyeccion_campanas", "componentes_gds", "borrar_proyeccion", "dominios_senal", "certs_proyeccion",
-            "llaves_proyeccion", "atributos_campanas", "senales_por_ca", "consulta_4"} <= set(cargar_bloques(CYPHER))
+            "llaves_proyeccion", "atributos_campanas", "senales_por_ca", "consulta_4", "consulta_5"} <= set(
+        cargar_bloques(CYPHER))
     assert "consulta_2" in cargar_bloques(CQL)
 
 
@@ -232,6 +235,7 @@ class DriverFalso:
         self.falla_en = falla_en
         self.por_ca = por_ca or {}
         self.q4: list[dict] = []
+        self.q5: list[dict] = []
         nb = datetime(2026, 12, 10, 1, tzinfo=UTC)
         self.senal = [D1, D2, D3, D4]
         self.certs = {"c1": [D1, "zq9otro.com"], "c2": [D2], "c3": [D3]}  # c4 (de D4) es de plataforma
@@ -264,6 +268,8 @@ class DriverFalso:
             registros = [{"ca": ca, "senales": n} for ca, n in self.por_ca.get(parametros["desde"], {}).items()]
         elif nombre == "consulta_4":
             registros = self.q4
+        elif nombre == "consulta_5":
+            registros = self.q5
         return SimpleNamespace(records=registros)
 
 
@@ -632,6 +638,153 @@ def test_consulta_4_pasa_la_ventana_con_desfase_utc_y_arma_filas():
     assert (parametros["sin_clave"], parametros["sin_nombre"]) == (SIN_DEPENDENCIA_CLAVE, SIN_DEPENDENCIA)
 
 
+# --- consulta 5 -------------------------------------------------------------------------------------------------
+# D28 (sin_reversa), D29 (definitivo en el DOF; presunto contra su presunción) y D40 (solo la fila nacional, dos
+# conjuntos que no se traslapan: «ti» del grafo y «fuera_ti» de contratos_69b_fuera_ti.csv), decididas el 13-dic.
+
+def definitivo(rfc, presuncion=date(2018, 6, 15), dof=date(2019, 2, 15), pagina=None):
+    return Fila69B(rfc, "Definitivo", presuncion, dof, None, None, pagina)
+
+
+def k5(rfc, fecha, importe="100", clave="00001"):
+    return {"rfc": rfc, "fecha": fecha, "importe_mxn": None if importe is None else Decimal(importe), "clave": clave}
+
+
+def q5(situacion, momento, contratos=0, proveedores=0, monto=CERO, proveedores_mxn=0, gasto=None, conjunto="ti"):
+    return FilaQ5(clave="00", dependencia=NACIONAL, situacion=situacion, momento=momento, contratos=contratos,
+                  proveedores=proveedores, monto_mxn=monto, gasto_ti_mxn=gasto, proveedores_mxn=proveedores_mxn,
+                  conjunto=conjunto)
+
+
+def por_celda(filas):
+    return {(f.situacion, f.momento): f for f in filas}
+
+
+def test_momento_antes_despues_y_sin_fecha():
+    assert clasificar_momento(date(2024, 5, 1), date(2024, 5, 1)) == "despues"
+    assert clasificar_momento(date(2024, 4, 30), date(2024, 5, 1)) == "antes"
+    assert clasificar_momento(date(2024, 4, 30), None) == "sin_fecha"
+
+
+def test_solo_rfc_exacto_no_nombre():
+    """Solo cuenta el contrato cuyo RFC es exactamente el de la lista: ni el mismo RFC en minúsculas o con espacio,
+    ni un contrato sin RFC con el nombre de un proveedor (la 69-B limpia no lleva nombres)."""
+    contratos = [k5(RFC_UNO, date(2024, 1, 1), "100"), k5(RFC_UNO.lower(), date(2024, 1, 1), "200"),
+                 k5(f" {RFC_UNO}", date(2024, 1, 1), "300"),
+                 {**k5(None, date(2024, 1, 1), "400"), "proveedor": PROVEEDOR_UNO}]
+    filas = combinar_q5(contratos, {RFC_UNO: definitivo(RFC_UNO)}, {"00": Decimal("1000")})
+    assert por_celda(filas)[("definitivo", "despues")] == q5("definitivo", "despues", 1, 1, Decimal("100"), 1,
+                                                             Decimal("1000"))
+    assert sum(f.contratos for f in filas) == 1
+
+
+def test_sentencia_favorable_y_desvirtuado_no_cuentan():
+    """RFC_UNO tiene fila Definitivo y fila Sentencia Favorable; RFC_DOS, Desvirtuado: con D28 (sin_reversa) ninguno
+    cuenta, ni como definitivo ni como presunto."""
+    lista = [definitivo(RFC_UNO),
+             Fila69B(RFC_UNO, "Sentencia Favorable", date(2018, 6, 15), date(2019, 2, 15), None, date(2020, 6, 15),
+                     date(2019, 2, 1)),
+             Fila69B(RFC_DOS, "Desvirtuado", date(2017, 1, 1), None, date(2017, 1, 20), None, None)]
+    filas = combinar_q5([k5(RFC_UNO, date(2024, 1, 1)), k5(RFC_DOS, date(2024, 1, 1))],
+                        situacion_para_consulta(lista, REGLA_D28, FUENTE_D29), {"00": Decimal("200")})
+    assert [(f.situacion, f.momento, f.contratos) for f in filas] == [
+        ("definitivo", "despues", 0), ("definitivo", "antes", 0), ("definitivo", "sin_fecha", 0),
+        ("presunto", "despues", 0), ("presunto", "antes", 0), ("presunto", "sin_fecha", 0)]
+
+
+def test_presunto_va_aparte_de_definitivo():
+    """El definitivo se compara contra su publicación en el DOF (D29): un contrato del 10-ene-2019 es «antes»
+    aunque sea posterior a la presunción (2018). El presunto se compara contra su presunción (1-mar-2024): el
+    contrato del mismo día es «después» y el de febrero «antes». Cada situación lleva sus 3 momentos."""
+    situaciones = {RFC_UNO: definitivo(RFC_UNO),
+                   RFC_DOS: Fila69B(RFC_DOS, "Presunto", date(2024, 3, 1), None, None, None, None)}
+    contratos = [k5(RFC_UNO, date(2019, 1, 10), "100"), k5(RFC_DOS, date(2024, 2, 1), "40"),
+                 k5(RFC_DOS, date(2024, 3, 1), "60")]
+    gasto = Decimal("1000")
+    assert combinar_q5(contratos, situaciones, {"00": gasto}) == [
+        q5("definitivo", "despues", gasto=gasto),
+        q5("definitivo", "antes", 1, 1, Decimal("100"), 1, gasto),
+        q5("definitivo", "sin_fecha", gasto=gasto),
+        q5("presunto", "despues", 1, 1, Decimal("60"), 1, gasto),
+        q5("presunto", "antes", 1, 1, Decimal("40"), 1, gasto),
+        q5("presunto", "sin_fecha", gasto=gasto)]
+
+
+def test_fila_nacional_suma_las_dependencias():
+    """D40: solo la fila nacional ("00", «Nacional»). Junta los contratos de todas las dependencias: 3 contratos de
+    dos dependencias, 2 proveedores distintos (RFC_UNO compra en las dos y cuenta una vez), 1 con importe en MXN
+    (el de RFC_DOS es en otra moneda: no se suma, D30 ii) y 150 de monto."""
+    situaciones = {RFC_UNO: definitivo(RFC_UNO), RFC_DOS: definitivo(RFC_DOS)}
+    contratos = [k5(RFC_UNO, date(2024, 1, 1), "100", "00001"), k5(RFC_UNO, date(2024, 2, 1), "50", "00002"),
+                 k5(RFC_DOS, date(2024, 3, 1), None, "00002")]
+    filas = combinar_q5(contratos, situaciones, {"00": Decimal("5000")})
+    assert por_celda(filas)[("definitivo", "despues")] == q5("definitivo", "despues", 3, 2, Decimal("150"), 1,
+                                                             Decimal("5000"))
+    assert {(f.clave, f.dependencia) for f in filas} == {("00", NACIONAL)}
+
+
+def test_despues_con_cero_se_publica_como_cero():
+    """Sin contratos con proveedores en la lista, la rejilla sale entera en 0 (el resultado nulo se publica)."""
+    assert combinar_q5([], {}, {"00": Decimal("10")}) == [
+        q5(s, m, gasto=Decimal("10")) for s in ("definitivo", "presunto") for m in ("despues", "antes", "sin_fecha")]
+    filas = combinar_q5([k5(RFC_UNO, date(2018, 1, 1))], {RFC_UNO: definitivo(RFC_UNO)}, {"00": Decimal("10")})
+    assert por_celda(filas)[("definitivo", "despues")].contratos == 0
+    assert por_celda(filas)[("definitivo", "antes")].contratos == 1
+
+
+def test_definitivo_sin_fecha_de_listado_va_a_sin_fecha():
+    """Sin fecha en el DOF ni en la página del SAT no hay contra qué comparar: «sin_fecha». Con solo la página del
+    SAT, se usa esa (D29: el DOF y, si falta, la página)."""
+    situaciones = {RFC_UNO: definitivo(RFC_UNO, dof=None),
+                   RFC_DOS: definitivo(RFC_DOS, dof=None, pagina=date(2019, 2, 1))}
+    filas = por_celda(combinar_q5([k5(RFC_UNO, date(2024, 1, 1)), k5(RFC_DOS, date(2019, 1, 1))], situaciones,
+                                  {"00": Decimal("10")}))
+    assert filas[("definitivo", "sin_fecha")].contratos == 1 and filas[("definitivo", "antes")].contratos == 1
+
+
+def test_fuera_de_ti_va_aparte_sin_gasto_ti():
+    """El conjunto «fuera_ti» sale de contratos_69b_fuera_ti.csv con la misma regla y sin gasto de TI (su
+    proporción no existe). D28 se aplica a la lista entera."""
+    fuera = [Contrato("F-1", 2024, "00001", "ZQA", "Dependencia Ficticia A", "UC", ("21101",), "AD", "",
+                      date(2024, 1, 10), "firma", Decimal("30000.50"), "MXN", RFC_UNO, None),
+             Contrato("F-2", 2024, "00001", "ZQA", "Dependencia Ficticia A", "UC", ("21101",), "AD", "",
+                      date(2024, 1, 10), "firma", Decimal("7"), "MXN", RFC_DOS, None)]
+    lista = [definitivo(RFC_UNO), Fila69B(RFC_DOS, "Desvirtuado", date(2017, 1, 1), None, date(2017, 1, 20), None,
+                                          None)]
+    filas = filas_q5_fuera_ti(fuera, lista)
+    assert {(f.conjunto, f.gasto_ti_mxn) for f in filas} == {("fuera_ti", None)} and len(filas) == 6
+    assert por_celda(filas)[("definitivo", "despues")] == q5("definitivo", "despues", 1, 1, Decimal("30000.50"), 1,
+                                                             None, "fuera_ti")
+    assert sum(f.contratos for f in filas) == 1
+
+
+def test_consulta_5_lee_el_bloque_y_completa_la_rejilla():
+    """El bloque `consulta_5` agrega en Cypher; Python completa la rejilla con ceros. Sin contratos que crucen, el
+    bloque da un solo renglón sin situación (OPTIONAL MATCH) que solo trae el gasto de TI."""
+    d = DriverFalso()
+    d.q5 = [{"situacion": "definitivo", "momento": "antes", "contratos": 2, "proveedores": 1, "proveedores_mxn": 1,
+             "monto_mxn": 150.5, "gasto_ti": 1000.25}]
+    gasto = Decimal("1000.25")
+    filas = consulta_5(d)
+    assert filas == [q5("definitivo", "despues", gasto=gasto),
+                     q5("definitivo", "antes", 2, 1, Decimal("150.50"), 1, gasto),
+                     *[q5(s, m, gasto=gasto) for s, m in (("definitivo", "sin_fecha"), ("presunto", "despues"),
+                                                          ("presunto", "antes"), ("presunto", "sin_fecha"))]]
+    assert [n for n, _ in d.llamadas] == ["consulta_5"]
+    d.q5 = [{"situacion": None, "momento": None, "contratos": 0, "proveedores": 0, "proveedores_mxn": 0,
+             "monto_mxn": 0, "gasto_ti": 1000.25}]
+    assert consulta_5(d) == [q5(s, m, gasto=gasto) for s in ("definitivo", "presunto")
+                             for m in ("despues", "antes", "sin_fecha")]
+
+
+def test_bloque_consulta_5_usa_la_situacion_y_la_fecha_de_la_carga():
+    """El bloque lee `situacion_69b` y `fecha_lista` de :Proveedor (calculadas al cargar con REGLA_D28 y FUENTE_D29)
+    y solo cuenta Definitivo y Presunto."""
+    bloque = cargar_bloques(CYPHER)["consulta_5"]
+    assert "p.situacion_69b IN [\"Definitivo\", \"Presunto\"]" in bloque and "p.fecha_lista" in bloque
+    assert "c.fecha >= p.fecha_lista" in bloque
+
+
 # --- resultados y preguntas --------------------------------------------------------------------------------------
 
 def test_resultados_ida_y_vuelta_a_json(tmp_path):
@@ -647,6 +800,9 @@ def test_resultados_ida_y_vuelta_a_json(tmp_path):
         consulta_2={"r1": {"2026-12-10": {"completa": False, "marcas": {"bbva": 5}}}},
         consulta_3=[FilaCA("r1", "CA Uno", 7, 1_000_000, 7.0)],
         consulta_4=[q4("00001", "ZQA", "Dependencia Ficticia A", 1, 1, 1, 1, Decimal("1500.50"), 1, 1), sin_dep(4, 2)],
+        consulta_5=Consulta5([q5("definitivo", "despues", gasto=Decimal("1000.25")),
+                              q5("presunto", "antes", 2, 1, Decimal("30000.50"), 1, None, "fuera_ti")],
+                             3, "sin_reversa", "dof_definitivo"),
         estados=MapaEstados([FilaEstado("01", "Aguascalientes", 5, 0)], 3, 2, {"predial": 1}, {"01": 4}),
         configuracion={"motor": "gds", "max_por_llave": None})
     ruta = tmp_path / "privado" / "consultas.json"
@@ -724,6 +880,26 @@ HASTA_CLI = datetime(2026, 12, 12, 15, tzinfo=UTC)
 DESDE_R1 = datetime(2026, 12, 10, tzinfo=UTC)
 
 
+def _limpios_cli(tmp_path):
+    """Los tres CSV limpios: 2 contratos de TI (uno de persona física, sin RFC), RFC_UNO definitivo en la 69-B y un
+    contrato fuera de TI de RFC_UNO, después de su listado."""
+    import procesamiento.limpieza as limpieza
+    from procesamiento.limpieza import Lectura69B, escribir_limpios
+
+    def contrato(id_, rfc, titulo, importe):
+        return Contrato(id_, 2024, "00001", "ZQA", "Dependencia Ficticia A", "UC", ("33301",), "AD", titulo,
+                        date(2024, 1, 10), "firma", Decimal(importe), "MXN", rfc, PROVEEDOR_UNO if rfc else None)
+
+    destino = tmp_path / "privado" / "limpios"
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(limpieza, "PRIVADO", tmp_path / "privado")
+        escribir_limpios(destino, [contrato("T-1", RFC_UNO, "Licencias", "100"), contrato("T-2", None, "Soporte", "5")],
+                         Lectura69B([definitivo(RFC_UNO)], date(2026, 10, 31), Counter()),
+                         [Contrato("F-1", 2024, "00001", "ZQA", "Dependencia Ficticia A", "UC", ("21101",), "AD", "",
+                                   date(2024, 1, 10), "firma", Decimal("30000.50"), "MXN", RFC_UNO, None)])
+    return destino
+
+
 def _cli(tmp_path, capsys, driver=None, faltantes=0, extra=(), args=(), hasta="2026-12-12T15:00Z"):
     from analisis.consultas import main
     from deteccion.catalogo import cargar_catalogo
@@ -745,11 +921,12 @@ def _cli(tmp_path, capsys, driver=None, faltantes=0, extra=(), args=(), hasta="2
     privado = tmp_path / "privado"
     driver = driver or DriverCliFalso(por_ca={DESDE_R1: {"CA Uno": 3}})
     cat = cargar_catalogo(prueba)
-    driver.base = {**configuracion_carga(emisores, DEPENDENCIAS, EXCLUSIONES, cat.reglas.umbral),
+    limpios = _limpios_cli(tmp_path)
+    driver.base = {**configuracion_carga(emisores, DEPENDENCIAS, EXCLUSIONES, cat.reglas.umbral, limpios),
                    "desde": DESDE_R1, "hasta": HASTA_CLI}
     codigo = main(["--regimenes", str(regimenes), "--desde-gobmx", "2026-11-21", "--hasta", hasta,
                    "--privado", str(privado / "consultas.json"), "--motor", "python", "--emisores", str(emisores),
-                   "--revision", str(tmp_path / "no_existe.yaml"), *args],
+                   "--revision", str(tmp_path / "no_existe.yaml"), "--limpios", str(limpios), *args],
                   driver=driver, sesion=SesionCliFalsa(senales, conteos), cat=cat, raiz_privada=privado)
     return codigo, privado / "consultas.json", capsys.readouterr()
 
@@ -806,6 +983,38 @@ def test_cli_guarda_la_consulta_4_con_la_ventana_de_gobmx(tmp_path, capsys):
     assert (parametros["desde"], parametros["hasta"]) == (datetime(2026, 11, 21, tzinfo=UTC), HASTA_CLI)
 
 
+def test_cli_guarda_la_consulta_5_en_dos_conjuntos(tmp_path, capsys):
+    """La consulta 5 guarda dos conjuntos que no se traslapan (D40): «ti», del grafo (aquí, 1 contrato antes del
+    listado), y «fuera_ti», de contratos_69b_fuera_ti.csv (1 contrato después). Y el número nacional de contratos
+    de TI sin RFC ni nombre (persona física o RFC no válido), el mismo que cuenta la limpieza (1 aquí), con las
+    reglas de D28 y D29 con que se calculó. Por pantalla, solo conteos por la celda."""
+    d = DriverCliFalso(por_ca={DESDE_R1: {"CA Uno": 3}})
+    d.q5 = [{"situacion": "definitivo", "momento": "antes", "contratos": 1, "proveedores": 1, "proveedores_mxn": 1,
+             "monto_mxn": 100.0, "gasto_ti": 105.0}]
+    codigo, ruta, salida = _cli(tmp_path, capsys, driver=d)
+    assert codigo == 0
+    c5 = leer(ruta).consulta_5
+    assert (c5.contratos_ti_sin_rfc, c5.regla_d28, c5.fuente_d29) == (1, REGLA_D28, FUENTE_D29)
+    ti = por_celda(f for f in c5.filas if f.conjunto == "ti")
+    fuera = por_celda(f for f in c5.filas if f.conjunto == "fuera_ti")
+    assert len(c5.filas) == 12 and len(ti) == len(fuera) == 6
+    assert ti[("definitivo", "antes")] == q5("definitivo", "antes", 1, 1, Decimal("100.00"), 1, Decimal("105.00"))
+    assert fuera[("definitivo", "despues")] == q5("definitivo", "despues", 1, 1, Decimal("30000.50"), 1, None,
+                                                  "fuera_ti")
+    assert not fugas_en(salida.out + salida.err, Prohibidos(frozenset(), frozenset({RFC_UNO}),
+                                                              frozenset({PROVEEDOR_UNO})))
+
+
+def test_cli_alto_sin_los_limpios(tmp_path, capsys):
+    """Sin contratos_69b_fuera_ti.csv (limpios de antes de la Tarea 9) no hay consulta 5: se detiene sin escribir."""
+    import os
+
+    limpios = _limpios_cli(tmp_path / "otro")
+    os.remove(limpios / "contratos_69b_fuera_ti.csv")
+    codigo, ruta, salida = _cli(tmp_path, capsys, args=["--limpios", str(limpios)])
+    assert codigo == 1 and not ruta.exists() and "procesamiento.limpieza" in salida.err
+
+
 def test_cli_alto_si_el_grafo_no_trae_el_recuento(tmp_path, capsys):
     """Un grafo cargado sin `:Llave.compartida` (u otro tope) uniría por la llave compartida: no se consulta."""
     for carga in ({"max_dominios_por_llave": None, "regla_recuento": None}, {"max_dominios_por_llave": 5}):
@@ -814,7 +1023,7 @@ def test_cli_alto_si_el_grafo_no_trae_el_recuento(tmp_path, capsys):
 
 
 @pytest.mark.parametrize("carga", [{"hasta": datetime(2026, 12, 12, 14, tzinfo=UTC)}, {"sha256_exclusiones_wcc": "0"},
-                                   {"sha256_emisores": "0"}, {"sha256_dependencias": "0"},
+                                   {"sha256_emisores": "0"}, {"sha256_dependencias": "0"}, {"sha256_limpios": "0"},
                                    {"max_dominios_por_cert": 5}], ids=lambda c: next(iter(c)))
 def test_cli_alto_si_la_carga_no_coincide_con_la_configuracion(tmp_path, capsys, carga):
     """Cualquier diferencia entre `:Carga` y la configuración de la corrida detiene el CLI sin escribir: con otro
