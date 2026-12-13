@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "agregados.json",
-  "description": "Contrato 1.0.0 del JSON público de La huella digital del dinero público. Solo agregados: ningún conteo de casos de 1 a 4 sale como número. Ver CONTRATO.md.",
+  "description": "Contrato 2.0.0 del JSON público de La huella digital del dinero público. Solo agregados: ningún conteo de casos de 1 a 4 sale como número. Ver CONTRATO.md.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "sintetico", "generado", "fuente_commit", "regimenes", "ventana_gob_mx", "fuentes",
                "notas", "preguntas", "kpis", "validacion", "marcas_por_dia", "consulta_1", "consulta_2",
                "consulta_3", "consulta_4", "consulta_5", "estados"],
   "properties": {
-    "version": {"const": "1.0.0"},
+    "version": {"const": "2.0.0"},
     "sintetico": {"type": "boolean"},
     "generado": {"$ref": "#/$defs/fecha_hora"},
     "fuente_commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
@@ -164,9 +164,9 @@
     "consulta_2": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["semanas", "series"],
+      "required": ["tiempos", "series"],
       "properties": {
-        "semanas": {"$ref": "#/$defs/tiempos"},
+        "tiempos": {"$ref": "#/$defs/tiempos"},
         "series": {"$ref": "#/$defs/series"}
       }
     },

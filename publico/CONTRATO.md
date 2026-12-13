@@ -1,6 +1,6 @@
 # Contrato de `agregados.json`
 
-Versión del contrato: **1.0.0** (`VERSION_CONTRATO` en `analisis/contrato.py`).
+Versión del contrato: **2.0.0** (`VERSION_CONTRATO` en `analisis/contrato.py`).
 
 Este archivo describe el JSON público del proyecto. El esquema formal es `agregados.schema.json` (JSON Schema 2020-12). El tablero lee solo este JSON.
 
@@ -17,7 +17,7 @@ Este archivo describe el JSON público del proyecto. El esquema formal es `agreg
 - Solo agregados. Nunca dominios, RFC ni nombres de proveedores o personas.
 - Un conteo de 1 a 4 sale como `"<5"`.
 - En un desglose cuyo total se publica, otra celda sale como `"x"` si la resta del total despejaría una celda oculta. `"x"` vale 5 o más, y es la menor de las celdas grandes de su desglose.
-- Si ni así se puede ocultar, el desglose se junta en una sola celda.
+- Si ni así se puede ocultar, el desglose se oculta entero: cada celda de 1 a 4 sale `"<5"`, cada una de 5 o más sale `"x"` y el total también sale `"x"`.
 - Un monto sale `null` si su celda tiene menos de 5 proveedores distintos. Si un monto queda `null` y el total se publica, el menor de los otros montos también sale `null`.
 - Una tasa, proporción o mediana sale `null` si su conteo publicado no es un entero, o si su grupo tiene menos de 5.
 - Cada bloque lleva una nota de método en `notas`.
@@ -40,11 +40,11 @@ Este archivo describe el JSON público del proyecto. El esquema formal es `agreg
 
 | Campo | Tipo | Origen | Nota |
 |---|---|---|---|
-| `version` | texto | `VERSION_CONTRATO` | Siempre `"1.0.0"` en este contrato. |
+| `version` | texto | `VERSION_CONTRATO` | Siempre `"2.0.0"` en este contrato. |
 | `sintetico` | booleano | export | `true` solo en el ejemplo. |
 | `generado` | fecha y hora UTC | export | Formato `AAAA-MM-DDTHH:MM:SSZ`. |
 | `fuente_commit` | 40 hexadecimales | `VERSION_CODIGO` de la VM | Commit del código que armó el JSON. |
-| `regimenes[]` | lista | `analisis/regimenes.yaml` | Un régimen por combinación de reglas del detector y número de logs: `id`, `desde`, `hasta` (`null` si sigue), `detector_version`, `logs`, `niveles` y `senales` (conteo de dominios con señal del régimen; es el total de la consulta 3 de ese régimen). |
+| `regimenes[]` | lista | `analisis/regimenes.yaml` | Un régimen por combinación de reglas del detector y número de logs: `id`, `desde`, `hasta` (`null` si sigue), `detector_version`, `logs`, `niveles` y `senales` (conteo de certificados con señal del régimen; es el total de la consulta 3 de ese régimen, que cuenta certificados, no dominios). |
 | `ventana_gob_mx` | objeto | tabla `gob_mx` | `desde`, `hasta` y `zona` (siempre `"UTC"`). |
 | `fuentes[]` | lista | manifiesto de descargas | 69-B y contratos: `id`, `nombre`, `corte`, `descargado`, `sha256`. Sin dirección web. |
 | `notas[]` | lista | export | `{id, texto}`; una por bloque. |
@@ -67,15 +67,19 @@ Cada KPI es `{id, nombre, valor, unidad}`. La unidad dice el tipo del valor: `do
 | `contratos_ti` | contratos | Total de `consulta_4[].contratos_ti`. |
 | `celdas_ocultas_pct.<bloque>` | por_ciento | Qué parte de las celdas del bloque salió como `"<5"`, `"x"` o `null`. |
 
+Los KPI de una consulta que todavía no se publica (`subdominios_gobmx` y `contratos_ti` sin la consulta 4, y `celdas_ocultas_pct` de esa consulta) no salen.
+
 ### `validacion`
 
 Precisión en K del detector, de una muestra etiquetada a mano: `{precision_en_k, ic95_bajo, ic95_alto, k, etiquetadas, fecha, detector_version}`. El intervalo es de Wilson al 95 %. Sin etiquetas suficientes (menos de 5) el bloque es `null` y la nota dice «precisión no medida».
 
 ### `marcas_por_dia` y `consulta_2`
 
-Series de dominios con señal por marca: `marcas_por_dia` por día UTC y `consulta_2` por semana.
+Series de dominios con señal por marca, las dos por día UTC (D38, decidida el 13-dic: un solo régimen y la consulta 2 día a día). `consulta_2` sale de Cassandra y `marcas_por_dia` de las mismas filas en memoria: cuentan lo mismo.
 
-- `tiempos[]` (o `semanas[]`): `{t, regimen, completa}`. `completa: false` marca el último periodo, que sigue abierto.
+- `tiempos[]`: `{t, regimen, completa}`. `t` es el día UTC. `completa: true` = el día entero cae dentro del régimen y de la corrida. El último día sigue llenándose: un certificado tarda horas en aparecer en los logs.
+- Si después de juntar las marcas chicas más de la mitad de las celdas siguen ocultas, la serie baja a un punto por régimen (`t` = primer día del régimen; el punto es la suma de los conteos diarios) y su nota lo dice.
+- Una marca con menos de 5 dominios en más de la mitad de los días de un régimen va a la serie `otras` («Otras marcas»).
 - `series[]`: `{id, nombre, puntos[]}`. `id` es el de la marca en el catálogo, u `otras` para las marcas chicas juntas. `puntos` son conteos, uno por tiempo.
 - Un dominio con dos marcas cuenta en las dos. Por eso las series no suman el total y estos bloques no publican total.
 - Ninguna serie une dos regímenes del detector.
@@ -92,13 +96,15 @@ Grupos de 3 o más dominios con señal que comparten certificado o llave.
 | `por_marca[]` | `{marca, n, mediana_dominios, mediana_duracion_dias}` | Las medianas salen `null` si `n` no es un entero o es menor que 5. No publica total. |
 | `componente_mayor` | conteo | Dominios del grupo más grande. |
 | `excluidos_por_revision` | conteo | Grupos que la revisión a mano marcó como artefacto. |
-| `revisado_a_mano` | booleano | Si hubo revisión a mano de grupos grandes. |
+| `revisado_a_mano` | booleano | `true` solo si algún grupo pasó de 200 dominios con señal y la revisión a mano le dio veredicto. Sin grupos tan grandes es `false`: no hizo falta revisar. |
 
 ### `consulta_3`
 
-Un renglón por régimen y autoridad certificadora: `{regimen, ca, senales, entradas, por_millon}`. `ca` es el nombre público de la autoridad, «Otras» o `sin_mapa` (certificados cuyo emisor todavía no tiene nombre público en el mapa de emisores). `entradas` es un entero sin suprimir. `por_millon` es señales por millón de entradas, y sale `null` si `senales` no es un entero. Por régimen, la suma de `senales` es `regimenes[].senales`.
+Un renglón por régimen y autoridad certificadora: `{regimen, ca, senales, entradas, por_millon}`. `senales` cuenta certificados con señal. Las autoridades con 1 a 4 certificados con señal se juntan en «Otras» (con `por_millon: null`) si son dos o más. `ca` es el nombre público de la autoridad, «Otras» o `sin_mapa` (certificados cuyo emisor todavía no tiene nombre público en el mapa de emisores). `entradas` es un entero sin suprimir. `por_millon` es señales por millón de entradas, y sale `null` si `senales` no es un entero. Por régimen, la suma de `senales` es `regimenes[].senales`.
 
 ### `consulta_4`
+
+Lista vacía mientras la consulta no se publica; su nota lo dice. Lo mismo para `consulta_5`.
 
 Un renglón por dependencia: `{dependencia, siglas, subdominios, contratos_ti, proveedores_ti, monto_ti_mxn}`. `siglas` es `null` en «Sin dependencia asignada» (subdominios sin revisar). `monto_ti_mxn` sale `null` con menos de 5 proveedores.
 
@@ -141,3 +147,4 @@ El mapa dice a qué estado apuntan las señales, no desde dónde operan ni dónd
 ## Versiones
 
 - **1.0.0** (Plan 3, Tarea 1): primera versión.
+- **2.0.0** (Plan 3, Tarea 10a, 13-dic): `consulta_2.semanas` pasa a `consulta_2.tiempos` y va por día UTC (D38). Cambia la forma, por eso sube el número mayor. `regimenes[].senales` cuenta certificados (ya era así: es el total de la consulta 3). `revisado_a_mano` se define.

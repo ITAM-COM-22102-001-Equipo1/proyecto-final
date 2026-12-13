@@ -1,0 +1,439 @@
+"""Export de agregados.json (Plan 3, Tarea 10a: KPIs, consultas 1 a 3 y mapa). Resultados sintéticos, nombres
+inventados (pruebas/ficticios.py), sesión falsa: nada real."""
+
+import copy
+import json
+import re
+import subprocess
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+import yaml
+
+from analisis import exportar_agregados as ex
+from analisis.consultas import Campana, FilaCA, Regimen, Resultados, guardar
+from analisis.contrato import Prohibidos, acusaciones, despejes, fugas_en, validar, vocabulario_base
+from analisis.estados import FilaEstado, MapaEstados, catalogo_estados
+from analisis.fugas import revisar_texto
+from pruebas.ficticios import DOMINIO_DOS, DOMINIO_UNO, DOMINIOS, PROVEEDOR_DOS, PROVEEDOR_UNO, RFC_DOS, RFC_UNO
+
+UTC = timezone.utc
+DESDE = datetime(2026, 12, 10, tzinfo=UTC)
+HASTA = datetime(2026, 12, 13, 15, tzinfo=UTC)
+META = ex.Meta(generado=datetime(2026, 12, 13, 16, tzinfo=UTC), fuente_commit="a" * 40)
+CAS = ("CA Uno", "CA Dos", "CA Tres", "CA Cuatro")
+VOCAB = {**vocabulario_base(), "ca": frozenset(CAS)}
+POB = {cve: 1_000_000 for cve in catalogo_estados()[0]}
+PREG = {str(i): f"Pregunta {i} de prueba" for i in range(1, 6)}
+INSTITUCION = "INSTITUTO FICTICIO DE PRUEBAS"
+
+
+def camp(dominios, acompanantes=0, marcas=("bbva",), dias=1.0):
+    return Campana(dominios, acompanantes, 1, frozenset(marcas), DESDE, DESDE + timedelta(days=dias))
+
+
+def dias(*filas: dict[str, int], completos: int | None = None) -> dict:
+    """Serie de un régimen r1 desde el 10-dic: un diccionario marca → conteo por día; el último día es parcial."""
+    completos = len(filas) - 1 if completos is None else completos
+    return {"r1": {(DESDE + timedelta(days=i)).date().isoformat(): {"completa": i < completos, "marcas": dict(f)}
+                   for i, f in enumerate(filas)}}
+
+
+SERIE = dias({"bbva": 40, "hsbc": 20, "banorte": 2}, {"bbva": 30, "hsbc": 12, "banorte": 0},
+             {"bbva": 25, "hsbc": 9, "banorte": 1}, {"bbva": 6, "hsbc": 0, "banorte": 0})
+
+
+def mapa_estados(niveles: dict[str, tuple[int, int]] | None = None, sin_estado: int = 200,
+                 por_servicio: dict[str, int] | None = None, gobmx: dict[str, int] | None = None) -> MapaEstados:
+    entidades, servicios = catalogo_estados()
+    niveles = niveles if niveles is not None else {"09": (30, 12), "15": (3, 20), "14": (0, 7), "01": (2, 1)}
+    filas = [FilaEstado(cve, nombre, *niveles.get(cve, (0, 0))) for cve, nombre in entidades.items()]
+    servicio = dict.fromkeys(servicios, 0) | (por_servicio if por_servicio is not None else
+                                               {"predial": 20, "placas": 9, "agua": 2})
+    estatal = dict.fromkeys(entidades, 0) | (gobmx if gobmx is not None else {"09": 30, "14": 12, "07": 3})
+    return MapaEstados(filas, sin_estado, 120, servicio, estatal)
+
+
+def resultados(**cambios) -> Resultados:
+    base = dict(
+        regimenes=[Regimen("r1", DESDE, HASTA, "0.2.0+abcd1234", ("log-a", "log-b"))],
+        ventana_gob_mx={"desde": "2026-11-21T00:00:00Z", "hasta": "2026-12-13T15:00:00Z"},
+        cobertura={"r1": {"logs": 2, "buckets": 10, "esperados": 655_360, "faltantes": 0, "parse_errors": 0}},
+        limpieza={"filas": 900, "por_nivel": {"senal": 400, "mencion": 500}, "duplicados_tbs": 20,
+                  "rebajadas_por_llave_compartida": 2358, "rebajadas_por_gobmx": 4, "llaves_compartidas": 1},
+        menciones={"filas": 500, "dominios": 120},
+        marcas_por_dia=SERIE,
+        consulta_1=[camp(4), camp(4, marcas=("hsbc",)), camp(2), camp(1)],
+        consulta_1_revisada=True,
+        consulta_2=SERIE,
+        consulta_3=[FilaCA("r1", "CA Uno", 120, 2_000_000, 60.0), FilaCA("r1", "CA Dos", 30, 900_000, 33.33),
+                    FilaCA("r1", "CA Tres", 2, 50_000, None), FilaCA("r1", "sin_mapa", 1, 0, None)],
+        estados=mapa_estados(),
+        configuracion={"motor": "gds"})
+    return Resultados(**{**base, **cambios})
+
+
+def armar(r=None, **kw):
+    return ex.armar(r or resultados(), META, POB, PREG, revision=[], **kw)
+
+
+def nota(doc, id_):
+    return next(n["texto"] for n in doc["notas"] if n["id"] == id_)
+
+
+def kpi(doc, id_):
+    return next(k["valor"] for k in doc["kpis"] if k["id"] == id_)
+
+
+# --- CLI: entorno -----------------------------------------------------------------------------------------------
+
+class SesionFalsa:
+    """`ct.senales` en memoria: los mismos dominios en cada marca; solo lee."""
+
+    def __init__(self, dominios=DOMINIOS):
+        self.dominios, self.consultas = tuple(dominios), []
+
+    def execute(self, consulta, parametros=()):
+        self.consultas.append(consulta)
+        assert consulta.lstrip().upper().startswith("SELECT") and "ct.senales" in consulta
+        return [SimpleNamespace(dominio=d) for d in self.dominios]
+
+
+def limpios(tmp_path: Path, proveedores=(PROVEEDOR_UNO, PROVEEDOR_DOS), rfcs=(RFC_UNO, RFC_DOS)) -> Path:
+    d = tmp_path / "limpios"
+    d.mkdir(parents=True, exist_ok=True)
+    filas = "".join(f"C-{i},{INSTITUCION},IFP,{rfc},{prov}\n" for i, (rfc, prov) in enumerate(zip(rfcs, proveedores)))
+    (d / "contratos_ti.csv").write_text("id,institucion,siglas,rfc,proveedor\n" + filas, encoding="utf-8")
+    (d / "lista69b.csv").write_text("corte,rfc,situacion\n" + "".join(f"2026-10-31,{r},Definitivo\n" for r in rfcs),
+                                    encoding="utf-8")
+    return d
+
+
+def entorno(tmp_path: Path, r: Resultados | None = None) -> tuple[Path, list[str]]:
+    privado = tmp_path / "privado"
+    ruta = privado / "consultas.json"
+    guardar(r or resultados(), ruta, privado=privado)
+    emisores = tmp_path / "emisores.csv"
+    emisores.write_text("issuer_cn,organizacion,nombre_publico\n"
+                        + "".join(f"CN {i},Org {i},{ca}\n" for i, ca in enumerate(CAS)), encoding="utf-8")
+    args = ["--privado", str(ruta), "--limpios", str(limpios(tmp_path)), "--emisores", str(emisores),
+            "--revision", str(tmp_path / "no_existe.yaml"), "--reporte", str(tmp_path / "reporte.md")]
+    return privado, args
+
+
+def correr(tmp_path, r=None, extra=(), sesion=None, commit=True):
+    privado, args = entorno(tmp_path, r)
+    salida = tmp_path / "a.json"
+    argv = [*args, "--salida", str(salida), *(["--commit", "a" * 40] if commit else []), *extra]
+    return ex.main(argv, sesion=sesion or SesionFalsa(), raiz_privada=privado), salida, privado
+
+
+# --- fugas y vocabulario ----------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("fuga", (DOMINIO_UNO, RFC_UNO, PROVEEDOR_UNO))
+def test_export_falla_si_se_cuela_dominio_rfc_o_nombre(tmp_path, capsys, fuga):
+    r = resultados(consulta_3=[FilaCA("r1", fuga, 120, 2_000_000, 60.0)])
+    codigo, salida, privado = correr(tmp_path, r)
+    assert codigo == 1
+    assert not salida.exists() and not (tmp_path / "reporte.md").exists()
+    texto = capsys.readouterr()
+    assert fuga not in texto.out + texto.err
+    assert fuga in (privado / "fuga.txt").read_text(encoding="utf-8")
+
+
+def test_conteo_de_1_a_4_sin_suprimir_falla():
+    doc = armar()
+    doc["consulta_3"][0]["senales"] = 3
+    assert any("consulta_3" in p for p in validar(doc, vocabulario=VOCAB))
+
+
+def test_export_valida_contra_el_esquema():
+    doc = armar()
+    assert validar(doc, vocabulario=VOCAB) == []
+    assert doc["version"] == ex.VERSION_CONTRATO and doc["fuente_commit"] == "a" * 40
+    assert doc["generado"] == "2026-12-13T16:00:00Z"
+
+
+def test_export_real_no_es_sintetico():
+    doc = armar()
+    assert doc["sintetico"] is False
+    assert not any("sintetic" in t.casefold() for t in json.dumps({**doc, "sintetico": None},
+                                                                   ensure_ascii=False).split('"') if t != "sintetico")
+
+
+def test_menciones_solo_en_su_kpi():
+    con, sin = armar(), armar(resultados(menciones={"filas": 9000, "dominios": 7777}))
+    assert kpi(con, "menciones") == 120 and kpi(sin, "menciones") == 7777
+    for doc in (con, sin):
+        assert kpi(doc, "senales") == 30 + 12 + 3 + 20 + 7 + 2 + 1 + 200  # el mapa: entidades más sin_estado
+    sin["kpis"] = [k for k in sin["kpis"] if k["id"] != "menciones"]
+    con["kpis"] = [k for k in con["kpis"] if k["id"] != "menciones"]
+    assert sin == con  # las menciones no tocan nada más
+
+
+def test_cada_bloque_tiene_nota():
+    doc = armar()
+    ids = [n["id"] for n in doc["notas"]]
+    bloques = {"kpis", "validacion", "marcas_por_dia", "consulta_1", "consulta_2", "consulta_3", "consulta_4",
+               "consulta_5", "estados"}
+    assert bloques <= set(ids) and len(ids) == len(set(ids))
+    assert all(n["texto"].strip() for n in doc["notas"])
+
+
+# --- celdas y despejes ------------------------------------------------------------------------------------------
+
+def test_ninguna_celda_se_despeja():
+    # (1) una sola oculta con el total visible: un estado con nivel 1 de 3 y nivel 2 de 20; y en el nacional, un
+    #     estado «<5» frente al KPI de señales
+    uno = armar(resultados(estados=mapa_estados({"09": (3, 20), "14": (2, 0)}, sin_estado=50)))
+    assert uno["estados"]["filas"][8]["nivel1"] == "<5" and uno["estados"]["filas"][8]["nivel2"] == "x"
+    # (2) resto forzado: dos servicios con 1 junto a uno grande
+    dos = armar(resultados(estados=mapa_estados(por_servicio={"predial": 20, "placas": 1, "agua": 1})))
+    assert list(x["n"] for x in dos["estados"]["por_servicio"]).count("x") == 1
+    # (3) una tasa con su conteo oculto: la del estado «<5» y la de la CA «<5» salen null
+    assert uno["estados"]["filas"][13]["por_100k"] is None
+    assert all(f["por_millon"] is None for f in armar()["consulta_3"] if not isinstance(f["senales"], int))
+    # anidado: un estado cuyo total la fila ya ocultó («x», 6) es mayor que el menor visible (5) del nacional
+    anidado = armar(resultados(estados=mapa_estados({"09": (1, 5), "14": (0, 5), "15": (0, 40)}, sin_estado=60)))
+    assert anidado["estados"]["filas"][8]["total"] == "x"
+    for doc in (uno, dos, anidado, armar()):
+        assert despejes(doc) == []
+        assert validar(doc, vocabulario=VOCAB) == []
+
+
+def test_desglose_que_no_se_puede_ocultar_oculta_su_total():
+    """Un «<5» y un 5 con total 6: el desglose se despeja aunque se oculte el 5; se oculta también el total."""
+    doc = armar(resultados(consulta_1=[camp(3), camp(5), camp(6), camp(7), camp(8), camp(9)]))
+    assert doc["consulta_1"]["total"] == "x"
+    assert [x["n"] for x in doc["consulta_1"]["por_tamano"]] == ["<5", "x", 0, 0, 0]
+    assert despejes(doc) == [] and validar(doc, vocabulario=VOCAB) == []
+
+
+def test_componente_mayor_y_excluidos_pasan_por_la_celda():
+    doc = armar()
+    assert doc["consulta_1"]["componente_mayor"] == "<5" and doc["consulta_1"]["excluidos_por_revision"] == 0
+    rev = [{"tamano_revisado": 250, "veredicto": "artefacto", "nota": ""}]
+    otro = ex.armar(resultados(consulta_1=[camp(250), camp(3)]), META, POB, PREG, revision=rev)
+    assert otro["consulta_1"]["componente_mayor"] == 250 and otro["consulta_1"]["excluidos_por_revision"] == "<5"
+    assert otro["consulta_1"]["total"] == "<5" and otro["consulta_1"]["revisado_a_mano"] is True
+
+
+def test_revisado_a_mano_solo_si_hubo_que_revisar():
+    """Sin componentes de más de 200 nadie revisó nada: `revisado_a_mano` es falso aunque no haya pendientes."""
+    doc = armar()
+    assert doc["consulta_1"]["revisado_a_mano"] is False
+    assert "no hizo falta revisión a mano" in nota(doc, "consulta_1")
+
+
+def test_consulta_3_junta_las_ca_chicas_y_su_total_es_el_del_regimen():
+    doc = armar()
+    filas = {f["ca"]: f for f in doc["consulta_3"]}
+    assert set(filas) == {"CA Uno", "CA Dos", "Otras"}
+    assert filas["Otras"]["senales"] == "<5" and filas["Otras"]["por_millon"] is None
+    assert filas["Otras"]["entradas"] == 50_000
+    assert filas["CA Uno"]["por_millon"] == 60.0 and filas["CA Dos"]["senales"] == "x"
+    assert doc["regimenes"][0]["senales"] == 153
+
+
+def test_celdas_ocultas_por_bloque():
+    doc = armar()
+    pct = {k["id"]: k["valor"] for k in doc["kpis"] if k["id"].startswith("celdas_ocultas_pct.")}
+    assert set(pct) == {f"celdas_ocultas_pct.{b}" for b in ("marcas_por_dia", "consulta_1", "consulta_2",
+                                                            "consulta_3", "estados")}
+    # consulta_3: CA Uno, CA Dos («x» para que «<5» no se despeje) y Otras: 4 de 6 celdas (senales y por_millon)
+    assert pct["celdas_ocultas_pct.consulta_3"] == 66.7
+
+
+# --- series (D38: día a día) ------------------------------------------------------------------------------------
+
+def test_marcas_chicas_van_a_otras():
+    doc = armar()
+    series = {s["id"]: s["puntos"] for s in doc["marcas_por_dia"]["series"]}
+    assert list(series) == ["bbva", "hsbc", "otras"]
+    assert series["otras"] == ["<5", 0, "<5", 0]  # banorte y las marcas en 0
+    assert series["hsbc"] == [20, 12, 9, 0]
+    assert doc["consulta_2"]["series"] == doc["marcas_por_dia"]["series"]
+
+
+def test_consulta_2_va_por_dia_y_avisa_que_no_alcanza_para_tendencia():
+    doc = armar()
+    tiempos = doc["consulta_2"]["tiempos"]
+    assert [t["t"] for t in tiempos] == ["2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"]
+    assert [t["completa"] for t in tiempos] == [True, True, True, False]
+    texto = nota(doc, "consulta_2")
+    assert "no alcanza para hablar de tendencia" in texto
+    assert "detectado_en es el inicio de vigencia del certificado, no la fecha en que se vio" in texto
+    assert "sigue llenándose" in texto and "3.4 %" in texto
+    largo = dias(*[{"bbva": 30}] * 22)
+    assert "no alcanza para hablar de tendencia" not in nota(armar(resultados(consulta_2=largo)), "consulta_2")
+
+
+def test_serie_con_mas_de_la_mitad_oculta_baja_a_regimen():
+    chica = dias({"bbva": 3, "hsbc": 1}, {"bbva": 1, "hsbc": 0}, {"bbva": 2, "hsbc": 1})
+    doc = armar(resultados(consulta_2=chica))
+    assert doc["consulta_2"]["tiempos"] == [{"t": "2026-12-10", "regimen": "r1", "completa": False}]
+    assert {s["id"]: s["puntos"] for s in doc["consulta_2"]["series"]} == {"bbva": [6], "otras": ["<5"]}
+    assert "un punto por régimen" in nota(doc, "consulta_2")
+    assert despejes(doc) == [] and validar(doc, vocabulario=VOCAB) == []
+
+
+# --- notas ------------------------------------------------------------------------------------------------------
+
+def test_notas_de_kpis_y_consulta_1_dicen_las_dos_rebajas_por_la_celda():
+    doc = armar()
+    for id_ in ("kpis", "consulta_1"):
+        texto = nota(doc, id_)
+        assert "2358" in texto and "<5" in texto and "probablemente oficial" in texto
+        assert re.search(r"\b4\b", texto) is None  # las 4 rebajadas por gob.mx salen «<5»
+    assert "dominio con señal" in nota(doc, "consulta_1")  # la unidad de tamaño (D37 b)
+
+
+def test_nota_de_la_consulta_3_dice_la_frase_y_que_es_aproximada():
+    texto = nota(armar(), "consulta_3")
+    assert ("la tasa refleja el volumen de emisión automática de cada CA, no su conducta; una CA no revisa el "
+            "contenido del sitio") in texto
+    assert "aproximada" in texto and "precertificados" in texto
+
+
+def test_validacion_nula_dice_precision_no_medida():
+    doc = armar()
+    assert doc["validacion"] is None and "precisión no medida" in nota(doc, "validacion").casefold()
+
+
+def test_consultas_4_y_5_quedan_vacias_hasta_la_10b():
+    doc = armar(resultados(consulta_4=[{"lo": "que sea"}], consulta_5=[{"lo": "que sea"}]))
+    assert doc["consulta_4"] == [] and doc["consulta_5"] == []
+    assert {"subdominios_gobmx", "contratos_ti"}.isdisjoint(k["id"] for k in doc["kpis"])
+    assert "todavía no se publica" in nota(doc, "consulta_4") and "todavía no se publica" in nota(doc, "consulta_5")
+
+
+def test_mapa_lleva_capa_estatal_y_servicios_aparte():
+    doc = armar()
+    estatal = {x["cve"]: x["n"] for x in doc["estados"]["gobmx_estatal"]}
+    assert estatal["09"] == 30 and estatal["07"] == "<5" and len(estatal) == 32
+    assert {x["servicio"]: x["n"] for x in doc["estados"]["por_servicio"]}["predial"] == 20
+    assert doc["estados"]["fuente_poblacion"] == "INEGI, Censo de Población y Vivienda 2020"
+    assert "capa aparte" in nota(doc, "estados")
+
+
+def test_notas_pasan_el_vocabulario_y_las_opciones_llanas_tambien():
+    vacio = Prohibidos(frozenset(), frozenset(), frozenset())
+    for n in armar()["notas"]:
+        assert acusaciones(n["texto"]) == [] and fugas_en(n["texto"], vacio, dominios_por_patron=True) == []
+    llanas = yaml.safe_load(ex.NOTAS_LLANAS.read_text(encoding="utf-8"))
+    assert {"kpis", "consulta_1", "consulta_2", "consulta_3", "estados"} <= set(llanas)
+    for id_, entrada in llanas.items():
+        assert len(entrada["opciones"]) == 2 and entrada["elegida"] in (None, 1, 2), id_
+        for texto in entrada["opciones"]:
+            assert acusaciones(texto) == [] and fugas_en(texto, vacio, dominios_por_patron=True) == [], id_
+
+
+def test_opcion_llana_elegida_va_antes_de_la_tecnica(tmp_path):
+    llanas = tmp_path / "llanas.yaml"
+    llanas.write_text("consulta_3:\n  elegida: 2\n  opciones: [Primera opción., Segunda opción.]\n")
+    texto = nota(armar(notas_llanas=llanas), "consulta_3")
+    assert texto.startswith("Segunda opción. ") and "no su conducta" in texto
+
+
+# --- reporte ----------------------------------------------------------------------------------------------------
+
+def test_reporte_no_muestra_lo_que_el_json_oculta():
+    """Dos corridas que solo difieren en celdas ocultas dan el mismo reporte."""
+    a = resultados(estados=mapa_estados({"09": (30, 12), "01": (1, 0), "02": (3, 0)}))
+    b = resultados(estados=mapa_estados({"09": (30, 12), "01": (3, 0), "02": (1, 0)}))
+    da, db = armar(a), armar(b)
+    assert ex.reporte(da) == ex.reporte(db)
+    assert "<5" in ex.reporte(da) and "| Aguascalientes | <5 |" in ex.reporte(da)
+
+
+# --- prohibidos -------------------------------------------------------------------------------------------------
+
+def test_institucion_que_tambien_es_proveedora_no_es_fuga_pero_su_rfc_si(tmp_path):
+    d = limpios(tmp_path, proveedores=(PROVEEDOR_UNO, INSTITUCION.lower()))
+    p = ex.prohibidos_de(d, SesionFalsa(), ["bbva", "hsbc"], privado=tmp_path / "privado")
+    assert RFC_DOS in p.rfc and RFC_UNO in p.rfc
+    assert "proveedor ficticio uno" in p.nombres
+    assert not any("instituto" in n for n in p.nombres)
+    assert p.dominios == frozenset(DOMINIOS)
+    excepciones = (tmp_path / "privado" / "excepciones_nombres.txt").read_text(encoding="utf-8")
+    assert "instituto ficticio de pruebas" in excepciones
+
+
+def test_nombre_vacio_o_corto_no_tumba_el_export(tmp_path):
+    privado, args = entorno(tmp_path)
+    d = limpios(tmp_path / "otro", proveedores=("", "SA"), rfcs=(RFC_UNO, RFC_DOS))
+    args[args.index("--limpios") + 1] = str(d)
+    salida = tmp_path / "a.json"
+    assert ex.main([*args, "--salida", str(salida), "--commit", "a" * 40], sesion=SesionFalsa(),
+                   raiz_privada=privado) == 0
+    assert salida.exists()
+
+
+@pytest.mark.parametrize("vacio", ("dominios", "limpios"))
+def test_export_falla_con_prohibidos_vacios(tmp_path, capsys, vacio):
+    if vacio == "dominios":
+        codigo, salida, _ = correr(tmp_path, sesion=SesionFalsa(()))
+    else:
+        codigo, salida, _ = correr(tmp_path, extra=("--limpios", str(tmp_path / "no_existe")))
+    assert codigo == 1 and not salida.exists()
+    assert "vacío" in capsys.readouterr().err
+
+
+# --- CLI ----------------------------------------------------------------------------------------------------------
+
+def test_export_escribe_json_sha256_y_reporte(tmp_path):
+    codigo, salida, _ = correr(tmp_path)
+    assert codigo == 0
+    doc = json.loads(salida.read_text(encoding="utf-8"))
+    assert doc["sintetico"] is False and doc["fuente_commit"] == "a" * 40
+    import hashlib
+    assert Path(f"{salida}.sha256").read_text().split()[0] == hashlib.sha256(salida.read_bytes()).hexdigest()
+    assert "Candidatos a campaña" in (tmp_path / "reporte.md").read_text(encoding="utf-8")
+
+
+def test_export_sin_commit_falla(tmp_path, capsys):
+    codigo, salida, _ = correr(tmp_path, commit=False)
+    assert codigo == 1 and not salida.exists() and "commit" in capsys.readouterr().err
+    codigo, salida, _ = correr(tmp_path / "b", extra=("--commit", "abc"), commit=False)
+    assert codigo == 1 and not salida.exists()
+
+
+def test_export_no_llama_a_git(tmp_path, monkeypatch):
+    def prohibido(*a, **k):
+        raise AssertionError("main no llama a git")
+
+    monkeypatch.setattr(subprocess, "run", prohibido)
+    monkeypatch.setattr(subprocess, "Popen", prohibido)
+    monkeypatch.setattr(subprocess, "check_output", prohibido)
+    codigo, salida, _ = correr(tmp_path)
+    assert codigo == 0 and salida.exists()
+
+
+def test_revision_pendiente_bloquea_el_export(tmp_path, capsys):
+    codigo, salida, _ = correr(tmp_path, resultados(consulta_1=[camp(250), camp(3)]))
+    assert codigo == 1 and not salida.exists()
+    assert "D32" in capsys.readouterr().err
+
+
+def test_cli_no_imprime_valores_privados(tmp_path, capsys):
+    prohibidos = Prohibidos(frozenset(DOMINIOS), frozenset({RFC_UNO, RFC_DOS}),
+                            frozenset({PROVEEDOR_UNO, PROVEEDOR_DOS}))
+    assert correr(tmp_path)[0] == 0
+    for i, fuga in enumerate((DOMINIO_DOS, RFC_DOS, PROVEEDOR_DOS)):
+        assert correr(tmp_path / f"caso{i}",
+                      resultados(consulta_3=[FilaCA("r1", fuga, 120, 2_000_000, 60.0)]))[0] == 1
+    salida = capsys.readouterr()
+    for texto in (salida.out, salida.err):
+        assert revisar_texto(texto, prohibidos) == []
+        assert "zq" not in texto and "FICTICIO" not in texto.upper()
+
+
+def test_ejemplo_y_esquema_llevan_la_consulta_2_por_dia():
+    ejemplo = json.loads((ex.RAIZ / "publico" / "agregados.ejemplo.json").read_text(encoding="utf-8"))
+    assert ejemplo["version"] == ex.VERSION_CONTRATO and "tiempos" in ejemplo["consulta_2"]
+    fechas = [t["t"] for t in ejemplo["consulta_2"]["tiempos"]]
+    assert len(fechas) >= 3 and all(re.fullmatch(r"\d{4}-\d{2}-\d{2}", f) for f in fechas)
+    assert validar(ejemplo) == []
+    assert "semanas" not in (ex.RAIZ / "publico" / "agregados.schema.json").read_text(encoding="utf-8")

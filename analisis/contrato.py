@@ -18,7 +18,7 @@ from jsonschema import Draft202012Validator
 
 from analisis.supresion import MINIMO_MEDIANA, despejadas
 
-VERSION_CONTRATO = "1.0.0"
+VERSION_CONTRATO = "2.0.0"  # 2.0.0: consulta_2 va por día UTC en `tiempos` (D38); antes, `semanas`
 RAIZ = Path(__file__).resolve().parents[1]
 ESQUEMA = RAIZ / "publico" / "agregados.schema.json"
 ESTATICOS = RAIZ / "datos" / "estaticos"
@@ -290,7 +290,8 @@ def validar(doc: dict, prohibidos: Prohibidos | None = None,
         problemas += [f"{ruta}: {tipo}" for tipo in fugas_en(texto, prohibidos, dominios_por_patron=True)]
         problemas += [f"{ruta}: vocabulario prohibido ({p})" for p in acusaciones(texto)]
         t = normalizar(texto)
-        if not sintetico and ("sintetic" in t or "de ejemplo" in t):
+        # la clave de primer nivel `sintetico` es del contrato, no un rastro del ejemplo
+        if not sintetico and ruta != "sintetico" and ("sintetic" in t or "de ejemplo" in t):
             problemas.append(f"{ruta}: rastro del ejemplo sintético")
     permitido = dict(vocabulario if vocabulario is not None else vocabulario_base())
     for ruta, clave, valor in _cerradas(doc):
