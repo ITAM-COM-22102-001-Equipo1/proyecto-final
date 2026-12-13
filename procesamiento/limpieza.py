@@ -266,7 +266,7 @@ def leer_69b(ruta: Path) -> Lectura69B:
     return Lectura69B(filas, corte, conteos)
 
 
-# D29 (pendiente de André): fecha de entrada a la lista. Por omisión, la recomendación del plan: el definitivo en
+# D29 (decidida por André el 13-dic, la recomendación del plan): fecha de entrada a la lista: el definitivo en
 # el DOF y, si falta, en la página del SAT.
 FuenteListado = Literal["dof_definitivo", "pag_definitivo", "presuncion"]
 FUENTES_LISTADO: tuple[FuenteListado, ...] = ("dof_definitivo", "pag_definitivo", "presuncion")
@@ -281,7 +281,7 @@ def fecha_lista(f: Fila69B, fuente: FuenteListado = "dof_definitivo") -> date | 
     return f.fecha_definitivo or f.fecha_pag_definitivo
 
 
-# D28 (pendiente de André). Por omisión, la recomendación del plan («sin_reversa»): un RFC con alguna fila
+# D28 (decidida por André el 13-dic, la recomendación del plan, «sin_reversa»): un RFC con alguna fila
 # Sentencia Favorable o Desvirtuado queda con esa fila (no cuenta como definitivo ni presunto); si no, su fila
 # Definitivo con la fecha de listado más temprana; si no, su Presunto más temprano. «mas_reciente» es la opción
 # (b): la fila con la publicación más reciente.
@@ -351,7 +351,7 @@ class Contrato:
 
     @property
     def importe_mxn(self) -> Decimal | None:
-        """D30 (ii), por omisión la recomendación (pendiente de André): otra moneda no se suma ni se convierte."""
+        """D30 (ii), decidida por André el 13-dic: otra moneda no se suma ni se convierte."""
         return self.importe if self.moneda == "MXN" else None
 
 
@@ -738,9 +738,9 @@ _NOMBRE_MOMENTO = {"antes": "antes", "despues": "después", "sin_fecha": "sin fe
 
 def _seccion_d40(d40: dict[str, ConteoD40], descartes: Counter | None, celda: Celda, grupo: Grupo) -> list[str]:
     lineas = ["", "## Conteo previo de D40 (Step 7b)", "",
-              "Definitivos según `situacion_para_consulta` con la regla por omisión (recomendación de D28, "
-              "pendiente de André). Momento: «después» si la fecha del contrato (firma; si falta, inicio) es igual "
-              "o posterior a la fecha de listado (el mismo día cuenta como «después»; pendiente de André, D29). "
+              "Definitivos según `situacion_para_consulta` con la regla por omisión (D28, decidida por André "
+              "el 13-dic). Momento: «después» si la fecha del contrato (firma; si falta, inicio) es igual "
+              "o posterior a la fecha de listado (el mismo día cuenta como «después»; D29, decidida por André el 13-dic). "
               "Los dos conjuntos no se traslapan (un contrato de TI no está en «fuera de TI»); un RFC con "
               "contratos en los dos cuenta en ambos, y su unión no se publica porque con las dos tablas despejaría "
               "cuántos tienen los dos. En cada conjunto, la tabla de momentos es una partición de sus contratos "

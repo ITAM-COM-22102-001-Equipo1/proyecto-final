@@ -8,9 +8,9 @@
 partidas: [31904, 32301, 32701, 33301, 33304, 35301, 51501, 59101]
 
 # D30 (i): las palabras se buscan solo en el título (recomendación) o también en la descripción.
-usar_descripcion: false  # propuesta (D30); pendiente de André
+usar_descripcion: false  # D30 (i), decidida por André el 13-dic: solo el título
 
-# propuesta (D30): lista de Claude; André la aprueba o la corrige.
+# D30: lista de Claude, aceptada por André el 13-dic con los valores por omisión de D30 (no la revisó palabra por palabra).
 palabras:
   - software
   - licencia
