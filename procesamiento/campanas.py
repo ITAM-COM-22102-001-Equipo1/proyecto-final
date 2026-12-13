@@ -9,7 +9,7 @@ Un certificado de plataforma (algún SAN en una plataforma según `partes`, o qu
 `*.github.io`), de CDN (algún SAN bajo un sufijo de `exclusiones_wcc.txt`) o multiinquilino (más de
 `MAX_DOMINIOS_POR_CERT` claves distintas) no une nada, ni por SAN ni por llave: sin esto se forma un componente
 gigante de dominios sin relación (Nowak et al., 2026). Dos topes por llave (`max_por_llave` y
-`excluir_llaves_de_excluidos`) quedan apagados hasta que André decida D32/D37.
+`excluir_llaves_de_excluidos`): André decidió D32/D37 el 13-dic, el primero en 10 y el segundo apagado.
 
 El CLI se conecta como `analista` (solo SELECT) y escribe un reporte con solo conteos, pasados por
 `analisis.supresion`: ningún dominio y ningún conteo de 1 a 4.
@@ -34,8 +34,8 @@ from procesamiento.senales import SenalCompleta, cobertura, leer_senales_complet
 
 EXCLUSIONES = ESTATICOS / "exclusiones_wcc.txt"
 MAX_DOMINIOS_POR_CERT = 10  # propuesta (D37): más claves distintas que esto = CDN, WAF o panel
-MAX_DOMINIOS_POR_LLAVE = None  # D32/D37, pendiente de André
-EXCLUIR_LLAVES_DE_EXCLUIDOS = False  # D32/D37, pendiente de André (lo usan aristas y analisis.consultas)
+MAX_DOMINIOS_POR_LLAVE = 10  # D32/D37, decidido por André el 13-dic: una llave con más dominios con señal no une
+EXCLUIR_LLAVES_DE_EXCLUIDOS = False  # D32/D37, decidido por André el 13-dic (apagado) (lo usan aristas y analisis.consultas)
 UMBRAL_REVISION = 200  # el de la Tarea 7 (D32): solo se anota en el reporte
 _ETIQUETA_DE_PRUEBA = "zz"  # cualquier etiqueta válida sirve: solo se usa para ver dónde cae un nombre de abajo
 
@@ -144,7 +144,7 @@ def aristas(senales: Iterable[SenalCompleta], plataformas: frozenset[str], exclu
     da la misma estrella). Por certificado: del dominio de la señal a cada otra clave. Por llave: del primer
     dominio (en orden alfabético) a cada otro dominio con esa llave.
 
-    Dos topes por llave, apagados por omisión (D32/D37, pendientes de André). Cada llave que habría unido dos
+    Dos topes por llave (D32/D37, decididos por André el 13-dic: `max_por_llave` = 10, el otro apagado). Cada llave que habría unido dos
     dominios o más y no une se cuenta una vez en el mismo `Counter`:
     - `excluir_llaves_de_excluidos`: una llave vista en algún certificado excluido no une (`llave_de_excluido`).
     - `max_por_llave`: una llave con más dominios que eso no une (`llave_compartida`).
@@ -314,7 +314,7 @@ def main(argv: list[str] | None = None, *, sesion=None, cat: Catalogo | None = N
     lineas += ["## Llaves compartidas (para D32/D37)", "",
                "Tope de dominios por llave: "
                f"{'ninguno, cualquier llave une a todos sus dominios' if MAX_DOMINIOS_POR_LLAVE is None else MAX_DOMINIOS_POR_LLAVE}"
-               f" (pendiente de André). Umbral de las reglas del catálogo: {cat.reglas.umbral}.", ""]
+               f" (D32/D37, decidido por André el 13-dic). Umbral de las reglas del catálogo: {cat.reglas.umbral}.", ""]
     lineas += _tabla([("dominios con señal en el mayor grupo de una sola llave",
                        celda(max(map(len, por_llave.values()), default=0))),
                       ("componentes unidos solo por aristas por llave", celda(solo_por_llave(comps, a))),

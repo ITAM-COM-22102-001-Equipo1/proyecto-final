@@ -129,12 +129,14 @@ def test_llave_vista_en_cert_excluido_no_une():
     assert a == [] and excl["llave_de_excluido"] == 1 and excl["plataforma"] == 1
 
 
-def test_por_omision_las_llaves_unen_como_antes():
-    assert MAX_DOMINIOS_POR_LLAVE is None
-    filas = _misma_llave(11) + [_DE_PLATAFORMA_CON_LA_LLAVE]
-    a, excl = aristas(filas, PLAT, frozenset())
-    assert len(a) == 10 and {x.motivo for x in a} == {"llave"} and {x.a for x in a} == {"zq0banco.com"}
-    assert excl == {"plataforma": 1}
+def test_por_omision_una_llave_con_mas_de_10_dominios_no_une():
+    # D32/D37, decidido por André el 13-dic: tope de 10 dominios con señal por llave.
+    assert MAX_DOMINIOS_POR_LLAVE == 10
+    a, excl = aristas(_misma_llave(11) + [_DE_PLATAFORMA_CON_LA_LLAVE], PLAT, frozenset())
+    assert a == [] and excl["llave_compartida"] == 1
+    a, _ = aristas(_misma_llave(10), PLAT, frozenset())
+    assert len(a) == 9 and {x.motivo for x in a} == {"llave"}
+    assert excl == {"plataforma": 1, "llave_compartida": 1}
 
 
 def test_mencion_no_entra_a_las_aristas():

@@ -258,15 +258,15 @@ def test_consulta_1_python_respeta_el_tope_por_llave():
 
 
 def test_consulta_1_por_omision_usa_los_topes_de_campanas():
-    # Hoy el tope por llave está apagado (D32/D37): la llave k1 une sus dos dominios con señal.
-    assert MAX_DOMINIOS_POR_LLAVE is None and EXCLUIR_LLAVES_DE_EXCLUIDOS is False
+    # D32/D37, decidido por André el 13-dic: tope de 10 por llave; la llave k1 (2 dominios con señal) sí une.
+    assert MAX_DOMINIOS_POR_LLAVE == 10 and EXCLUIR_LLAVES_DE_EXCLUIDOS is False
     d = DriverFalso()
     d.llaves = {"k1": (["c2", "c3"], True)}  # la llave también aparece en un certificado de plataforma
     assert sorted((c.dominios, c.acompanantes) for c in consulta_1(d, motor="python")) == [(1, 0), (1, 1), (2, 0)]
     d = DriverFalso(falla_en="componentes_gds")
     with pytest.raises(RuntimeError):
         consulta_1(d, motor="gds")
-    assert d.llamadas[0][1]["max_por_llave"] is None and d.llamadas[0][1]["excluir_llaves_de_excluidos"] is False
+    assert d.llamadas[0][1]["max_por_llave"] == 10 and d.llamadas[0][1]["excluir_llaves_de_excluidos"] is False
 
 
 def test_proyeccion_gds_se_borra_aunque_falle():
