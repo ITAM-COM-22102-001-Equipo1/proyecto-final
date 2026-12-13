@@ -30,7 +30,7 @@ for p in Microsoft.Compute Microsoft.Network Microsoft.Storage; do az provider r
 
 Riesgo conocido: si la ingesta 24/7 pasa del ~40 % de CPU, se agotan los créditos de la VM *burstable* y se frena. La compuerta de la Tarea 7 mide la CPU; si falla, se recrea como `E2as_v4` (~1 h).
 
-**Costo** (precios de lista de `northcentralus`, consultados el 21-nov-2026 en `prices.azure.com`):
+**Costo** (precios de lista de `northcentralus`, consultados el 21-nov-2026 en la API pública de precios de Azure (Retail Prices API)):
 
 | Concepto | Precio | Al día |
 |---|---|---|
