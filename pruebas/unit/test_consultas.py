@@ -768,3 +768,18 @@ def test_cli_rechaza_privado_fuera_de_datos_privado(tmp_path):
     with pytest.raises(SystemExit):
         main(["--desde-gobmx", "2026-11-21", "--hasta", "2026-12-12T15:00Z", "--privado",
               str(tmp_path / "consultas.json")], raiz_privada=tmp_path / "privado")
+
+
+def test_registros_manda_las_fechas_con_desfase_utc():
+    # Neo4j no da `>=` entre el mismo instante con zona nombrada ([UTC]) y con desfase (Z): un `desde` con zona
+    # nombrada (el `to_native()` del driver, zoneinfo o pytz) perdía en la VM los 24 certificados con not_before a
+    # la medianoche del corte. Toda fecha sale hacia Neo4j con desfase UTC, el mismo instante.
+    from zoneinfo import ZoneInfo
+
+    from analisis.consultas import senales_por_ca
+    d = DriverFalso()
+    desde = datetime(2026, 12, 10, tzinfo=ZoneInfo("UTC"))
+    senales_por_ca(d, desde, datetime(2026, 12, 11, tzinfo=ZoneInfo("America/Mexico_City")))
+    _, parametros = d.llamadas[-1]
+    assert parametros["desde"].tzinfo is timezone.utc and parametros["desde"] == desde
+    assert parametros["hasta"].tzinfo is timezone.utc and parametros["hasta"] == datetime(2026, 12, 11, 6, tzinfo=timezone.utc)

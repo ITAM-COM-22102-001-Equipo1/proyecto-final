@@ -209,7 +209,15 @@ def componentes_proyeccion(senal: set[str], certs: dict[str, set[str]], llaves: 
     return [(frozenset(c & senal), len(c - senal)) for c in componentes(nodos, salida)]
 
 
+def _con_desfase_utc(v):
+    """Una fecha con zona sale con desfase UTC (el mismo instante): Neo4j no da `>=` entre una zona nombrada
+    ([UTC], la de `to_native()`, zoneinfo o pytz) y el desfase Z de lo cargado, y perdía los certificados con
+    `not_before` justo en el corte."""
+    return v.astimezone(timezone.utc) if isinstance(v, datetime) and v.tzinfo is not None else v
+
+
 def _registros(driver, bloque: str, **parametros) -> list:
+    parametros = {k: _con_desfase_utc(v) for k, v in parametros.items()}
     return driver.execute_query(cargar_bloques(CYPHER)[bloque], parametros, database_=BASE).records
 
 
