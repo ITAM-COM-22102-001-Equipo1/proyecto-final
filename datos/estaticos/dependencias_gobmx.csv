@@ -1,22 +1,22 @@
 dominio,clave,siglas,nombre,orden,cve_ent,certificados,fuente,estado_revision
 panel-laboralcj.gob.mx,OTR-panel-laboralcj.gob.mx,,,otro,,299,,propuesta
-chiapas.gob.mx,EST-07-CHIAPAS,CHIAPAS,Chiapas,estatal,07,209,estados.yaml,propuesta
-edomex.gob.mx,EST-15-EDOMEX,EDOMEX,Estado de México,estatal,15,198,estados.yaml,propuesta
+chiapas.gob.mx,EST-07-CHIAPAS,CHIAPAS,Chiapas,estatal,07,209,estados.yaml,revisado
+edomex.gob.mx,EST-15-EDOMEX,EDOMEX,Estado de México,estatal,15,198,estados.yaml,revisado
 manzanillo.gob.mx,OTR-manzanillo.gob.mx,,,otro,,164,,propuesta
 pagostepeapulco.gob.mx,OTR-pagostepeapulco.gob.mx,,,otro,,142,,propuesta
-cdmx.gob.mx,EST-09-CDMX,CDMX,Ciudad de México,estatal,09,126,estados.yaml,propuesta
-atdt.gob.mx,055000,ATDT,AGENCIA DE TRANSFORMACIÓN DIGITAL Y TELECOMUNICACIONES,APF,,115,siglas,propuesta
-tfja.gob.mx,032000,TFJA,TRIBUNAL FEDERAL DE JUSTICIA ADMINISTRATIVA,APF,,103,siglas,propuesta
-inba.gob.mx,048E00,INBAL,INSTITUTO NACIONAL DE BELLAS ARTES Y LITERATURA,APF,,96,directorio,propuesta
+cdmx.gob.mx,EST-09-CDMX,CDMX,Ciudad de México,estatal,09,126,estados.yaml,revisado
+atdt.gob.mx,055000,ATDT,AGENCIA DE TRANSFORMACIÓN DIGITAL Y TELECOMUNICACIONES,APF,,115,siglas,revisado
+tfja.gob.mx,032000,TFJA,TRIBUNAL FEDERAL DE JUSTICIA ADMINISTRATIVA,APF,,103,siglas,revisado
+inba.gob.mx,048E00,INBAL,INSTITUTO NACIONAL DE BELLAS ARTES Y LITERATURA,APF,,96,directorio,revisado
 municipiodequeretaro.gob.mx,OTR-municipiodequeretaro.gob.mx,,,otro,,81,,propuesta
-qroo.gob.mx,EST-23-QROO,QROO,Quintana Roo,estatal,23,72,estados.yaml,propuesta
+qroo.gob.mx,EST-23-QROO,QROO,Quintana Roo,estatal,23,72,estados.yaml,revisado
 tlajomulco.gob.mx,OTR-tlajomulco.gob.mx,,,otro,,72,,propuesta
 aprende.gob.mx,OTR-aprende.gob.mx,,,otro,,70,,propuesta
 hospitaldelninodif.gob.mx,OTR-hospitaldelninodif.gob.mx,,,otro,,60,,propuesta
-inah.gob.mx,048D00,INAH,INSTITUTO NACIONAL DE ANTROPOLOGIA E HISTORIA,APF,,48,siglas+directorio,propuesta
+inah.gob.mx,048D00,INAH,INSTITUTO NACIONAL DE ANTROPOLOGIA E HISTORIA,APF,,48,siglas+directorio,revisado
 lapaz.gob.mx,OTR-lapaz.gob.mx,,,otro,,48,,propuesta
 monterrey.gob.mx,OTR-monterrey.gob.mx,,,otro,,48,,propuesta
-guanajuato.gob.mx,EST-11-GUANAJUATO,GUANAJUATO,Guanajuato,estatal,11,46,estados.yaml,propuesta
+guanajuato.gob.mx,EST-11-GUANAJUATO,GUANAJUATO,Guanajuato,estatal,11,46,estados.yaml,revisado
 poderjudicialchiapas.gob.mx,OTR-poderjudicialchiapas.gob.mx,,,otro,,43,,propuesta
 juarez.gob.mx,OTR-juarez.gob.mx,,,otro,,40,,propuesta
 ieepo.gob.mx,OTR-ieepo.gob.mx,,,otro,,38,,propuesta
@@ -25,24 +25,24 @@ semovioaxaca.gob.mx,OTR-semovioaxaca.gob.mx,,,otro,,33,,propuesta
 asenl.gob.mx,OTR-asenl.gob.mx,,,otro,,32,,propuesta
 cancun.gob.mx,OTR-cancun.gob.mx,,,otro,,32,,propuesta
 salamanca.gob.mx,OTR-salamanca.gob.mx,,,otro,,31,,propuesta
-cultura.gob.mx,048000,CULTURA,SECRETARIA DE CULTURA,APF,,30,siglas,propuesta
-nayarit.gob.mx,EST-18-NAYARIT,NAYARIT,Nayarit,estatal,18,30,estados.yaml,propuesta
-sat.gob.mx,006E00,SAT,SERVICIO DE ADMINISTRACION TRIBUTARIA,APF,,30,siglas,propuesta
+cultura.gob.mx,048000,CULTURA,SECRETARIA DE CULTURA,APF,,30,siglas,revisado
+nayarit.gob.mx,EST-18-NAYARIT,NAYARIT,Nayarit,estatal,18,30,estados.yaml,revisado
+sat.gob.mx,006E00,SAT,SERVICIO DE ADMINISTRACION TRIBUTARIA,APF,,30,siglas,revisado
 sefintlax.gob.mx,OTR-sefintlax.gob.mx,,,otro,,30,,propuesta
 apismty.gob.mx,OTR-apismty.gob.mx,,,otro,,29,,propuesta
-campeche.gob.mx,EST-04-CAMPECHE,CAMPECHE,Campeche,estatal,04,29,estados.yaml,propuesta
+campeche.gob.mx,EST-04-CAMPECHE,CAMPECHE,Campeche,estatal,04,29,estados.yaml,revisado
 mujeres.gob.mx,OTR-mujeres.gob.mx,,,otro,,28,,propuesta
 salud.gob.mx,OTR-salud.gob.mx,,,otro,,27,,propuesta
 ircnl.gob.mx,OTR-ircnl.gob.mx,,,otro,,26,,propuesta
 ivermujeres.gob.mx,OTR-ivermujeres.gob.mx,,,otro,,26,,propuesta
-jalisco.gob.mx,EST-14-JALISCO,JALISCO,Jalisco,estatal,14,26,estados.yaml,propuesta
+jalisco.gob.mx,EST-14-JALISCO,JALISCO,Jalisco,estatal,14,26,estados.yaml,revisado
 ecatepec.gob.mx,OTR-ecatepec.gob.mx,,,otro,,25,,propuesta
 icatech.gob.mx,OTR-icatech.gob.mx,,,otro,,23,,propuesta
 hermosillo.gob.mx,OTR-hermosillo.gob.mx,,,otro,,22,,propuesta
 stjslp.gob.mx,OTR-stjslp.gob.mx,,,otro,,22,,propuesta
 tulancingo.gob.mx,OTR-tulancingo.gob.mx,,,otro,,22,,propuesta
 conabio.gob.mx,OTR-conabio.gob.mx,,,otro,,21,,propuesta
-inprf.gob.mx,012M7F,INPSIQ,INSTITUTO NACIONAL DE PSIQUIATRÍA RAMÓN DE LA FUENTE MUÑIZ,APF,,21,directorio,propuesta
+inprf.gob.mx,012M7F,INPSIQ,INSTITUTO NACIONAL DE PSIQUIATRÍA RAMÓN DE LA FUENTE MUÑIZ,APF,,21,directorio,revisado
 navojoa.gob.mx,OTR-navojoa.gob.mx,,,otro,,21,,propuesta
 tuzobus.gob.mx,OTR-tuzobus.gob.mx,,,otro,,21,,propuesta
 congresoson.gob.mx,OTR-congresoson.gob.mx,,,otro,,20,,propuesta
@@ -50,7 +50,7 @@ semaqroo.gob.mx,OTR-semaqroo.gob.mx,,,otro,,20,,propuesta
 appsmty.gob.mx,OTR-appsmty.gob.mx,,,otro,,19,,propuesta
 congresocdmx.gob.mx,OTR-congresocdmx.gob.mx,,,otro,,19,,propuesta
 difoaxaca.gob.mx,OTR-difoaxaca.gob.mx,,,otro,,19,,propuesta
-sinaloa.gob.mx,EST-25-SINALOA,SINALOA,Sinaloa,estatal,25,19,estados.yaml,propuesta
+sinaloa.gob.mx,EST-25-SINALOA,SINALOA,Sinaloa,estatal,25,19,estados.yaml,revisado
 septlaxcala.gob.mx,OTR-septlaxcala.gob.mx,,,otro,,18,,propuesta
 tabasco.gob.mx,EST-27-TABASCO,TABASCO,Tabasco,estatal,27,18,estados.yaml,propuesta
 hacienda.gob.mx,OTR-hacienda.gob.mx,,,otro,,17,,propuesta
