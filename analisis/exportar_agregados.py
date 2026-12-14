@@ -41,8 +41,9 @@ import yaml
 from analisis.consultas import (CENTAVO, PREGUNTAS, REVISION, SIN_DEPENDENCIA_CLAVE, UMBRAL_REVISION, FilaQ4, GastoTI,
                                 Resultados, cargar_revision, gasto_ti, leer, resumen_campanas, revision_pendiente)
 from analisis.contrato import (OTRAS, OTRAS_MARCAS, RAIZ, SIN_DEPENDENCIA, SIN_REVISAR, VERSION_CONTRATO, Prohibidos,
-                               _cadenas, fugas_en, normalizar, validar, vocabulario_base)
-from analisis.supresion import CELDA_MINIMA, SUPRIMIDA, Conteo, celda, despejadas, fila, grupo, monto
+                               _cadenas, despejes, fugas_en, normalizar, validar, vocabulario_base)
+from analisis.supresion import (CELDA_MINIMA, SUPRIMIDA, Conteo, acotar, celda, despejadas, fijas, fila, grupo,
+                                monto, rango)
 from procesamiento.descargas import MANIFIESTO
 from procesamiento.emisores import EMISORES, leer_mapa
 from procesamiento.estaticos import DEPENDENCIAS, cargar_dependencias, cargar_poblacion
@@ -82,16 +83,39 @@ def _entero(v: object) -> bool:
     return isinstance(v, int) and not isinstance(v, bool)
 
 
+class PatronLegible(ValueError):
+    """Publicar el bloque así dejaría leer al revés la supresión (qué celda se ocultó dice cuánto valía, o un total
+    oculto despeja sus partes): `main` se detiene sin escribir nada y la regla la decide André."""
+
+    def __init__(self, bloque: str):
+        self.bloque = bloque
+        super().__init__(f"patrón de supresión legible al revés en {bloque}; requiere decisión")
+
+
 def _desglose(valores: Mapping[str, int]) -> tuple[dict[str, Conteo], Conteo]:
     """(partes, total) de un desglose cuyo total se publica. Si `grupo` no encuentra cómo ocultar sin que se despeje
     (lo junta en «otras»), se oculta todo: cada celda de 1 a 4 como «<5», cada una de 5 o más como «x» y el total
-    como «x» (el esquema no tiene renglón «otras» y el tablero indexa por clave; es lo mismo que hace `fila`)."""
+    como «x» (el esquema no tiene renglón «otras» y el tablero indexa por clave; es lo mismo que hace `fila`).
+
+    Si el total sale oculto y aun así acota sus partes hasta despejarlas (cuatro «<5» con un total «<5»: cada una
+    vale 1, auditoría I4), las partes salen vacías ({}) y el bloque publica el desglose como lista vacía."""
     partes = grupo(valores)
     total = celda(sum(valores.values()))
     if set(partes) != set(valores):
         partes = {k: celda(v) if v < CELDA_MINIMA else SUPRIMIDA for k, v in valores.items()}
         total = SUPRIMIDA
+    if not _entero(total) and _total_oculto_despeja(total, list(partes.values())):
+        return {}, total
     return partes, total
+
+
+def _total_oculto_despeja(total: Conteo, partes: list[Conteo]) -> bool:
+    """Un total oculto también es un rango: ¿deja alguna celda oculta (él o una parte) en un solo valor?"""
+    claves = list(range(len(partes)))
+    rangos = {"total": rango(total), **{i: rango(v) for i, v in enumerate(partes)}}
+    cotas = acotar(rangos, [(claves, ["total"]), (["total"], claves)])
+    ocultas = ["total", *(i for i, v in enumerate(partes) if not _entero(v))]
+    return bool(fijas({k: cotas[k] for k in ocultas}))
 
 
 def _ocultos(valores: Iterable[object]) -> tuple[int, int]:
@@ -181,6 +205,8 @@ def _consulta_3(r: Resultados) -> tuple[list[dict], dict[str, Conteo]]:
         if not renglones:
             continue
         partes, totales[rid] = _desglose({ca: v[0] for ca, v in renglones.items()})
+        if not partes:  # el total oculto del régimen despejaría sus renglones: salen sin renglones
+            continue
         for ca, (_, entradas, por_millon) in renglones.items():
             filas.append({"regimen": rid, "ca": ca, "senales": partes[ca], "entradas": entradas,
                           "por_millon": por_millon if _entero(partes[ca]) else None})
@@ -218,6 +244,16 @@ def _estados(r: Resultados, poblacion: dict[str, int]) -> tuple[dict, Conteo]:
         else:
             sin_estado["valor"] = SUPRIMIDA
 
+    def limites() -> dict[int, tuple[float, float]]:
+        """El total oculto de una fila vale lo que dejan sus dos niveles publicados (auditoría C1): dos «<5» dan
+        de 2 a 8, no de 1 a 4; un «<5» y una «x», de 6 en adelante."""
+        salida = {}
+        for i, f in enumerate(filas):
+            if not _entero(f["total"]):
+                (a, b), (c, d) = rango(f["nivel1"]), rango(f["nivel2"])
+                salida[i] = (a + c, b + d)
+        return salida
+
     if _entero(total):
         while True:
             visibles = sorted((publicado(i), i) for i in range(len(reales))
@@ -228,12 +264,17 @@ def _estados(r: Resultados, poblacion: dict[str, int]) -> tuple[dict, Conteo]:
             if visibles and visibles[0][0] < mayor_x:
                 ocultar(visibles[0][1])
                 continue
-            if not despejadas(total, [publicado(i) for i in range(len(reales))]):
+            if not despejadas(total, [publicado(i) for i in range(len(reales))], limites()):
                 break
             if not visibles:
                 total = SUPRIMIDA
                 break
             ocultar(visibles[0][1])
+    if not _entero(total) and despejes({"kpis": [{"id": "senales", "valor": total}],
+                                        "estados": {"filas": filas, "sin_estado": sin_estado["valor"]}}):
+        # el KPI oculto acota las filas hasta despejarlas (cuatro señales o menos en todo el mapa); vaciar las filas
+        # no basta, porque `sin_estado` siempre se publica y la relación lo despejaría
+        raise PatronLegible("estados")
     servicio, total_servicio = _desglose(m.por_servicio)
     estatal, total_estatal = _desglose(m.gobmx_estatal)
     bloque = {"fuente_poblacion": FUENTE_POBLACION, "filas": filas, "sin_estado": sin_estado["valor"],
@@ -303,6 +344,8 @@ def _consulta_4(r: Resultados, sin_revisar: GastoTI | None) -> tuple[list[dict],
                                                   "monto": monto(sin_dep.monto_ti_mxn, sin_dep.proveedores_ti_mxn)}))
     sub, total_sub = _desglose({k: x["sub"] for k, x in renglones if x["sub"] is not None})
     contratos, total_contratos = _desglose({k: x["contratos"] for k, x in renglones})
+    if renglones and (not contratos or (total_sub != 0 and not sub)):
+        raise PatronLegible("consulta_4")  # no hay cómo vaciar una columna sin vaciar la tabla
     salida = []
     for k, x in renglones:
         prov = celda(x["prov"])
@@ -840,9 +883,13 @@ def main(argv: list[str] | None = None, *, sesion=None, raiz_privada: Path = PRI
         print(f"ALTO: {type(error).__name__} al leer las fuentes del manifiesto; no se escribe nada", file=sys.stderr)
         return 1
     meta = Meta(datetime.now(timezone.utc), commit if commit else "0" * 40, opciones.sintetico)
-    doc = armar(r, meta, cargar_poblacion(), preguntas, revision=revision, notas_llanas=opciones.notas_llanas,
-                cat=cat, sin_revisar=sin_revisar, fuentes=fuentes, catalogo_revisado=_filas_revisadas(
-                    opciones.dependencias))
+    try:
+        doc = armar(r, meta, cargar_poblacion(), preguntas, revision=revision, notas_llanas=opciones.notas_llanas,
+                    cat=cat, sin_revisar=sin_revisar, fuentes=fuentes, catalogo_revisado=_filas_revisadas(
+                        opciones.dependencias))
+    except PatronLegible as error:
+        print(f"ALTO: {error}", file=sys.stderr)
+        return 1
     problemas = validar(doc, prohibidos, vocabulario(opciones.emisores, opciones.dependencias, opciones.limpios))
     if problemas:
         for bloque, tipo in sorted({_bloque(p) for p in problemas}):

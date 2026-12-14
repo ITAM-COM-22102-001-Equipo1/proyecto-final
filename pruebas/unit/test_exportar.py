@@ -706,3 +706,128 @@ def test_ejemplo_y_esquema_llevan_la_consulta_2_por_dia():
     assert len(fechas) >= 3 and all(re.fullmatch(r"\d{4}-\d{2}-\d{2}", f) for f in fechas)
     assert validar(ejemplo) == []
     assert "semanas" not in (ex.RAIZ / "publico" / "agregados.schema.json").read_text(encoding="utf-8")
+
+
+# --- auditoría de la supresión (13-dic): cotas conjuntas, patrones legibles y relaciones implícitas -------------
+
+_GRANDE = 10**9
+
+
+def _dominio(v):
+    """Lo que sabe quien lee el JSON de una celda: un número, «<5» = 1 a 4, «x» = 5 o más."""
+    if isinstance(v, int):
+        return [v, v]
+    return [1, 4] if v == "<5" else [5, _GRANDE]
+
+
+def ataque_mapa(bloque: dict, kpi_senales) -> dict:
+    """Resta conjunta sobre las dos relaciones del mapa (nivel1 + nivel2 = total en cada fila; filas más sin_estado
+    = KPI de señales), con propagación de intervalos hasta que nada cambia. Devuelve las celdas ocultas que quedan
+    en un solo valor. Independiente de `despejes`: es el ataque de la auditoría (a6.py)."""
+    filas = [f for f in bloque["filas"] if (f["nivel1"], f["nivel2"], f["total"]) != (0, 0, 0)]
+    v = {(f["cve"], c): _dominio(f[c]) for f in filas for c in ("nivel1", "nivel2", "total")}
+    v["sin"], v["kpi"] = _dominio(bloque["sin_estado"]), _dominio(kpi_senales)
+    ecuaciones = [([(f["cve"], "nivel1"), (f["cve"], "nivel2")], (f["cve"], "total")) for f in filas]
+    ecuaciones.append(([(f["cve"], "total") for f in filas] + ["sin"], "kpi"))
+    cambio = True
+    while cambio:
+        cambio = False
+        for partes, total in ecuaciones:
+            lo, hi = sum(v[p][0] for p in partes), sum(v[p][1] for p in partes)
+            nuevo = [max(v[total][0], lo), min(v[total][1], hi)]
+            if nuevo != v[total]:
+                v[total], cambio = nuevo, True
+            for p in partes:
+                nuevo = [max(v[p][0], v[total][0] - (hi - v[p][1])), min(v[p][1], v[total][1] - (lo - v[p][0]))]
+                if nuevo != v[p]:
+                    v[p], cambio = nuevo, True
+    fijas = {(f["cve"], c): v[(f["cve"], c)][0] for f in filas for c in ("nivel1", "nivel2", "total")
+             if isinstance(f[c], str) and v[(f["cve"], c)][0] == v[(f["cve"], c)][1]}
+    if isinstance(bloque["sin_estado"], str) and v["sin"][0] == v["sin"][1]:
+        fijas["sin"] = v["sin"][0]
+    return fijas
+
+
+_ENTIDADES, _SERVICIOS = catalogo_estados()
+_CVES = list(_ENTIDADES)
+
+
+def bloque_mapa(niveles: list[tuple[int, int]], sin_estado: int) -> tuple[dict, dict]:
+    """El bloque `estados` que arma el export para estas entidades (en orden de clave) y este sin_estado."""
+    por_cve = {_CVES[i]: c for i, c in enumerate(niveles)}
+    filas = [FilaEstado(cve, nombre, *por_cve.get(cve, (0, 0))) for cve, nombre in _ENTIDADES.items()]
+    m = MapaEstados(filas, sin_estado, 0, dict.fromkeys(_SERVICIOS, 0), dict.fromkeys(_ENTIDADES, 0))
+    return ex._estados(SimpleNamespace(estados=m), POB)
+
+
+def test_mapa_no_se_despeja_juntando_fila_y_relacion_nacional():
+    """Auditoría C1: el total oculto de una fila no vale «1 a 4» ni «5 o más», vale lo que dejan sus dos niveles.
+    Con la relación nacional, eso despejaba celdas que `despejes` revisaba relación por relación."""
+    # (despejes) el documento que salía para A: la fila 02 tiene dos niveles «<5», así que su total es ≥ 2; con
+    # sin_estado visible, 947 − 944 = 3 deja la fila 01 en 1 y la 02 en 2
+    viejo = {"kpis": [{"id": "senales", "valor": 947}], "estados": {
+        "filas": [{"cve": "01", "nivel1": 0, "nivel2": "<5", "total": "<5", "por_100k": None},
+                  {"cve": "02", "nivel1": "<5", "nivel2": "<5", "total": "<5", "por_100k": None}],
+        "sin_estado": 944, "por_servicio": [], "gobmx_estatal": []}}
+    assert any("estados.filas[0]" in p for p in despejes(viejo))
+    # (export) A, B y C: lo que sale ya no deja despejar nada, ni a `despejes` ni a la resta conjunta
+    for niveles, sin in (([(0, 1), (1, 1)], 944), ([(1, 5), (0, 5)], 944), ([(0, 1), (5, 5)], 944),
+                         ([(0, 1), (5, 5)], 0)):
+        bloque, totales = bloque_mapa(niveles, sin)
+        doc = {"kpis": [{"id": "senales", "valor": totales["senales"]}], "estados": bloque}
+        assert despejes(doc) == [], (niveles, sin)
+        assert ataque_mapa(bloque, totales["senales"]) == {}, (niveles, sin)
+
+
+@pytest.mark.parametrize("sin_estado", (0, 3, 944))
+def test_mapa_universo_de_la_auditoria_sin_despejes(sin_estado):
+    """El universo de a6.py, recortado para que corra en segundos: hasta 2 entidades con niveles de 0 a 6 y 3
+    entidades con niveles de 0 a 3. Nada de lo que arma el export se despeja por resta conjunta."""
+    import itertools
+
+    pares = [(a, b) for a in range(7) for b in range(7) if (a, b) != (0, 0)]
+    chicos = [(a, b) for a in range(4) for b in range(4) if (a, b) != (0, 0)]
+    combos = [c for k in (1, 2) for c in itertools.combinations_with_replacement(pares, k)]
+    combos += list(itertools.combinations_with_replacement(chicos, 3))
+    malos = []
+    for combo in combos:
+        try:
+            bloque, totales = bloque_mapa(list(combo), sin_estado)
+        except ex.PatronLegible:  # el export se detiene: tampoco se publica nada que se despeje
+            continue
+        doc = {"kpis": [{"id": "senales", "valor": totales["senales"]}], "estados": bloque}
+        if despejes(doc) or ataque_mapa(bloque, totales["senales"]):
+            malos.append(combo)
+    assert malos == []
+
+
+def test_total_menor_que_5_con_cuatro_partes():
+    """Auditoría I4: un total oculto también acota sus partes. Cuatro servicios en 1 con el KPI en «<5»: el total
+    es al menos 4 (cuatro partes de al menos 1) y a lo más 4, así que cada parte vale 1."""
+    doc = armar()
+    doc["estados"]["por_servicio"] = [{"servicio": s, "n": "<5"} for s in ("predial", "placas", "agua", "tenencia")]
+    for k in doc["kpis"]:
+        if k["id"] == "senales_con_servicio":
+            k["valor"] = "<5"
+    assert any("por_servicio" in p or "senales_con_servicio" in p for p in despejes(doc))
+    # el export publica ese desglose vacío (el esquema admite []); el KPI sigue en «<5»
+    r = resultados(estados=mapa_estados(por_servicio={"predial": 1, "placas": 1, "agua": 1, "tenencia": 1}))
+    salida = armar(r)
+    assert salida["estados"]["por_servicio"] == [] and kpi(salida, "senales_con_servicio") == "<5"
+    assert despejes(salida) == [] and validar(salida, vocabulario=VOCAB) == []
+    # con tres partes el total acota a 1 o 2 cada una: no se despeja y el desglose sale
+    r = resultados(estados=mapa_estados(por_servicio={"predial": 1, "placas": 1, "agua": 1}))
+    assert len(armar(r)["estados"]["por_servicio"]) == len(_SERVICIOS)
+
+
+def test_partes_visibles_que_no_suman_el_total_fallan():
+    """Auditoría I5: con todas las partes visibles, un total que no es su suma no pasa (antes no se revisaba)."""
+    doc = armar()
+    assert validar(doc, vocabulario=VOCAB) == []
+    otro = copy.deepcopy(doc)
+    fila = next(f for f in otro["estados"]["filas"] if f["cve"] == "09")
+    fila.update(nivel1=7, nivel2=0, total=8, por_100k=0.8)
+    assert any("estados.filas[8].total" in p for p in validar(otro, vocabulario=VOCAB))
+    otro = copy.deepcopy(doc)
+    otro["consulta_3"] = [x for x in otro["consulta_3"] if x["ca"] == "CA Uno"]  # 120 frente a 153
+    assert any("regimenes[0].senales" in p for p in validar(otro, vocabulario=VOCAB))

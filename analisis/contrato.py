@@ -16,7 +16,7 @@ from pathlib import Path
 import yaml
 from jsonschema import Draft202012Validator
 
-from analisis.supresion import CELDA_MINIMA, MINIMO_MEDIANA, despejadas
+from analisis.supresion import CELDA_MINIMA, MINIMO_MEDIANA, TOLERANCIA, acotar, despejadas, fijas, rango
 
 # Versión: el número mayor sube cuando cambia la forma (un campo nuevo, quitado o con otro tipo); el menor, cuando
 # solo se aflojan o se aprietan reglas sin cambiar la forma. Cada cambio lleva su línea en publico/CONTRATO.md.
@@ -255,21 +255,52 @@ def _numero(v: object) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
-def despejes(doc: dict) -> list[str]:
-    """Celdas ocultas que se despejan: (1) una sola parte oculta con el total visible; (2) un resto forzado (ver
-    `supresion.despejadas`); (3) una tasa, proporción, monto o mediana visible con su conteo oculto. También un
-    total oculto cuyas partes se ven todas, y un desglose que no cuadra con su total."""
-    problemas = []
+def _instancias(doc: dict) -> list[tuple[str, object, list[tuple[str, object]]]]:
+    """(ruta del total, total, [(ruta de la parte, valor)]) de cada relación de `RELACIONES` con partes."""
+    salida = []
     for patron_total, patrones in RELACIONES.items():
         for ruta, total, vinculos in _buscar(doc, _patron(patron_total), "", {}):
             partes = [(r, v) for p in patrones for r, v, _ in _buscar(doc, _patron(p), "", vinculos)]
-            if not partes:
+            if partes:
+                salida.append((ruta, total, partes))
+    return salida
+
+
+def despejes(doc: dict) -> list[str]:
+    """Celdas ocultas que se despejan: (1) una sola parte oculta con el total visible; (2) un resto forzado (ver
+    `supresion.despejadas`); (3) una tasa, proporción, monto o mediana visible con su conteo oculto; (4) una celda
+    oculta que la resta conjunta de todas las relaciones deja en un solo valor (`supresion.acotar`: el total oculto
+    de una fila acotado por sus niveles dentro de la relación nacional, auditoría C1; un total oculto que acota sus
+    partes, auditoría I4). También un total oculto cuyas partes se ven todas, y un desglose que no cuadra con su
+    total (también con todas las partes visibles, auditoría I5)."""
+    problemas = []
+    instancias = _instancias(doc)
+    rangos = {}
+    for ruta, total, partes in instancias:
+        rangos[ruta] = rango(total)
+        rangos.update((r, rango(v)) for r, v in partes)
+    desigualdades = []
+    for ruta, _, partes in instancias:  # total = Σ partes: dos desigualdades
+        desigualdades += [([r for r, _ in partes], [ruta]), ([ruta], [r for r, _ in partes])]
+    cotas = acotar(rangos, desigualdades)
+    for ruta, total, partes in instancias:
+        valores = [v for _, v in partes]
+        if _numero(total):
+            if all(_numero(v) for v in valores):
+                if abs(total - sum(valores)) > TOLERANCIA:
+                    problemas.append(f"despeje: {ruta} no cuadra con la suma de sus partes")
                 continue
-            valores = [v for _, v in partes]
-            if _numero(total):
-                problemas += [f"despeje: {partes[i][0]} sale de {ruta}" for i in despejadas(total, valores)]
-            elif all(_numero(v) for v in valores):
-                problemas.append(f"despeje: {ruta} sale de la suma de sus partes")
+            limites = {i: cotas[r] for i, (r, v) in enumerate(partes) if not _numero(v)}
+            problemas += [f"despeje: {partes[i][0]} sale de {ruta}" for i in despejadas(total, valores, limites)]
+        elif all(_numero(v) for v in valores):
+            problemas.append(f"despeje: {ruta} sale de la suma de sus partes")
+    ocultas = {r for ruta, total, partes in instancias for r, v in ((ruta, total), *partes) if not _numero(v)}
+    vistas = {p.split(" ")[1] for p in problemas}
+    for ruta in fijas({r: cotas[r] for r in ocultas}):
+        if ruta not in vistas:
+            bajo, alto = cotas[ruta]
+            problemas.append(f"despeje: {ruta} sale de las cotas conjuntas" if alto >= bajo else
+                             f"despeje: {ruta} no cuadra con sus relaciones")
     for patron, campo, conteos, minimo in DERIVADOS:
         for ruta, renglon, _ in _buscar(doc, _patron(patron), "", {}):
             if isinstance(renglon, dict) and renglon.get(campo) is not None and not all(

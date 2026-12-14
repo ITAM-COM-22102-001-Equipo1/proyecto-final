@@ -52,15 +52,31 @@ def wilson(exitos: int, n: int, z: float = Z_95) -> tuple[float, float]:
     return bajo, alto
 
 
-def despejadas(total: float, partes: Sequence[object]) -> list[int]:
+def rango(v: object, techo: float = math.inf) -> tuple[float, float]:
+    """Lo que dice una celda publicada de su valor: un número es él mismo; «<5» va de 1 a 4; «x» de 5 a `techo`;
+    `None` (un monto) de 0 a infinito."""
+    if _numero(v):
+        return (v, v)
+    if v == MENOR:
+        return (1, CELDA_MINIMA - 1)
+    if v == SUPRIMIDA:
+        return (CELDA_MINIMA, techo)
+    return (0, math.inf)
+
+
+def despejadas(total: float, partes: Sequence[object],
+               limites: Mapping[int, tuple[float, float]] | None = None) -> list[int]:
     """Índices de las partes ocultas cuyo valor sale del total y de las partes visibles.
 
-    Cada oculta tiene un rango: «<5» va de 1 a 4; «x» va de 5 a la menor de las visibles de 5 o más (la «x» es
-    siempre la menor de las grandes); `None` (un monto) va de 0 a infinito. Una oculta queda despejada si el resto
+    Cada oculta tiene un rango (`rango`): «<5» va de 1 a 4; «x» va de 5 a la menor de las visibles de 5 o más (la
+    «x» de `grupo` es la menor de las grandes); `None` (un monto) va de 0 a infinito. `limites` (índice → (bajo,
+    alto)) lo acota más: una parte oculta que es a su vez el total de otra relación (la fila de una entidad en la
+    relación nacional) vale lo que dejan sus propias partes (auditoría C1). Una oculta queda despejada si el resto
     (total menos visibles), menos lo que pueden sumar las demás ocultas, la deja en un solo valor. Eso cubre una
     sola oculta, k celdas «<5» con resto k o 4k, y «<5» más «x» con resto 6 o con la «x» igual a la menor visible.
     Un resto que no cabe en ningún reparto también se reporta: el documento no cuadra.
     """
+    limites = limites or {}
     visibles = [p for p in partes if _numero(p)]
     ocultas = [i for i, p in enumerate(partes) if not _numero(p)]
     if not ocultas:
@@ -69,12 +85,10 @@ def despejadas(total: float, partes: Sequence[object]) -> list[int]:
     techo = min((p for p in visibles if p >= CELDA_MINIMA), default=math.inf)
     rangos = {}
     for i in ocultas:
-        if partes[i] == MENOR:
-            rangos[i] = (1, CELDA_MINIMA - 1)
-        elif partes[i] == SUPRIMIDA:
-            rangos[i] = (CELDA_MINIMA, techo)
-        else:
-            rangos[i] = (0, math.inf)
+        bajo, alto = rango(partes[i], techo)
+        if i in limites:
+            bajo, alto = max(bajo, limites[i][0]), min(alto, limites[i][1])
+        rangos[i] = (bajo, alto)
     salida = []
     for i, (bajo, alto) in rangos.items():
         otras_bajo = sum(r[0] for j, r in rangos.items() if j != i)
@@ -82,6 +96,34 @@ def despejadas(total: float, partes: Sequence[object]) -> list[int]:
         if min(alto, resto - otras_bajo) - max(bajo, resto - otras_alto) <= TOLERANCIA:
             salida.append(i)
     return salida
+
+
+def acotar(rangos: Mapping[object, tuple[float, float]],
+           desigualdades: Sequence[tuple[Sequence[object], Sequence[object]]],
+           vueltas: int = 100) -> dict[object, tuple[float, float]]:
+    """Propaga intervalos por un sistema de desigualdades Σ izquierda ≤ Σ derecha (una igualdad son dos) hasta que
+    nada cambia: es la resta conjunta que haría quien lee todo el documento a la vez (auditoría C1). Devuelve el
+    intervalo final de cada clave; uno vacío (bajo > alto) quiere decir que el documento no cuadra."""
+    v = {k: (float(a), float(b)) for k, (a, b) in rangos.items()}
+    for _ in range(vueltas):
+        cambio = False
+        for izquierda, derecha in desigualdades:
+            for k in izquierda:  # cada término de la izquierda cabe bajo la derecha menos los demás
+                alto = sum(v[j][1] for j in derecha) - sum(v[j][0] for j in izquierda if j != k)
+                if alto < v[k][1] - TOLERANCIA / 2:
+                    v[k], cambio = (v[k][0], alto), True
+            for k in derecha:  # cada término de la derecha cubre la izquierda menos los demás
+                bajo = sum(v[j][0] for j in izquierda) - sum(v[j][1] for j in derecha if j != k)
+                if bajo > v[k][0] + TOLERANCIA / 2:
+                    v[k], cambio = (bajo, v[k][1]), True
+        if not cambio:
+            break
+    return v
+
+
+def fijas(rangos: Mapping[object, tuple[float, float]]) -> list[object]:
+    """Claves cuyo intervalo quedó en un solo valor (o vacío)."""
+    return [k for k, (bajo, alto) in rangos.items() if alto - bajo <= TOLERANCIA]
 
 
 def grupo(valores: Mapping[str, int]) -> dict[str, Conteo]:

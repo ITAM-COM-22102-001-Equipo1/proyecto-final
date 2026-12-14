@@ -145,7 +145,11 @@ El mapa dice a qué estado apuntan las señales, no desde dónde operan ni dónd
 
 1. queda una sola parte oculta con el total visible;
 2. el resto de las ocultas solo cabe de una forma (por ejemplo, dos `"<5"` con resto 2 u 8, o un `"<5"` y una `"x"` con resto 6);
-3. hay una tasa, proporción, monto o mediana visible cuyo propio conteo está oculto.
+3. hay una tasa, proporción, monto o mediana visible cuyo propio conteo está oculto;
+4. la resta conjunta de todas las relaciones deja una celda oculta en un solo valor. Un total oculto no vale «1 a 4» o «5 o más» a secas: vale lo que dejan sus partes (una fila con dos niveles `"<5"` tiene un total de 2 a 8, y eso cuenta dentro de la relación nacional). Y un total oculto también acota sus partes: cuatro partes `"<5"` con un total `"<5"` valen 1 cada una;
+5. todas las partes se ven y no suman el total.
+
+Cuando un total oculto despejaría sus partes, el desglose sale como lista vacía (`[]`). Si eso no se puede (el mapa, cuyo `sin_estado` siempre se publica, o una columna de la consulta 4), el export se detiene sin escribir nada.
 
 `validar` corre el esquema, `despejes`, los patrones de dominio y RFC (los de siempre y los del tablero: Unicode, puntos disfrazados como `[.]`, anchos completos, RFC con guiones o espacios), la lista de valores prohibidos de la VM, las palabras de acusación, la coherencia entre la unidad y el id de cada KPI y el vocabulario cerrado (marcas del catálogo, entidades, servicios estatales, autoridades, dependencias revisadas e instituciones compradoras). Con `sintetico: false` también rechaza cualquier rastro del ejemplo. Una lista vacía quiere decir que el archivo se puede publicar.
 
