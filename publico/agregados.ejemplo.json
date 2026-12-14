@@ -1,5 +1,5 @@
 {
-  "version": "2.0.0",
+  "version": "3.0.0",
   "sintetico": true,
   "generado": "2026-12-11T18:00:00Z",
   "fuente_commit": "0000000000000000000000000000000000000000",
@@ -36,15 +36,36 @@
   "fuentes": [
     {
       "id": "lista69b",
-      "nombre": "Listado del artículo 69-B del CFF, SAT (sintético)",
+      "nombre": "Listado completo del artículo 69-B del Código Fiscal de la Federación, SAT, con las fechas de publicación en el DOF (sintético)",
       "corte": "2026-10-31",
       "descargado": "2026-12-10T15:00:00Z",
       "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
-      "id": "contratos",
-      "nombre": "Contratos de la APF, ComprasMX (sintético)",
-      "corte": "2026-11-30",
+      "id": "contratos_2023",
+      "nombre": "Contratos de la Administración Pública Federal 2023, CompraNet, datos abiertos (sintético)",
+      "corte": "2026-12-10",
+      "descargado": "2026-12-10T15:20:00Z",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "contratos_2024",
+      "nombre": "Contratos de la Administración Pública Federal 2024, CompraNet, datos abiertos (sintético)",
+      "corte": "2026-12-10",
+      "descargado": "2026-12-10T15:20:00Z",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "contratos_2025",
+      "nombre": "Contratos de la Administración Pública Federal 2025, ComprasMX, datos abiertos (sintético)",
+      "corte": "2026-12-10",
+      "descargado": "2026-12-10T15:20:00Z",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "contratos_2026",
+      "nombre": "Contratos de la Administración Pública Federal 2026, ComprasMX, datos abiertos (sintético)",
+      "corte": "2026-12-10",
       "descargado": "2026-12-10T15:20:00Z",
       "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
     }
@@ -80,11 +101,11 @@
     },
     {
       "id": "consulta_4",
-      "texto": "Subdominios de gob.mx con certificado nuevo en la ventana, por dependencia, frente a sus contratos de TI. El monto solo se publica con 5 o más proveedores distintos."
+      "texto": "Subdominios de gob.mx con certificado nuevo en la ventana, por dependencia de la APF con al menos un dominio revisado, junto a sus contratos de TI de 2023 a 2026; nunca como cociente. Las dependencias sin dominio revisado van juntas en un renglón con sus contratos y sin subdominios (no revisado). Sin dependencia asignada: subdominios de dominios sin revisar, sobre todo organismos municipales y estatales. El monto solo se publica con 5 o más proveedores distintos."
     },
     {
       "id": "consulta_5",
-      "texto": "Gasto en contratos con proveedores (personas morales) listados en la 69-B, por situación y por momento. Presunto no es definitivo, y la fecha del contrato es la de firma o, si falta, la de inicio. Menos de 5 proveedores: no se publica el monto."
+      "texto": "Gasto en contratos con proveedores (personas morales) listados en la 69-B, solo la cifra nacional, en dos conjuntos que no se traslapan: Contratos APF de TI y Contratos APF fuera de TI. Presunto no es definitivo. Antes y después describen fechas: la del contrato es la de firma o, si falta, la de inicio. Menos de 5 proveedores; no se publica el monto. La proporción del gasto en TI solo va en el conjunto de TI."
     },
     {
       "id": "estados",
@@ -137,7 +158,7 @@
     },
     {
       "id": "subdominios_gobmx",
-      "nombre": "Subdominios gob.mx nuevos (sintético)",
+      "nombre": "Subdominios de gob.mx con certificado nuevo (sintético)",
       "valor": 291,
       "unidad": "subdominios"
     },
@@ -149,7 +170,7 @@
     },
     {
       "id": "contratos_ti",
-      "nombre": "Contratos de TI (sintético)",
+      "nombre": "Contratos de TI de la APF, 2023 a 2026 (sintético)",
       "valor": 104,
       "unidad": "contratos"
     },
@@ -180,13 +201,13 @@
     {
       "id": "celdas_ocultas_pct.consulta_4",
       "nombre": "Celdas ocultas en consulta_4 (sintético)",
-      "valor": 29.6,
+      "valor": 41.4,
       "unidad": "por_ciento"
     },
     {
       "id": "celdas_ocultas_pct.consulta_5",
       "nombre": "Celdas ocultas en consulta_5 (sintético)",
-      "valor": 37.5,
+      "valor": 18.2,
       "unidad": "por_ciento"
     },
     {
@@ -1091,25 +1112,17 @@
       "monto_ti_mxn": null
     },
     {
-      "dependencia": "Dependencia de ejemplo 7",
-      "siglas": "EJ7",
-      "subdominios": 30,
-      "contratos_ti": 21,
-      "proveedores_ti": 15,
-      "monto_ti_mxn": 48000012.0
-    },
-    {
-      "dependencia": "Dependencia de ejemplo 8",
-      "siglas": "EJ8",
-      "subdominios": 14,
-      "contratos_ti": 8,
-      "proveedores_ti": 6,
-      "monto_ti_mxn": 64000016.0
+      "dependencia": "Dependencias sin dominio revisado",
+      "siglas": null,
+      "subdominios": null,
+      "contratos_ti": 29,
+      "proveedores_ti": 18,
+      "monto_ti_mxn": 112000028.0
     },
     {
       "dependencia": "Sin dependencia asignada",
       "siglas": null,
-      "subdominios": 140,
+      "subdominios": 184,
       "contratos_ti": 0,
       "proveedores_ti": 0,
       "monto_ti_mxn": null
@@ -1118,33 +1131,7 @@
   "consulta_5": [
     {
       "dependencia": "Nacional",
-      "situacion": "definitivo",
-      "momento": "despues",
-      "contratos": 0,
-      "proveedores": 0,
-      "monto_mxn": null,
-      "proporcion_gasto_ti": null
-    },
-    {
-      "dependencia": "Dependencia de ejemplo 1",
-      "situacion": "definitivo",
-      "momento": "despues",
-      "contratos": 0,
-      "proveedores": 0,
-      "monto_mxn": null,
-      "proporcion_gasto_ti": null
-    },
-    {
-      "dependencia": "Dependencia de ejemplo 2",
-      "situacion": "definitivo",
-      "momento": "despues",
-      "contratos": 0,
-      "proveedores": 0,
-      "monto_mxn": null,
-      "proporcion_gasto_ti": null
-    },
-    {
-      "dependencia": "Dependencia de ejemplo 3",
+      "conjunto": "ti",
       "situacion": "definitivo",
       "momento": "despues",
       "contratos": 0,
@@ -1154,6 +1141,7 @@
     },
     {
       "dependencia": "Nacional",
+      "conjunto": "ti",
       "situacion": "definitivo",
       "momento": "antes",
       "contratos": 22,
@@ -1162,63 +1150,100 @@
       "proporcion_gasto_ti": 0.0168
     },
     {
-      "dependencia": "Dependencia de ejemplo 1",
+      "dependencia": "Nacional",
+      "conjunto": "ti",
       "situacion": "definitivo",
-      "momento": "antes",
-      "contratos": 12,
-      "proveedores": 6,
-      "monto_mxn": 18500000.5,
-      "proporcion_gasto_ti": 0.039
-    },
-    {
-      "dependencia": "Dependencia de ejemplo 2",
-      "situacion": "definitivo",
-      "momento": "antes",
-      "contratos": "<5",
-      "proveedores": "<5",
-      "monto_mxn": null,
-      "proporcion_gasto_ti": null
-    },
-    {
-      "dependencia": "Dependencia de ejemplo 3",
-      "situacion": "definitivo",
-      "momento": "antes",
-      "contratos": "x",
-      "proveedores": 5,
+      "momento": "sin_fecha",
+      "contratos": 0,
+      "proveedores": 0,
       "monto_mxn": null,
       "proporcion_gasto_ti": null
     },
     {
       "dependencia": "Nacional",
+      "conjunto": "ti",
       "situacion": "presunto",
-      "momento": "antes",
+      "momento": "despues",
       "contratos": "<5",
       "proveedores": "<5",
       "monto_mxn": null,
       "proporcion_gasto_ti": null
     },
     {
-      "dependencia": "Dependencia de ejemplo 1",
+      "dependencia": "Nacional",
+      "conjunto": "ti",
       "situacion": "presunto",
       "momento": "antes",
-      "contratos": "<5",
+      "contratos": 9,
+      "proveedores": 6,
+      "monto_mxn": 5000000.0,
+      "proporcion_gasto_ti": 0.0031
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "ti",
+      "situacion": "presunto",
+      "momento": "sin_fecha",
+      "contratos": 0,
+      "proveedores": 0,
+      "monto_mxn": null,
+      "proporcion_gasto_ti": null
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "fuera_ti",
+      "situacion": "definitivo",
+      "momento": "despues",
+      "contratos": 0,
+      "proveedores": 0,
+      "monto_mxn": null,
+      "proporcion_gasto_ti": null
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "fuera_ti",
+      "situacion": "definitivo",
+      "momento": "antes",
+      "contratos": 14,
+      "proveedores": 7,
+      "monto_mxn": 9000000.0,
+      "proporcion_gasto_ti": null
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "fuera_ti",
+      "situacion": "definitivo",
+      "momento": "sin_fecha",
+      "contratos": 0,
+      "proveedores": 0,
+      "monto_mxn": null,
+      "proporcion_gasto_ti": null
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "fuera_ti",
+      "situacion": "presunto",
+      "momento": "despues",
+      "contratos": 11,
       "proveedores": "<5",
       "monto_mxn": null,
       "proporcion_gasto_ti": null
     },
     {
-      "dependencia": "Dependencia de ejemplo 2",
+      "dependencia": "Nacional",
+      "conjunto": "fuera_ti",
       "situacion": "presunto",
       "momento": "antes",
-      "contratos": "<5",
-      "proveedores": "<5",
-      "monto_mxn": null,
+      "contratos": 30,
+      "proveedores": 12,
+      "monto_mxn": 15000000.0,
       "proporcion_gasto_ti": null
     },
     {
-      "dependencia": "Dependencia de ejemplo 3",
+      "dependencia": "Nacional",
+      "conjunto": "fuera_ti",
       "situacion": "presunto",
-      "momento": "antes",
+      "momento": "sin_fecha",
       "contratos": 0,
       "proveedores": 0,
       "monto_mxn": null,

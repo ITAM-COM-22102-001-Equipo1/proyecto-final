@@ -1,6 +1,6 @@
 # Contrato de `agregados.json`
 
-Versión del contrato: **2.0.0** (`VERSION_CONTRATO` en `analisis/contrato.py`).
+Versión del contrato: **3.0.0** (`VERSION_CONTRATO` en `analisis/contrato.py`).
 
 Este archivo describe el JSON público del proyecto. El esquema formal es `agregados.schema.json` (JSON Schema 2020-12). El tablero lee solo este JSON.
 
@@ -10,7 +10,7 @@ Este archivo describe el JSON público del proyecto. El esquema formal es `agreg
 - `agregados.ejemplo.json`: un ejemplo con datos sintéticos, para construir el tablero antes de tener los datos reales. Trae `sintetico: true`.
 - `agregados.json`: el real. Sale de la VM con `analisis.exportar_agregados` (Tarea 12) y trae `sintetico: false`.
 
-**El tablero no publica un archivo con `sintetico: true`.** El ejemplo usa los ids reales de marcas y entidades (el tablero los necesita), pero cada `nombre` termina en «(sintético)», las autoridades certificadoras se llaman «CA de ejemplo A…E» y las dependencias «Dependencia de ejemplo 1…8» (siglas `EJ1…EJ8`).
+**El tablero no publica un archivo con `sintetico: true`.** El ejemplo usa los ids reales de marcas y entidades (el tablero los necesita), pero cada `nombre` termina en «(sintético)», las autoridades certificadoras se llaman «CA de ejemplo A…E» y las dependencias «Dependencia de ejemplo 1…6» (siglas `EJ1…EJ6`).
 
 ## Reglas de publicación
 
@@ -22,7 +22,7 @@ Este archivo describe el JSON público del proyecto. El esquema formal es `agreg
 - Una tasa, proporción o mediana sale `null` si su conteo publicado no es un entero, o si su grupo tiene menos de 5.
 - Cada bloque lleva una nota de método en `notas`.
 - Las fuentes se citan por nombre (por ejemplo, «INEGI, Censo de Población y Vivienda 2020»), nunca por dirección web ni por ruta de archivo. En los textos solo pasan los literales `gob.mx` y `*.gob.mx`.
-- Las palabras de acusación no se usan. Se dice «señales» y «candidatos a campaña». La lista vive en `analisis/contrato.py` (`VOCABULARIO_PROHIBIDO`).
+- Las palabras de acusación no se usan. Se dice «señales» y «candidatos a campaña». Las listas viven en `analisis/contrato.py` (`VOCABULARIO_PROHIBIDO`, `SUBCADENAS_PROHIBIDAS` y `RAICES_PROHIBIDAS`) y son las mismas del tablero.
 
 ### Tipos de valor
 
@@ -40,19 +40,19 @@ Este archivo describe el JSON público del proyecto. El esquema formal es `agreg
 
 | Campo | Tipo | Origen | Nota |
 |---|---|---|---|
-| `version` | texto | `VERSION_CONTRATO` | Siempre `"2.0.0"` en este contrato. |
+| `version` | texto | `VERSION_CONTRATO` | Siempre `"3.0.0"` en este contrato. |
 | `sintetico` | booleano | export | `true` solo en el ejemplo. |
 | `generado` | fecha y hora UTC | export | Formato `AAAA-MM-DDTHH:MM:SSZ`. |
 | `fuente_commit` | 40 hexadecimales | `VERSION_CODIGO` de la VM | Commit del código que armó el JSON. |
 | `regimenes[]` | lista | `analisis/regimenes.yaml` | Un régimen por combinación de reglas del detector y número de logs: `id`, `desde`, `hasta` (`null` si sigue), `detector_version`, `logs`, `niveles` y `senales` (conteo de certificados con señal del régimen; es el total de la consulta 3 de ese régimen, que cuenta certificados, no dominios). |
 | `ventana_gob_mx` | objeto | tabla `gob_mx` | `desde`, `hasta` y `zona` (siempre `"UTC"`). |
-| `fuentes[]` | lista | manifiesto de descargas | 69-B y contratos: `id`, `nombre`, `corte`, `descargado`, `sha256`. Sin dirección web. |
+| `fuentes[]` | lista | manifiesto de descargas | 69-B (`lista69b`) y contratos de 2023 a 2026 (`contratos_2023`…`contratos_2026`, uno por archivo): `id`, `nombre`, `corte`, `descargado`, `sha256`. Se citan por nombre, sin dirección web. El `corte` de la 69-B es el de su preámbulo; el de los contratos, el día de la descarga. |
 | `notas[]` | lista | export | `{id, texto}`; una por bloque. |
 | `preguntas` | objeto | `analisis/preguntas.yaml` | Las 5 preguntas, con claves `"1"` a `"5"`. |
 
 ### `kpis[]`
 
-Cada KPI es `{id, nombre, valor, unidad}`. La unidad dice el tipo del valor: `dominios`, `subdominios` y `contratos` son conteos; `entradas` y `errores` son enteros sin suprimir; `por_ciento` es un número de 0 a 100.
+Cada KPI es `{id, nombre, valor, unidad}`. La unidad dice el tipo del valor: `dominios`, `subdominios` y `contratos` son conteos; `entradas` y `errores` son enteros sin suprimir; `por_ciento` es un número de 0 a 100. `entradas` y `errores` solo valen para `entradas`, `faltantes` y `parse_errors`, y `por_ciento` solo para `celdas_ocultas_pct.*` (`validar` lo revisa): así un KPI de casos no puede salir sin suprimir.
 
 | `id` | Unidad | Qué cuenta |
 |---|---|---|
@@ -62,12 +62,12 @@ Cada KPI es `{id, nombre, valor, unidad}`. La unidad dice el tipo del valor: `do
 | `faltantes` | entradas | Entradas que el verificador no encontró. |
 | `parse_errors` | errores | Entradas que no se pudieron leer. |
 | `senales_con_servicio` | dominios | Total de `estados.por_servicio`. Cada señal cuenta en un solo servicio. |
-| `subdominios_gobmx` | subdominios | Total de `consulta_4[].subdominios`. |
+| `subdominios_gobmx` | subdominios | Total de `consulta_4[].subdominios` (el renglón «Dependencias sin dominio revisado» no tiene). |
 | `subdominios_gobmx_estatal` | subdominios | Total de `estados.gobmx_estatal`. |
 | `contratos_ti` | contratos | Total de `consulta_4[].contratos_ti`. |
-| `celdas_ocultas_pct.<bloque>` | por_ciento | Qué parte de las celdas del bloque salió como `"<5"`, `"x"` o `null`. |
+| `celdas_ocultas_pct.<bloque>` | por_ciento | Qué parte de las celdas del bloque salió como `"<5"`, `"x"` o `null`. En las consultas 4 y 5 solo cuentan las celdas que podrían publicarse: no cuentan los subdominios no revisados, los montos de renglones con 0 contratos ni la proporción del conjunto fuera de TI. |
 
-Los KPI de una consulta que todavía no se publica (`subdominios_gobmx` y `contratos_ti` sin la consulta 4, y `celdas_ocultas_pct` de esa consulta) no salen.
+Los KPI de una consulta sin renglones en la corrida (`subdominios_gobmx` y `contratos_ti` sin la consulta 4, y `celdas_ocultas_pct` de esa consulta) no salen.
 
 ### `validacion`
 
@@ -104,19 +104,24 @@ Un renglón por régimen y autoridad certificadora: `{regimen, ca, senales, entr
 
 ### `consulta_4`
 
-Lista vacía mientras la consulta no se publica; su nota lo dice. Lo mismo para `consulta_5`.
+Subdominios de `gob.mx` con certificado nuevo en la ventana, por dependencia de la APF, junto a sus contratos de TI de 2023 a 2026. Las dos cifras van juntas, nunca como cociente. Un renglón por dependencia: `{dependencia, siglas, subdominios, contratos_ti, proveedores_ti, monto_ti_mxn}`.
 
-Un renglón por dependencia: `{dependencia, siglas, subdominios, contratos_ti, proveedores_ti, monto_ti_mxn}`. `siglas` es `null` en «Sin dependencia asignada» (subdominios sin revisar). `monto_ti_mxn` sale `null` con menos de 5 proveedores.
+- Solo salen las dependencias de la APF con al menos un dominio revisado a mano en el catálogo (D31), ordenadas por nombre. `siglas` es `null` si la dependencia no tiene.
+- **«Dependencias sin dominio revisado»**: un solo renglón con los contratos, los proveedores distintos y el monto de las dependencias de la APF que no tienen dominio revisado. Sus `subdominios` son `null` («no revisado»): nadie buscó sus dominios, y un 0 diría que no crearon ninguno. Sus `siglas` son `null`. No entra al total de subdominios, pero sí al de contratos.
+- **«Sin dependencia asignada»**: subdominios de dominios de `gob.mx` sin fila revisada (sobre todo organismos municipales y estatales, y dependencias federales sin revisar). `siglas` es `null` y no lleva contratos (0).
+- Los subdominios de los gobiernos estatales no van aquí: van en `estados.gobmx_estatal`.
+- `monto_ti_mxn` sale `null` con menos de 5 proveedores con contratos en pesos. Con un monto visible, `proveedores_ti` es un entero de 5 o más.
 
 ### `consulta_5`
 
-Gasto en contratos con proveedores (personas morales) de la lista 69-B: `{dependencia, situacion, momento, contratos, proveedores, monto_mxn, proporcion_gasto_ti}`.
+Gasto en contratos de la APF con proveedores (personas morales) de la lista 69-B, solo la cifra nacional (D40): `{dependencia, conjunto, situacion, momento, contratos, proveedores, monto_mxn, proporcion_gasto_ti}`.
 
-- `situacion`: `"definitivo"` o `"presunto"`. Presunto no es definitivo.
-- `momento`: `"despues"`, `"antes"` o `"sin_fecha"` frente al listado. La fecha del contrato es la de firma o, si falta, la de inicio.
-- El renglón con `dependencia: "Nacional"` es el total de su situación y momento. Puede ser el único renglón.
+- `conjunto`: `"ti"` (Contratos APF de TI) o `"fuera_ti"` (Contratos APF fuera de TI). Los dos no se traslapan y su unión nunca se publica: un conjunto junto con otro que lo contiene dejaría despejar una celda oculta restando. El tablero no los suma.
+- `dependencia` es siempre `"Nacional"`. Hay un renglón por conjunto, situación y momento (12), también en 0; un renglón repetido no pasa `validar`.
+- `situacion`: `"definitivo"` o `"presunto"`. Presunto no es definitivo. Desvirtuado y Sentencia Favorable no cuentan.
+- `momento`: `"despues"`, `"antes"` o `"sin_fecha"` frente al listado. La fecha del contrato es la de firma o, si falta, la de inicio. Describe fechas, nada más.
 - `momento: "despues"` con `contratos: 0` se publica como `0`, no se omite.
-- `monto_mxn` sale `null` con menos de 5 proveedores. `proporcion_gasto_ti` es el monto entre el gasto en TI, y sale `null` si el monto no se publica.
+- `monto_mxn` sale `null` con menos de 5 proveedores con contratos en pesos («menos de 5 proveedores; no se publica el monto»). `proporcion_gasto_ti` es el monto entre todo el gasto en TI de la APF; solo va en `"ti"` (en `"fuera_ti"` siempre es `null`) y sale `null` si el monto no se publica.
 
 ### `estados`: mapa por entidad
 
@@ -142,9 +147,10 @@ El mapa dice a qué estado apuntan las señales, no desde dónde operan ni dónd
 2. el resto de las ocultas solo cabe de una forma (por ejemplo, dos `"<5"` con resto 2 u 8, o un `"<5"` y una `"x"` con resto 6);
 3. hay una tasa, proporción, monto o mediana visible cuyo propio conteo está oculto.
 
-`validar` corre el esquema, `despejes`, los patrones de dominio y RFC, la lista de valores prohibidos de la VM, las palabras de acusación y el vocabulario cerrado (marcas del catálogo, entidades, servicios estatales, autoridades y dependencias revisadas). Con `sintetico: false` también rechaza cualquier rastro del ejemplo. Una lista vacía quiere decir que el archivo se puede publicar.
+`validar` corre el esquema, `despejes`, los patrones de dominio y RFC (los de siempre y los del tablero: Unicode, puntos disfrazados como `[.]`, anchos completos, RFC con guiones o espacios), la lista de valores prohibidos de la VM, las palabras de acusación, la coherencia entre la unidad y el id de cada KPI y el vocabulario cerrado (marcas del catálogo, entidades, servicios estatales, autoridades, dependencias revisadas e instituciones compradoras). Con `sintetico: false` también rechaza cualquier rastro del ejemplo. Una lista vacía quiere decir que el archivo se puede publicar.
 
 ## Versiones
 
 - **1.0.0** (Plan 3, Tarea 1): primera versión.
 - **2.0.0** (Plan 3, Tarea 10a, 13-dic): `consulta_2.semanas` pasa a `consulta_2.tiempos` y va por día UTC (D38). Cambia la forma, por eso sube el número mayor. `regimenes[].senales` cuenta certificados (ya era así: es el total de la consulta 3). `revisado_a_mano` se define.
+- **3.0.0** (Plan 3, Tarea 10b, 13-dic): `consulta_5[]` lleva `conjunto` (`"ti"` o `"fuera_ti"`, D40 opción 1: solo la cifra nacional, en dos conjuntos que no se traslapan); `proporcion_gasto_ti` solo en `"ti"`. `consulta_4[]` trae solo las dependencias con dominio revisado y el renglón «Dependencias sin dominio revisado», cuyos `subdominios` son `null`. Cambia la forma, por eso sube el número mayor. También: `fuentes` se llena (una por archivo), los KPI `subdominios_gobmx` y `contratos_ti` salen, y `validar` revisa la unidad de cada KPI y usa los patrones de fuga del tablero.

@@ -109,3 +109,15 @@ def test_campana_como_nombre_de_modulo_no_es_vocabulario():
     assert acusaciones("ver procesamiento/campanas.py y campanas.py") == []
     assert acusaciones("Hubo 3 campañas.") == ["campana"]
     assert acusaciones("una campaña de phishing") == ["campana"]
+
+
+def test_compuerta_atrapa_rfc_con_separadores_y_dominio_disfrazado():
+    """La compuerta usa los mismos patrones estrictos que el export (los del tablero): un RFC con guiones y un dominio
+    prohibido con el punto disfrazado también son fuga. Un RFC ficticio con guiones sigue exento."""
+    con_guiones = f"{RFC_SIN_EXCEPCION[:3]}-{RFC_SIN_EXCEPCION[3:9]}-{RFC_SIN_EXCEPCION[9:]}"
+    assert fugas.revisar_texto(f"contrato con {con_guiones}", VACIOS) == ["rfc"]
+    assert fugas.revisar_texto(f"ficticio {RFC_UNO[:3]}-{RFC_UNO[3:9]}-{RFC_UNO[9:]}", VACIOS) == []
+    nombre, tld = DOMINIO_UNO.rsplit(".", 1)
+    assert fugas.revisar_texto(f"visto en {nombre}[.]{tld}", PROHIBIDOS) == ["dominio"]
+    assert fugas.revisar_texto(f"visto en {nombre}．{tld}", PROHIBIDOS) == ["dominio"]
+    assert fugas.revisar_texto(f"visto en {nombre}[.]{tld}", VACIOS) == []  # la compuerta no prohíbe por patrón

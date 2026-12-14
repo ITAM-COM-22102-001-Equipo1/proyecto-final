@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "agregados.json",
-  "description": "Contrato 2.0.0 del JSON público de La huella digital del dinero público. Solo agregados: ningún conteo de casos de 1 a 4 sale como número. Ver CONTRATO.md.",
+  "description": "Contrato 3.0.0 del JSON público de La huella digital del dinero público. Solo agregados: ningún conteo de casos de 1 a 4 sale como número. Ver CONTRATO.md.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "sintetico", "generado", "fuente_commit", "regimenes", "ventana_gob_mx", "fuentes",
                "notas", "preguntas", "kpis", "validacion", "marcas_por_dia", "consulta_1", "consulta_2",
                "consulta_3", "consulta_4", "consulta_5", "estados"],
   "properties": {
-    "version": {"const": "2.0.0"},
+    "version": {"const": "3.0.0"},
     "sintetico": {"type": "boolean"},
     "generado": {"$ref": "#/$defs/fecha_hora"},
     "fuente_commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
@@ -194,11 +194,18 @@
         "properties": {
           "dependencia": {"$ref": "#/$defs/texto"},
           "siglas": {"oneOf": [{"$ref": "#/$defs/texto"}, {"type": "null"}]},
-          "subdominios": {"$ref": "#/$defs/conteo"},
+          "subdominios": {"oneOf": [{"$ref": "#/$defs/conteo"}, {"type": "null"}]},
           "contratos_ti": {"$ref": "#/$defs/conteo"},
           "proveedores_ti": {"$ref": "#/$defs/conteo"},
           "monto_ti_mxn": {"$ref": "#/$defs/numero_o_nulo"}
-        }
+        },
+        "allOf": [
+          {"if": {"properties": {"dependencia": {"const": "Dependencias sin dominio revisado"}}},
+           "then": {"properties": {"subdominios": {"type": "null"}, "siglas": {"type": "null"}}},
+           "else": {"properties": {"subdominios": {"$ref": "#/$defs/conteo"}}}},
+          {"if": {"properties": {"dependencia": {"const": "Sin dependencia asignada"}}},
+           "then": {"properties": {"siglas": {"type": "null"}}}}
+        ]
       }
     },
     "consulta_5": {
@@ -206,17 +213,20 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["dependencia", "situacion", "momento", "contratos", "proveedores", "monto_mxn",
+        "required": ["dependencia", "conjunto", "situacion", "momento", "contratos", "proveedores", "monto_mxn",
                      "proporcion_gasto_ti"],
         "properties": {
           "dependencia": {"$ref": "#/$defs/texto"},
+          "conjunto": {"enum": ["ti", "fuera_ti"]},
           "situacion": {"enum": ["definitivo", "presunto"]},
           "momento": {"enum": ["despues", "antes", "sin_fecha"]},
           "contratos": {"$ref": "#/$defs/conteo"},
           "proveedores": {"$ref": "#/$defs/conteo"},
           "monto_mxn": {"$ref": "#/$defs/numero_o_nulo"},
           "proporcion_gasto_ti": {"oneOf": [{"$ref": "#/$defs/fraccion"}, {"type": "null"}]}
-        }
+        },
+        "if": {"properties": {"conjunto": {"const": "fuera_ti"}}},
+        "then": {"properties": {"proporcion_gasto_ti": {"type": "null"}}}
       }
     },
     "estados": {

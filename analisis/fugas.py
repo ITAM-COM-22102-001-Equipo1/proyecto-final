@@ -6,7 +6,9 @@
 Recorre todo archivo de texto bajo --raiz menos datos/privado/, datos/descargas/, las carpetas ocultas (.venv,
 .git…) y .env. Busca el patrón de RFC, los RFC y los proveedores de los CSV limpios y, con --senales, los dominios de
 `ct.senales` (los dos niveles) por nombre completo. En publico/ y pruebas/resultados/ (lo que se publica) también
-busca el vocabulario prohibido de `analisis.contrato`.
+busca el vocabulario prohibido de `analisis.contrato`. Los patrones son los de `analisis.contrato.fugas_en`: los de
+siempre y los del tablero (Unicode, puntos disfrazados, anchos completos, RFC con guiones o espacios); los RFC
+ficticios se comparan sin separadores.
 
 Imprime solo `ruta:línea:tipo`, nunca el valor, y sale con 1 si encontró algo. Los RFC de pruebas/ficticios.py son
 la única excepción del patrón. Con --detalle, la línea completa de cada hallazgo va a un archivo dentro de

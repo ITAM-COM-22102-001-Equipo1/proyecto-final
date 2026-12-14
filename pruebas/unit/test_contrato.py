@@ -91,7 +91,8 @@ def test_ejemplo_no_nombra_ca_ni_dependencias_reales(doc):
             assert valor.startswith("CA de ejemplo ") or valor == "Otras", valor
         if clave == "dependencia":
             assert valor.startswith("Dependencia de ejemplo ") or valor in ("Nacional", "Otras",
-                                                                            "Sin dependencia asignada"), valor
+                                                                            "Sin dependencia asignada",
+                                                                            "Dependencias sin dominio revisado"), valor
         if clave == "siglas":
             assert valor.startswith("EJ"), valor
 
@@ -125,3 +126,140 @@ def test_despejes_encuentra_cada_inciso(doc):
     tres["estados"]["filas"][0].update(nivel1="<5", nivel2="<5", total="<5", por_100k=0.1)
     assert any("por_100k" in p for p in despejes(tres))
     assert fila == doc["estados"]["filas"][0]
+
+
+# --- Tarea 10b: KPI coherentes, vocabulario de dependencias y consultas 4 y 5 (contrato 3.0.0) ------------------
+
+def test_kpi_unidad_coherente_con_id(doc):
+    """Auditoría I5 del tablero: la unidad decide el tipo del valor, así que un KPI de casos con unidad de operación
+    publicaría un 3 sin suprimir. `entradas`/`errores` solo valen para las métricas de operación y `por_ciento` solo
+    para `celdas_ocultas_pct.*`."""
+    assert validar(doc) == []
+    for id_, unidad, valor in (("senales", "entradas", 3), ("menciones", "errores", 2),
+                               ("subdominios_gobmx", "por_ciento", 3.0),
+                               ("celdas_ocultas_pct.consulta_1", "dominios", 5), ("entradas", "dominios", 5)):
+        otro = copy.deepcopy(doc)
+        otro["kpis"] = [{"id": id_, "nombre": "KPI de prueba (sintético)", "valor": valor, "unidad": unidad}]
+        assert any(p.startswith("kpis[0]") for p in validar(otro)), (id_, unidad)
+
+
+def test_vocabulario_base_trae_las_dependencias_revisadas_del_catalogo():
+    """Sin el vocabulario de dependencias, todo renglón real de las consultas 4 y 5 salía «fuera del vocabulario
+    cerrado» (auditoría del tablero)."""
+    import csv
+
+    from analisis.contrato import ESTATICOS
+
+    with (ESTATICOS / "dependencias_gobmx.csv").open(newline="", encoding="utf-8") as f:
+        revisadas = [r for r in csv.DictReader(f) if r["estado_revision"] == "revisado"]
+    base = vocabulario_base()
+    assert revisadas and {r["nombre"] for r in revisadas if r["nombre"]} <= base["dependencia"]
+    assert {r["siglas"] for r in revisadas if r["siglas"]} <= base["siglas"]
+
+
+def test_consulta_5_lleva_conjunto_y_no_repite_renglones(doc):
+    """Contrato 3.0.0: cada renglón de la consulta 5 dice su conjunto (TI o fuera de TI). Los dos no se traslapan y
+    su unión nunca se publica: un renglón sin conjunto, con otro conjunto o repetido no pasa."""
+    conjuntos = {(f["conjunto"], f["situacion"], f["momento"]) for f in doc["consulta_5"]}
+    assert {c for c, _, _ in conjuntos} == {"ti", "fuera_ti"} and len(conjuntos) == len(doc["consulta_5"]) == 12
+    sin = copy.deepcopy(doc)
+    del sin["consulta_5"][0]["conjunto"]
+    assert any("consulta_5" in p for p in validar(sin))
+    union = copy.deepcopy(doc)
+    union["consulta_5"][0]["conjunto"] = "todos"
+    assert any("consulta_5" in p for p in validar(union))
+    repetido = copy.deepcopy(doc)
+    repetido["consulta_5"].append(copy.deepcopy(repetido["consulta_5"][0]))
+    assert any("consulta_5" in p and "repetido" in p for p in validar(repetido))
+    proporcion = copy.deepcopy(doc)
+    fuera = next(f for f in proporcion["consulta_5"] if f["conjunto"] == "fuera_ti")
+    fuera["proporcion_gasto_ti"] = 0.5
+    assert any("consulta_5" in p for p in validar(proporcion))
+
+
+def test_consulta_4_sin_dominio_revisado_no_publica_subdominios(doc):
+    """El renglón «Dependencias sin dominio revisado» lleva sus contratos pero no subdominios (nadie los buscó:
+    `null`, no 0); ningún otro renglón puede dejar los subdominios en `null`. Ese `null` no entra a la relación con
+    el KPI, que sigue revisando los demás renglones."""
+    from analisis.contrato import SIN_REVISAR
+
+    fila = next(f for f in doc["consulta_4"] if f["dependencia"] == SIN_REVISAR)
+    assert fila["subdominios"] is None and fila["siglas"] is None
+    cero = copy.deepcopy(doc)
+    next(f for f in cero["consulta_4"] if f["dependencia"] == SIN_REVISAR)["subdominios"] = 0
+    assert any("consulta_4" in p for p in validar(cero))
+    nulo = copy.deepcopy(doc)
+    nulo["consulta_4"][0]["subdominios"] = None
+    assert any("consulta_4" in p for p in validar(nulo))
+    # la relación con el KPI sigue viva: una sola celda oculta con el total visible se despeja
+    uno = copy.deepcopy(doc)
+    for f in uno["consulta_4"]:
+        if isinstance(f["subdominios"], str):
+            f["subdominios"] = 0
+    total = sum(f["subdominios"] for f in uno["consulta_4"] if isinstance(f["subdominios"], int))
+    grande = next(f for f in uno["consulta_4"] if isinstance(f["subdominios"], int) and f["subdominios"] >= 5)
+    grande["subdominios"] = "x"
+    for k in uno["kpis"]:
+        if k["id"] == "subdominios_gobmx":
+            k["valor"] = total
+    assert any("subdominios" in p for p in despejes(uno))
+
+
+def test_monto_visible_exige_5_proveedores_publicados(doc):
+    fila = next(f for f in doc["consulta_4"] if f["monto_ti_mxn"] is not None)
+    fila["proveedores_ti"] = 0
+    assert any("monto_ti_mxn" in p for p in despejes(doc))
+
+
+# --- patrones del tablero (auditoría I2, I3, I4): Python atrapa todo lo que atrapa lib/huella/fuga.ts ----------
+
+VACIOS = Prohibidos(frozenset(), frozenset(), frozenset())
+
+
+def _tipos(texto):
+    from analisis.contrato import fugas_en
+
+    return fugas_en(texto, VACIOS, dominios_por_patron=True)
+
+
+def test_acusaciones_amplias_como_el_tablero():
+    from analisis.contrato import acusaciones
+
+    for texto in ("hay fraudes", "defraudaron", "actividad delictiva", "dos delitos", "una estafa", "estafadores",
+                  "campañas confirmadas", "señales confirmadas", "phishings confirmados", "Phishing confirmados",
+                  "FRAUDE", "unos sitios maliciosos", "ciberfraude", "fra​ude", "fra­ude"):
+        assert acusaciones(texto), texto
+    for raiz in ("malicioso", "defraudar", "delincuentes", "delictivo", "criminal", "ilícito", "ilegal",
+                 "corrupción", "empresa fantasma", "facturero", "evasión fiscal", "lavado de dinero"):
+        assert acusaciones("texto con " + raiz), raiz
+    # el corpus real usa «suplanta» y «víctima»; las excepciones y «candidatos a campaña» siguen valiendo
+    for texto in ("suplanta a una marca; la víctima ve un dominio", "no es fraude confirmado",
+                  "no son fraude confirmado", "candidatos a campaña", "Secretaría Anticorrupción y Buen Gobierno",
+                  "discriminar entre señales"):
+        assert acusaciones(texto) == [], texto
+
+
+def test_dominios_disfrazados_como_el_tablero():
+    nombre, tld = DOMINIO_UNO.rsplit(".", 1)
+    for texto in (f"{nombre}[.]{tld}", f"{nombre}(.){tld}", f"{nombre}{{.}}{tld}", f"{nombre}[dot]{tld}",
+                  f"{nombre}[punto]{tld}", f"{nombre}​.{tld}", f"{nombre}.​{tld}", f"{nombre}.{tld}_r2",
+                  f"{nombre}.{tld}2", f"{nombre}。{tld}", f"{nombre}｡{tld}", f"{nombre}．{tld}",
+                  f"xn--{nombre}-9xa.{tld}", f"{nombre}.xn--p1ai", nombre.replace("o", "ó") + "." + tld,
+                  "méxicó.gob.mx", "gоb.mx", f"sat.gob.mx.{nombre}.{tld}"):
+        assert _tipos(texto) == ["dominio"], texto
+    for texto in ("ver *.gob.mx y gob.mx, GOB.MX", "0.79 por 100 mil; 1.5x; 3.14",
+                  "Señales de dominios. Precisión no medida.", "S.A. de C.V. y S.N.C."):
+        assert _tipos(texto) == [], texto
+
+
+def test_rfc_con_separadores_como_el_tablero():
+    rfc = "QQQ" + "000000" + "QQ0"  # fecha 00-00-00: no existe; se arma por partes para que la compuerta no lo vea
+    letras, fecha, resto = rfc[:3] + "Q", rfc[3:9], rfc[9:12]  # de 13 caracteres, como una persona física
+    trece = letras + fecha + resto
+    ancho = "".join(chr(ord(c) + 0xFEE0) for c in trece)  # anchos completos
+    for texto in (f"{letras}-{fecha}-{resto}", f"{letras} {fecha} {resto}", f"{letras}{fecha}-{resto}",
+                  "Ñ" + rfc[1:], f"rfc_{trece}", f"RFC:{trece}.", trece[:2] + "​" + trece[2:], ancho,
+                  trece.lower()):
+        assert _tipos(texto) == ["rfc"], texto
+    for texto in ("2026-12-09 y 3084 señales; versión 3.0.0", "QQQQQ" + fecha + resto, trece + "1"):
+        assert _tipos(texto) == [], texto

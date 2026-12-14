@@ -12,9 +12,13 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
+from decimal import Decimal
+
 from analisis import exportar_agregados as ex
-from analisis.consultas import Campana, FilaCA, Regimen, Resultados, guardar
-from analisis.contrato import Prohibidos, acusaciones, despejes, fugas_en, validar, vocabulario_base
+from analisis.consultas import (SIN_DEPENDENCIA_CLAVE, Campana, Consulta5, FilaCA, FilaQ4, FilaQ5, GastoTI, Regimen,
+                                Resultados, guardar)
+from analisis.contrato import (NACIONAL, SIN_DEPENDENCIA, SIN_REVISAR, Prohibidos, acusaciones, despejes, fugas_en,
+                               validar, vocabulario_base)
 from analisis.estados import FilaEstado, MapaEstados, catalogo_estados
 from analisis.fugas import revisar_texto
 from pruebas.ficticios import DOMINIO_DOS, DOMINIO_UNO, DOMINIOS, PROVEEDOR_DOS, PROVEEDOR_UNO, RFC_DOS, RFC_UNO
@@ -24,10 +28,16 @@ DESDE = datetime(2026, 12, 10, tzinfo=UTC)
 HASTA = datetime(2026, 12, 13, 15, tzinfo=UTC)
 META = ex.Meta(generado=datetime(2026, 12, 13, 16, tzinfo=UTC), fuente_commit="a" * 40)
 CAS = ("CA Uno", "CA Dos", "CA Tres", "CA Cuatro")
-VOCAB = {**vocabulario_base(), "ca": frozenset(CAS)}
 POB = {cve: 1_000_000 for cve in catalogo_estados()[0]}
 PREG = {str(i): f"Pregunta {i} de prueba" for i in range(1, 6)}
 INSTITUCION = "INSTITUTO FICTICIO DE PRUEBAS"
+# Dependencias inventadas con la forma de las reales: tres con dominio revisado y dos sin él.
+DEP_UNO, DEP_DOS = "SECRETARIA FICTICIA UNO", "AGENCIA FICTICIA DOS"
+OCULTA_UNO, OCULTA_DOS = "ORGANISMO FICTICIO SIN DOMINIO UNO", "ORGANISMO FICTICIO SIN DOMINIO DOS"
+SIGLAS = {DEP_UNO: "SF1", DEP_DOS: "AF2", INSTITUCION: "", OCULTA_UNO: "OF1", OCULTA_DOS: "OF2"}
+_BASE = vocabulario_base()
+VOCAB = {**_BASE, "ca": frozenset(CAS), "dependencia": _BASE["dependencia"] | set(SIGLAS),
+         "siglas": _BASE["siglas"] | (set(SIGLAS.values()) - {""})}
 
 
 def camp(dominios, acompanantes=0, marcas=("bbva",), dias=1.0):
@@ -87,6 +97,55 @@ def kpi(doc, id_):
     return next(k["valor"] for k in doc["kpis"] if k["id"] == id_)
 
 
+# --- consultas 4 y 5: renglones crudos con la forma de los reales ------------------------------------------------
+
+def q4(clave, dep, sub, contratos, prov, monto, prov_mxn, revisados):
+    return FilaQ4(clave, SIGLAS.get(dep, ""), dep, sub, sub, contratos, prov, Decimal(monto), prov_mxn, revisados)
+
+
+# En el orden de `consultas.consulta_4` (más subdominios primero): el export no debe heredar ese orden.
+Q4 = [q4("A01", DEP_UNO, 40, 30, 12, "5000000.00", 11, 2),
+      q4("A02", DEP_DOS, 3, 8, 3, "100000.00", 3, 1),
+      q4("B01", OCULTA_UNO, 0, 20, 9, "7000000.00", 9, 0),
+      q4("A03", INSTITUCION, 0, 6, 6, "1000000.00", 6, 1),
+      q4("B02", OCULTA_DOS, 0, 2, 2, "50000.00", 2, 0),
+      q4(SIN_DEPENDENCIA_CLAVE, SIN_DEPENDENCIA, 500, 0, 0, "0.00", 0, 0)]
+# Proveedores distintos del grupo sin dominio revisado (de los limpios): uno gana en las dos, así que son 10, no 11.
+GRUPO = GastoTI("", SIN_REVISAR, 22, 10, 10, Decimal("7050000.00"))
+
+
+def q5(conjunto, situacion, momento, contratos=0, prov=0, monto="0.00", prov_mxn=0, gasto="900000000.00"):
+    return FilaQ5("00", NACIONAL, situacion, momento, contratos, prov, Decimal(monto),
+                  Decimal(gasto) if conjunto == "ti" else None, prov_mxn, conjunto)
+
+
+def rejilla(conjunto, celdas=None):
+    celdas = celdas or {}
+    return [q5(conjunto, s, m, *celdas.get((s, m), ())) for s in ("definitivo", "presunto")
+            for m in ("despues", "antes", "sin_fecha")]
+
+
+# Los valores medidos el 13-dic: TI en 0 (resultado nulo); fuera de TI, definitivo antes 13/9, presunto antes 24/9
+# y presunto después 22 contratos con 3 proveedores (monto no publicable). Los montos son inventados.
+FUERA = {("definitivo", "antes"): (13, 9, "2500000.00", 9), ("presunto", "despues"): (22, 3, "800000.00", 3),
+         ("presunto", "antes"): (24, 9, "3000000.00", 8)}
+Q5 = Consulta5(rejilla("ti") + rejilla("fuera_ti", FUERA), 408, "sin_reversa", "dof_definitivo")
+
+
+def armar4(r=None, **kw):
+    r = r or resultados(consulta_4=Q4, consulta_5=Q5)
+    return armar(r, sin_revisar=kw.pop("sin_revisar", GRUPO), **kw)
+
+
+def fila4(doc, dep):
+    return next(f for f in doc["consulta_4"] if f["dependencia"] == dep)
+
+
+def fila5(doc, conjunto, situacion, momento):
+    return next(f for f in doc["consulta_5"]
+                if (f["conjunto"], f["situacion"], f["momento"]) == (conjunto, situacion, momento))
+
+
 # --- CLI: entorno -----------------------------------------------------------------------------------------------
 
 class SesionFalsa:
@@ -111,20 +170,54 @@ def limpios(tmp_path: Path, proveedores=(PROVEEDOR_UNO, PROVEEDOR_DOS), rfcs=(RF
     return d
 
 
-def entorno(tmp_path: Path, r: Resultados | None = None) -> tuple[Path, list[str]]:
+def _rfc(i: int) -> str:
+    """RFC inventado de persona moral (fecha 00-00-00, que no existe), armado aquí para que no viva en el código."""
+    letra = chr(65 + i)
+    return f"Q{letra}Q" + "000000" + f"Q{letra}0"
+
+
+def limpios_q4(tmp_path: Path) -> Path:
+    """Limpios con la forma de los reales: las instituciones compradoras de la consulta 4 y, para el grupo sin dominio
+    revisado, 20 contratos de B01 con 9 proveedores y 2 de B02 con 2 (uno repetido): 10 distintos, todos en pesos."""
+    d = tmp_path / "limpios"
+    d.mkdir(parents=True, exist_ok=True)
+    filas = [("A01", DEP_UNO, 0, "100.00"), ("A02", DEP_DOS, 1, "100.00"), ("A03", INSTITUCION, 2, "100.00")]
+    filas += [("B01", OCULTA_UNO, i % 9, "350000.00") for i in range(20)]
+    filas += [("B02", OCULTA_DOS, 8, "25000.00"), ("B02", OCULTA_DOS, 9, "25000.00")]
+    texto = "id,anio_archivo,clave_institucion,siglas,institucion,rfc,proveedor,importe,moneda\n" + "".join(
+        f"C-{n},2024,{clave},{SIGLAS[dep]},{dep},{_rfc(i)},{(PROVEEDOR_UNO, PROVEEDOR_DOS)[i % 2]},{importe},MXN\n"
+        for n, (clave, dep, i, importe) in enumerate(filas))
+    (d / "contratos_ti.csv").write_text(texto, encoding="utf-8")
+    (d / "lista69b.csv").write_text("corte,rfc,situacion\n2026-10-31," + _rfc(0) + ",Definitivo\n", encoding="utf-8")
+    return d
+
+
+def manifiesto(tmp_path: Path) -> Path:
+    entradas = [{"nombre": "69b", "url": "https://example.invalid/69b.csv", "archivo": "69b.csv", "bytes": 1,
+                 "sha256": "1" * 64, "fecha": "2026-12-10T05:26:16+00:00"}]
+    entradas += [{"nombre": f"contratos_{a}", "url": f"https://example.invalid/{a}.csv", "archivo": f"{a}.csv",
+                  "bytes": 1, "sha256": str(a - 2021) * 64, "fecha": "2026-12-10T05:26:19+00:00"}
+                 for a in (2023, 2024, 2025, 2026)]
+    ruta = tmp_path / "descargas.json"
+    ruta.write_text(json.dumps(entradas), encoding="utf-8")
+    return ruta
+
+
+def entorno(tmp_path: Path, r: Resultados | None = None, limpios_de=limpios) -> tuple[Path, list[str]]:
     privado = tmp_path / "privado"
     ruta = privado / "consultas.json"
     guardar(r or resultados(), ruta, privado=privado)
     emisores = tmp_path / "emisores.csv"
     emisores.write_text("issuer_cn,organizacion,nombre_publico\n"
                         + "".join(f"CN {i},Org {i},{ca}\n" for i, ca in enumerate(CAS)), encoding="utf-8")
-    args = ["--privado", str(ruta), "--limpios", str(limpios(tmp_path)), "--emisores", str(emisores),
-            "--revision", str(tmp_path / "no_existe.yaml"), "--reporte", str(tmp_path / "reporte.md")]
+    args = ["--privado", str(ruta), "--limpios", str(limpios_de(tmp_path)), "--emisores", str(emisores),
+            "--revision", str(tmp_path / "no_existe.yaml"), "--reporte", str(tmp_path / "reporte.md"),
+            "--manifiesto", str(manifiesto(tmp_path))]
     return privado, args
 
 
-def correr(tmp_path, r=None, extra=(), sesion=None, commit=True):
-    privado, args = entorno(tmp_path, r)
+def correr(tmp_path, r=None, extra=(), sesion=None, commit=True, limpios_de=limpios):
+    privado, args = entorno(tmp_path, r, limpios_de)
     salida = tmp_path / "a.json"
     argv = [*args, "--salida", str(salida), *(["--commit", "a" * 40] if commit else []), *extra]
     return ex.main(argv, sesion=sesion or SesionFalsa(), raiz_privada=privado), salida, privado
@@ -302,11 +395,176 @@ def test_validacion_nula_dice_precision_no_medida():
     assert doc["validacion"] is None and "precisión no medida" in nota(doc, "validacion").casefold()
 
 
-def test_consultas_4_y_5_quedan_vacias_hasta_la_10b():
-    doc = armar(resultados(consulta_4=[{"lo": "que sea"}], consulta_5=[{"lo": "que sea"}]))
-    assert doc["consulta_4"] == [] and doc["consulta_5"] == []
-    assert {"subdominios_gobmx", "contratos_ti"}.isdisjoint(k["id"] for k in doc["kpis"])
-    assert "todavía no se publica" in nota(doc, "consulta_4") and "todavía no se publica" in nota(doc, "consulta_5")
+def test_notas_4_y_5_ya_no_dicen_que_no_se_publican():
+    doc = armar4()
+    for id_ in ("consulta_4", "consulta_5"):
+        assert "todavía no se publica" not in nota(doc, id_)
+    q4 = nota(doc, "consulta_4")
+    assert "103 filas" in q4 and "revisó a mano" in q4  # qué quiere decir «revisado» (D31)
+    assert "no indica ninguna irregularidad" in q4 and "nunca como cociente" in q4
+    assert "municipales y estatales" in q4 and "no revisado" in q4
+    q5 = nota(doc, "consulta_5")
+    assert "presunto no es definitivo" in q5.casefold()
+    assert "Desvirtuado" in q5 and "Sentencia Favorable" in q5
+    assert "describen fechas" in q5
+    for texto in (q4, q5):
+        assert "falta de la dependencia" not in texto and acusaciones(texto) == []
+
+
+# --- consulta 4 (André, 13-dic: solo las dependencias con dominio revisado) ------------------------------------
+
+def test_consulta_4_solo_dependencias_con_dominio_revisado():
+    """Las dependencias de la APF sin dominio revisado no salen con «0 subdominios» (nadie buscó sus dominios): sus
+    contratos van juntos en «Dependencias sin dominio revisado», con los subdominios en null. Siglas vacías → null.
+    Los renglones van por nombre, no por conteo: el orden no deja acotar una celda oculta entre sus vecinas."""
+    doc = armar4()
+    assert [f["dependencia"] for f in doc["consulta_4"]] == [DEP_DOS, INSTITUCION, DEP_UNO, SIN_REVISAR,
+                                                            SIN_DEPENDENCIA]
+    assert fila4(doc, DEP_DOS) == {"dependencia": DEP_DOS, "siglas": "AF2", "subdominios": "<5", "contratos_ti": 8,
+                                   "proveedores_ti": "<5", "monto_ti_mxn": None}
+    assert fila4(doc, INSTITUCION) == {"dependencia": INSTITUCION, "siglas": None, "subdominios": 0,
+                                       "contratos_ti": 6, "proveedores_ti": 6, "monto_ti_mxn": 1000000.0}
+    assert fila4(doc, DEP_UNO) == {"dependencia": DEP_UNO, "siglas": "SF1", "subdominios": "x", "contratos_ti": 30,
+                                   "proveedores_ti": 12, "monto_ti_mxn": 5000000.0}
+    # proveedores distintos del grupo (10), no la suma de los de cada dependencia (11)
+    assert fila4(doc, SIN_REVISAR) == {"dependencia": SIN_REVISAR, "siglas": None, "subdominios": None,
+                                       "contratos_ti": 22, "proveedores_ti": 10, "monto_ti_mxn": 7050000.0}
+    assert fila4(doc, SIN_DEPENDENCIA) == {"dependencia": SIN_DEPENDENCIA, "siglas": None, "subdominios": 500,
+                                           "contratos_ti": 0, "proveedores_ti": 0, "monto_ti_mxn": None}
+    texto = json.dumps(doc, ensure_ascii=False)
+    assert OCULTA_UNO not in texto and OCULTA_DOS not in texto and "OF1" not in texto
+
+
+def test_consulta_4_kpis_suman_y_ninguna_celda_se_despeja():
+    doc = armar4()
+    assert kpi(doc, "subdominios_gobmx") == 40 + 3 + 0 + 500  # el grupo sin revisar no aporta subdominios
+    assert kpi(doc, "contratos_ti") == 30 + 8 + 6 + 22 + 0  # pero sí todos sus contratos
+    assert [k["unidad"] for k in doc["kpis"] if k["id"] in ("subdominios_gobmx", "contratos_ti")] == [
+        "subdominios", "contratos"]
+    # celdas que podrían publicarse: subdominios (sin el null del grupo), contratos, proveedores y los montos de los
+    # renglones con contratos: 4 + 5 + 5 + 4 = 18, ocultas 4 («<5», «x», «<5» y un null)
+    assert kpi(doc, "celdas_ocultas_pct.consulta_4") == 22.2
+    assert despejes(doc) == [] and validar(doc, vocabulario=VOCAB) == []
+    # una sola dependencia con 1 a 4 subdominios y el total visible: grupo oculta otra para que no se despeje
+    solo = [q4("A01", DEP_UNO, 40, 30, 12, "5000000.00", 11, 1), q4("A02", DEP_DOS, 2, 8, 3, "1.00", 3, 1),
+            q4(SIN_DEPENDENCIA_CLAVE, SIN_DEPENDENCIA, 7, 0, 0, "0.00", 0, 0)]
+    otro = armar4(resultados(consulta_4=solo, consulta_5=Q5))
+    # sin dependencias fuera de la tabla no hay renglón del grupo; «Sin dependencia asignada» (7) va como «x»
+    assert [(f["dependencia"], f["subdominios"]) for f in otro["consulta_4"]] == [
+        (DEP_DOS, "<5"), (DEP_UNO, 40), (SIN_DEPENDENCIA, "x")]
+    assert kpi(otro, "subdominios_gobmx") == 49
+    assert despejes(otro) == [] and validar(otro, vocabulario=VOCAB) == []
+
+
+def test_consulta_4_sin_el_gasto_del_grupo_no_se_arma():
+    """Sin los proveedores distintos del grupo (de los limpios) no hay cómo publicar su renglón honesto: alto."""
+    with pytest.raises(ValueError, match="sin dominio revisado"):
+        armar(resultados(consulta_4=Q4, consulta_5=Q5))
+    # sin dependencias fuera de la tabla no hace falta
+    solo = [f for f in Q4 if f.dominios_revisados or f.clave == SIN_DEPENDENCIA_CLAVE]
+    assert SIN_REVISAR not in [f["dependencia"] for f in armar(resultados(consulta_4=solo))["consulta_4"]]
+
+
+# --- consulta 5 (D40 opción 1: solo nacional, dos conjuntos que no se traslapan) ---------------------------------
+
+def test_consulta_5_monto_nulo_con_menos_de_5_proveedores():
+    doc = armar4()
+    assert fila5(doc, "fuera_ti", "presunto", "despues") == {
+        "dependencia": NACIONAL, "conjunto": "fuera_ti", "situacion": "presunto", "momento": "despues",
+        "contratos": 22, "proveedores": "<5", "monto_mxn": None, "proporcion_gasto_ti": None}
+    assert fila5(doc, "fuera_ti", "definitivo", "antes")["monto_mxn"] == 2500000.0
+    # 9 proveedores, pero solo 8 con contratos en pesos: el monto sí sale (8 ≥ 5)
+    assert fila5(doc, "fuera_ti", "presunto", "antes")["monto_mxn"] == 3000000.0
+    assert fila5(doc, "fuera_ti", "definitivo", "despues") == {
+        "dependencia": NACIONAL, "conjunto": "fuera_ti", "situacion": "definitivo", "momento": "despues",
+        "contratos": 0, "proveedores": 0, "monto_mxn": None, "proporcion_gasto_ti": None}
+    # TI: 6 proveedores, solo 4 con contratos en pesos → sin monto ni proporción; con 5 en pesos, los dos salen
+    ti = {("definitivo", "antes"): (7, 6, "900000.00", 5), ("presunto", "antes"): (6, 6, "400000.00", 4)}
+    otro = armar4(resultados(consulta_4=Q4, consulta_5=Consulta5(rejilla("ti", ti) + rejilla("fuera_ti", FUERA),
+                                                                  408, "sin_reversa", "dof_definitivo")))
+    assert fila5(otro, "ti", "presunto", "antes")["monto_mxn"] is None
+    assert fila5(otro, "ti", "presunto", "antes")["proporcion_gasto_ti"] is None
+    assert fila5(otro, "ti", "definitivo", "antes")["monto_mxn"] == 900000.0
+    assert fila5(otro, "ti", "definitivo", "antes")["proporcion_gasto_ti"] == 0.001
+    assert all(f["proporcion_gasto_ti"] is None for f in otro["consulta_5"] if f["conjunto"] == "fuera_ti")
+    assert "menos de 5 proveedores; no se publica el monto" in nota(doc, "consulta_5")
+    for d in (doc, otro):
+        assert despejes(d) == [] and validar(d, vocabulario=VOCAB) == []
+
+
+def test_consulta_5_conjuntos_no_se_despejan():
+    """Antes: «el monto nacional no despeja una dependencia». Con D40 (1) no hay dependencias; lo que hay que cuidar
+    es que los dos conjuntos vayan aparte y que su unión no salga en ningún lado: con una celda oculta en un conjunto,
+    la unión menos el otro conjunto la despejaría (T4-1)."""
+    doc = armar4()
+    filas = doc["consulta_5"]
+    assert {f["dependencia"] for f in filas} == {NACIONAL}
+    claves = [(f["conjunto"], f["situacion"], f["momento"]) for f in filas]
+    assert sorted(claves) == sorted((c, s, m) for c in ("ti", "fuera_ti") for s in ("definitivo", "presunto")
+                                    for m in ("despues", "antes", "sin_fecha"))
+    # ningún KPI es total de la consulta 5 (ni de un conjunto ni de su unión): solo su porcentaje de celdas ocultas
+    assert [k for k in doc["kpis"] if "consulta_5" in k["id"]] == [
+        {"id": "celdas_ocultas_pct.consulta_5", "nombre": "Celdas ocultas en consulta_5", "valor": 7.4,
+         "unidad": "por_ciento"}]
+    # con TI distinto de 0 y una celda oculta en cada lado, ningún número publicado es la suma de los dos
+    ti = {("presunto", "despues"): (3, 2, "10.00", 2)}
+    otro = armar4(resultados(consulta_4=Q4, consulta_5=Consulta5(rejilla("ti", ti) + rejilla("fuera_ti", FUERA),
+                                                                  408, "sin_reversa", "dof_definitivo")))
+    assert fila5(otro, "ti", "presunto", "despues")["contratos"] == "<5"
+    publicados = [v for f in otro["consulta_5"] for v in f.values() if isinstance(v, int)]
+    publicados += [k["valor"] for k in otro["kpis"]]
+    assert 22 + 3 not in publicados  # la unión de los contratos de presunto después
+    for d in (doc, otro):
+        assert despejes(d) == [] and validar(d, vocabulario=VOCAB) == []
+
+
+def test_consulta_5_nota_dice_el_resultado_nulo_y_las_personas_fisicas():
+    texto = nota(armar4(), "consulta_5")
+    assert "resultado nulo" in texto and "408" in texto and "persona física o RFC no válido" in texto
+    assert "Contratos APF de TI" in texto and "Contratos APF fuera de TI" in texto
+    pocos = Consulta5(Q5.filas, 3, "sin_reversa", "dof_definitivo")
+    texto = nota(armar4(resultados(consulta_4=Q4, consulta_5=pocos)), "consulta_5")
+    assert "<5" in texto and re.search(r"\b3\b", texto) is None
+    ti = {("definitivo", "antes"): (7, 6, "900000.00", 5)}
+    con = Consulta5(rejilla("ti", ti) + rejilla("fuera_ti", FUERA), 408, "sin_reversa", "dof_definitivo")
+    assert "resultado nulo" not in nota(armar4(resultados(consulta_4=Q4, consulta_5=con)), "consulta_5")
+
+
+def test_fuentes_por_nombre_y_sin_direccion(tmp_path):
+    codigo, salida, _ = correr(tmp_path, resultados(consulta_4=Q4, consulta_5=Q5), limpios_de=limpios_q4)
+    assert codigo == 0
+    fuentes = json.loads(salida.read_text(encoding="utf-8"))["fuentes"]
+    assert [f["id"] for f in fuentes] == ["lista69b", "contratos_2023", "contratos_2024", "contratos_2025",
+                                          "contratos_2026"]
+    assert fuentes[0]["corte"] == "2026-10-31" and "69-B" in fuentes[0]["nombre"] and "DOF" in fuentes[0]["nombre"]
+    assert fuentes[0]["sha256"] == "1" * 64 and fuentes[0]["descargado"] == "2026-12-10T05:26:16Z"
+    assert all("Contratos de la Administración Pública Federal" in f["nombre"] for f in fuentes[1:])
+    assert not any("http" in json.dumps(f) or "url" in f for f in fuentes)
+
+
+# --- export real con las consultas 4 y 5 (vocabulario de dependencias y grupo desde los limpios) ----------------
+
+def test_export_con_consultas_4_y_5_pasa_el_vocabulario_de_dependencias(tmp_path, capsys):
+    """Con el vocabulario base vacío en `dependencia`, todo renglón real salía «fuera del vocabulario cerrado»: el
+    export le pasa las dependencias revisadas y las instituciones compradoras de los limpios."""
+    codigo, salida, _ = correr(tmp_path, resultados(consulta_4=Q4, consulta_5=Q5), limpios_de=limpios_q4)
+    assert codigo == 0, capsys.readouterr().err
+    doc = json.loads(salida.read_text(encoding="utf-8"))
+    assert fila4(doc, SIN_REVISAR)["proveedores_ti"] == 10 and kpi(doc, "contratos_ti") == 66
+    # una dependencia que no está ni en el catálogo ni en los limpios no pasa
+    raro = [q4("A09", "DEPENDENCIA QUE NADIE CONOCE", 9, 0, 0, "0.00", 0, 1), *Q4]
+    codigo, salida, _ = correr(tmp_path / "raro", resultados(consulta_4=raro, consulta_5=Q5), limpios_de=limpios_q4)
+    assert codigo == 1 and not salida.exists()
+    assert "consulta_4: fuera del vocabulario cerrado" in capsys.readouterr().err
+
+
+def test_export_falla_si_los_limpios_no_cuadran_con_la_consulta_4(tmp_path, capsys):
+    """El grupo sin dominio revisado sale de los limpios; si sus contratos no son los del grafo (otra limpieza),
+    alto sin escribir."""
+    otros = [*Q4[:2], q4("B01", OCULTA_UNO, 0, 21, 9, "7000000.00", 9, 0), *Q4[3:]]
+    codigo, salida, _ = correr(tmp_path, resultados(consulta_4=otros, consulta_5=Q5), limpios_de=limpios_q4)
+    assert codigo == 1 and not salida.exists()
+    assert "no cuadran" in capsys.readouterr().err
 
 
 def test_mapa_lleva_capa_estatal_y_servicios_aparte():
@@ -323,7 +581,10 @@ def test_notas_pasan_el_vocabulario_y_las_opciones_llanas_tambien():
     for n in armar()["notas"]:
         assert acusaciones(n["texto"]) == [] and fugas_en(n["texto"], vacio, dominios_por_patron=True) == []
     llanas = yaml.safe_load(ex.NOTAS_LLANAS.read_text(encoding="utf-8"))
-    assert {"kpis", "consulta_1", "consulta_2", "consulta_3", "estados"} <= set(llanas)
+    assert {"kpis", "consulta_1", "consulta_2", "consulta_3", "consulta_4", "consulta_5", "estados"} <= set(llanas)
+    assert llanas["consulta_4"]["elegida"] is None and llanas["consulta_5"]["elegida"] is None  # André elige
+    for n in armar4()["notas"]:
+        assert acusaciones(n["texto"]) == [] and fugas_en(n["texto"], vacio, dominios_por_patron=True) == []
     for id_, entrada in llanas.items():
         assert len(entrada["opciones"]) == 2 and entrada["elegida"] in (None, 1, 2), id_
         for texto in entrada["opciones"]:
@@ -346,6 +607,14 @@ def test_reporte_no_muestra_lo_que_el_json_oculta():
     da, db = armar(a), armar(b)
     assert ex.reporte(da) == ex.reporte(db)
     assert "<5" in ex.reporte(da) and "| Aguascalientes | <5 |" in ex.reporte(da)
+
+
+def test_reporte_lleva_las_consultas_4_y_5_desde_el_json():
+    doc = armar4()
+    texto = ex.reporte(doc)
+    assert f"| {SIN_REVISAR} | — | no revisado | 22 | 10 | 7050000.0 |" in texto
+    assert "| Contratos APF fuera de TI | presunto | despues | 22 | <5 | — | — |" in texto
+    assert OCULTA_UNO not in texto and "pregunta 4" in texto and "pregunta 5" in texto
 
 
 # --- prohibidos -------------------------------------------------------------------------------------------------

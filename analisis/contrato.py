@@ -16,9 +16,13 @@ from pathlib import Path
 import yaml
 from jsonschema import Draft202012Validator
 
-from analisis.supresion import MINIMO_MEDIANA, despejadas
+from analisis.supresion import CELDA_MINIMA, MINIMO_MEDIANA, despejadas
 
-VERSION_CONTRATO = "2.0.0"  # 2.0.0: consulta_2 va por día UTC en `tiempos` (D38); antes, `semanas`
+# Versión: el número mayor sube cuando cambia la forma (un campo nuevo, quitado o con otro tipo); el menor, cuando
+# solo se aflojan o se aprietan reglas sin cambiar la forma. Cada cambio lleva su línea en publico/CONTRATO.md.
+# 2.0.0: consulta_2 va por día UTC en `tiempos` (D38); antes, `semanas`.
+# 3.0.0: consulta_5 lleva `conjunto` (TI o fuera de TI, D40) y la consulta 4 el renglón sin dominio revisado.
+VERSION_CONTRATO = "3.0.0"
 RAIZ = Path(__file__).resolve().parents[1]
 ESQUEMA = RAIZ / "publico" / "agregados.schema.json"
 ESTATICOS = RAIZ / "datos" / "estaticos"
@@ -27,9 +31,16 @@ ESTATICOS = RAIZ / "datos" / "estaticos"
 NACIONAL = "Nacional"  # renglón nacional de la consulta 5
 OTRAS = "Otras"  # CA o dependencias que se juntan
 SIN_DEPENDENCIA = "Sin dependencia asignada"  # subdominios gob.mx que nadie revisó (D31)
+SIN_REVISAR = "Dependencias sin dominio revisado"  # contratos de TI de las dependencias APF fuera de la tabla
 OTRAS_MARCAS = "otras"  # serie y renglón de las marcas chicas
 SIN_MAPA = "sin_mapa"  # la CA de un CN que no está en emisores.csv (el mismo nombre del nodo `:CA` en Neo4j)
-ESPECIALES = {"marca": {OTRAS_MARCAS}, "ca": {OTRAS, SIN_MAPA}, "dependencia": {NACIONAL, OTRAS, SIN_DEPENDENCIA}}
+ESPECIALES = {"marca": {OTRAS_MARCAS}, "ca": {OTRAS, SIN_MAPA},
+              "dependencia": {NACIONAL, OTRAS, SIN_DEPENDENCIA, SIN_REVISAR}}
+CONJUNTOS_Q5 = ("ti", "fuera_ti")  # contratos APF de TI y fuera de TI: no se traslapan y su unión no se publica
+# Unidades de operación (enteros sin suprimir) y de porcentaje: solo valen para estos KPI (auditoría I5).
+KPI_OPERACION = frozenset({"entradas", "faltantes", "parse_errors"})
+UNIDADES_OPERACION = frozenset({"entradas", "errores"})
+KPI_POR_CIENTO = "celdas_ocultas_pct."
 # Solo valen en un documento con `sintetico: true`.
 DEL_EJEMPLO = {
     "ca": {f"CA de ejemplo {letra}" for letra in "ABCDE"},
@@ -38,16 +49,33 @@ DEL_EJEMPLO = {
 }
 CERRADAS = ("marca", "ca", "dependencia", "siglas", "cve", "servicio")
 
-# Patrones (sin distinguir mayúsculas).
+# Patrones (sin distinguir mayúsculas). Los de siempre, en ASCII sobre el texto tal cual:
 DOMINIO = re.compile(r"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b", re.IGNORECASE | re.ASCII)
 RFC = re.compile(r"\b[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}\b", re.IGNORECASE)
+# Y los del tablero (lib/huella/fuga.ts, auditorías I3 e I4), sobre el texto ya preparado por `preparar`: etiquetas
+# con letras y dígitos de cualquier alfabeto, cualquier cosa que no sea letra después del TLD, y el RFC con guion o
+# espacio entre sus partes y fronteras Unicode. `fugas_en` usa los dos juegos: atrapa todo lo que atrapa el tablero.
+_LETRA = r"(?:[^\W_]|-)"  # \p{L}, \p{N} o guion
+DOMINIO_ESTRICTO = re.compile(rf"(?<![\w-]){_LETRA}+(?:\.{_LETRA}+)*\.(?:xn--[a-z0-9-]+|[a-z]{{2,}})(?![a-z])",
+                              re.IGNORECASE)
+RFC_ESTRICTO = re.compile(r"(?<![^\W_])[A-ZÑ&]{3,4}[\s-]?\d{6}[\s-]?[A-Z0-9]{3}(?![^\W_])", re.IGNORECASE)
+_SEPARADORES = re.compile(r"[\s-]")
+_DISFRAZ = re.compile(r"\[\.\]|\(\.\)|\{\.\}|[\[({](?:dot|punto)[\])}]", re.IGNORECASE)
+_PUNTOS = re.compile("[。｡]")  # punto ideográfico y su forma de medio ancho (NFKC no los vuelve «.»)
 _PERMITIDO = "gob.mx"  # el literal `gob.mx`; en `*.gob.mx` el patrón también encuentra solo `gob.mx`
 _LARGO_NOMBRE = 6  # un nombre más corto solo coincide con la cadena entera
 
-# Sin acentos ni mayúsculas. «campaña(s)» solo vale precedida de «candidato(s) a».
+# Sin acentos ni mayúsculas. «campaña(s)» solo vale precedida de «candidato(s) a». Las tres listas son las del
+# tablero (lib/huella/fuga.ts, auditoría I2): si una cambia, la otra también.
 VOCABULARIO_PROHIBIDO = ("fraude", "fraudulent", "estafa", "delito", "culpable", "sitio malicioso",
-                         "phishing confirmado", "campana confirmada", "senal confirmada",
-                         "falla de debida diligencia")
+                         "phishing confirmad", "phishings confirmad", "campana confirmad", "campanas confirmad",
+                         "senal confirmad", "senales confirmad", "falla de debida diligencia")
+# Como subcadena, sin frontera a la izquierda: «defraudaron», «ciberfraude», «estafadores», «delitos».
+SUBCADENAS_PROHIBIDAS = ("fraud", "delito", "estafa")
+# Raíces con frontera a la izquierda: «maliciosos», «delincuentes», «corrupción»… pero no «anticorrupción» ni
+# «discriminar». «suplanta» y «víctima» NO van: el corpus real las usa.
+RAICES_PROHIBIDAS = ("malicios", "defraud", "delincuen", "delict", "crimin", "ilicit", "ilegal", "corrup",
+                     "fantasma", "facturer", "evasion", "lavado de dinero")
 EXCEPCIONES = ("no es fraude confirmado", "no es un fraude confirmado", "no son fraude confirmado")
 # Un nombre de módulo o de archivo (`procesamiento.campanas`, `campanas.py`) no es la palabra.
 _CAMPANA = re.compile(r"(?<![./\w])campanas?(?!\w|\.py\b|/)")
@@ -60,32 +88,51 @@ RELACIONES = {
     "kpis[id=senales].valor": ("estados.filas[*].total", "estados.sin_estado"),
     "consulta_1.total": ("consulta_1.por_tamano[*].n",),
     "regimenes[id={r}].senales": ("consulta_3[regimen={r}].senales",),
-    "kpis[id=subdominios_gobmx].valor": ("consulta_4[*].subdominios",),
+    # el renglón sin dominio revisado no tiene subdominios (null: nadie los buscó) y no entra a esta relación
+    "kpis[id=subdominios_gobmx].valor": (f"consulta_4[dependencia!={SIN_REVISAR}].subdominios",),
     "kpis[id=contratos_ti].valor": ("consulta_4[*].contratos_ti",),
     "kpis[id=senales_con_servicio].valor": ("estados.por_servicio[*].n",),
     "kpis[id=subdominios_gobmx_estatal].valor": ("estados.gobmx_estatal[*].n",),
-    f"consulta_5[dependencia={NACIONAL},situacion={{s}},momento={{m}}].contratos":
-        (f"consulta_5[dependencia!={NACIONAL},situacion={{s}},momento={{m}}].contratos",),
-    f"consulta_5[dependencia={NACIONAL},situacion={{s}},momento={{m}}].monto_mxn":
-        (f"consulta_5[dependencia!={NACIONAL},situacion={{s}},momento={{m}}].monto_mxn",),
+    # Con D40 (1) solo hay renglón nacional y estas dos no tienen partes; quedan por si vuelve el desglose. Cada
+    # conjunto con el suyo: la unión de los dos nunca se publica.
+    f"consulta_5[dependencia={NACIONAL},conjunto={{c}},situacion={{s}},momento={{m}}].contratos":
+        (f"consulta_5[dependencia!={NACIONAL},conjunto={{c}},situacion={{s}},momento={{m}}].contratos",),
+    f"consulta_5[dependencia={NACIONAL},conjunto={{c}},situacion={{s}},momento={{m}}].monto_mxn":
+        (f"consulta_5[dependencia!={NACIONAL},conjunto={{c}},situacion={{s}},momento={{m}}].monto_mxn",),
 }
 # Renglón, campo derivado, conteos de los que sale y mínimo de cada conteo: el derivado solo se ve si sus conteos
-# se ven (y llegan al mínimo).
+# se ven (y llegan al mínimo). Un monto pide 5 proveedores publicados: con menos, no se publica.
 DERIVADOS = (
     ("estados.filas[*]", "por_100k", ("total",), 0),
     ("consulta_3[*]", "por_millon", ("senales",), 0),
-    ("consulta_4[*]", "monto_ti_mxn", ("proveedores_ti",), 0),
-    ("consulta_5[*]", "monto_mxn", ("proveedores",), 0),
+    ("consulta_4[*]", "monto_ti_mxn", ("proveedores_ti",), CELDA_MINIMA),
+    ("consulta_5[*]", "monto_mxn", ("proveedores",), CELDA_MINIMA),
     ("consulta_5[*]", "proporcion_gasto_ti", ("proveedores", "monto_mxn"), 0),
     ("consulta_1.por_marca[*]", "mediana_dominios", ("n",), MINIMO_MEDIANA),
     ("consulta_1.por_marca[*]", "mediana_duracion_dias", ("n",), MINIMO_MEDIANA),
 )
 
 
+def _sin_invisibles(texto: str) -> str:
+    """Sin caracteres de formato (\\p{Cf}: ancho cero, guion blando, marcas bidi): no se ven y parten palabras."""
+    return "".join(c for c in texto if unicodedata.category(c) != "Cf")
+
+
 def normalizar(texto: str) -> str:
-    """Sin acentos, en minúsculas y con los espacios juntos."""
-    sin_acentos = "".join(c for c in unicodedata.normalize("NFKD", texto) if not unicodedata.combining(c))
+    """Sin invisibles ni acentos, en minúsculas y con los espacios juntos (como `normalizar` del tablero)."""
+    sin_acentos = "".join(c for c in unicodedata.normalize("NFKD", _sin_invisibles(texto))
+                          if not unicodedata.category(c).startswith("M"))
     return " ".join(sin_acentos.casefold().split())
+
+
+def preparar(texto: str) -> str:
+    """Para buscar dominios y RFC: NFKC (anchos completos), sin invisibles y con los puntos disfrazados («[.]»,
+    «(dot)», «[punto]», el punto ideográfico) vueltos puntos (`prepararDominios` del tablero)."""
+    return _PUNTOS.sub(".", _DISFRAZ.sub(".", _sin_invisibles(unicodedata.normalize("NFKC", texto))))
+
+
+def _rfc_canonico(rfc: str) -> str:
+    return _SEPARADORES.sub("", rfc).upper()
 
 
 def _palabras(texto: str) -> str:
@@ -115,19 +162,26 @@ def fugas_en(texto: str, prohibidos: Prohibidos, *, dominios_por_patron: bool = 
 
     - Dominio: con `dominios_por_patron`, cualquiera menos `gob.mx`; siempre, uno de `prohibidos` por nombre completo
       (o un subdominio suyo).
-    - RFC: el patrón (menos los `exentos`) o uno de `prohibidos`.
+    - RFC: el patrón (menos los `exentos`, comparados sin separadores) o uno de `prohibidos`.
     - Nombre: uno de `prohibidos` como palabras completas, sin acentos ni puntuación.
+
+    Dominios y RFC se buscan con los patrones de siempre sobre el texto tal cual y con los del tablero sobre el texto
+    preparado (`preparar`): basta con que uno los encuentre.
     """
     dominios, rfcs, largos, cortos, maximo = prohibidos._indice
     tipos = set()
-    for m in DOMINIO.finditer(texto):
-        nombre = m.group().lower()
+    listo = preparar(texto)
+    candidatos = {m.group().lower() for m in DOMINIO.finditer(texto)}
+    candidatos |= {m.group().lower() for m in DOMINIO_ESTRICTO.finditer(listo)}
+    for nombre in candidatos:
         etiquetas = nombre.split(".")
         if (dominios_por_patron and nombre != _PERMITIDO) or any(
                 ".".join(etiquetas[i:]) in dominios for i in range(len(etiquetas) - 1)):
             tipos.add("dominio")
-    if any(m.group().upper() not in exentos for m in RFC.finditer(texto)) or (
-            rfcs and not rfcs.isdisjoint(re.findall(r"[A-ZÑ&0-9]+", texto.upper()))):
+    encontrados = {m.group().upper() for m in RFC.finditer(texto)}
+    encontrados |= {_rfc_canonico(m.group()) for m in RFC_ESTRICTO.finditer(listo)}
+    fichas = set(re.findall(r"[A-ZÑ&0-9]+", texto.upper())) | set(re.findall(r"[A-ZÑ&0-9]+", listo.upper()))
+    if any(r not in exentos for r in encontrados) or (rfcs and not rfcs.isdisjoint(fichas | encontrados)):
         tipos.add("rfc")
     palabras = _palabras(texto)
     if palabras in cortos:
@@ -145,6 +199,8 @@ def acusaciones(texto: str) -> list[str]:
     for frase in EXCEPCIONES:
         t = t.replace(frase, " ")
     salida = [p for p in VOCABULARIO_PROHIBIDO if re.search(rf"\b{re.escape(p)}", t)]
+    salida += [p for p in SUBCADENAS_PROHIBIDAS if p in t and not any(p in s for s in salida)]
+    salida += [p for p in RAICES_PROHIBIDAS if re.search(rf"(?<!\w){re.escape(p)}", t)]
     if any(not _CANDIDATO.search(t[:m.start()]) for m in _CAMPANA.finditer(t)):
         salida.append("campana")
     return salida
@@ -226,7 +282,8 @@ def despejes(doc: dict) -> list[str]:
 
 def vocabulario_base() -> dict[str, frozenset[str]]:
     """Lo que hoy dicen los catálogos versionados: marcas, entidades, servicios estatales y el `nombre_publico` de
-    `emisores.csv` si ya existe. La Tarea 10 le suma las dependencias revisadas y las instituciones compradoras."""
+    `emisores.csv` si ya existe, y el nombre y las siglas de las filas revisadas del catálogo de dependencias
+    (`dependencias_gobmx.csv`, D31). El export le suma las instituciones compradoras de los contratos limpios."""
     marcas = yaml.safe_load((ESTATICOS / "marcas.yaml").read_text())
     estados = yaml.safe_load((ESTATICOS / "estados.yaml").read_text())
     emisores = ESTATICOS / "emisores.csv"
@@ -234,11 +291,16 @@ def vocabulario_base() -> dict[str, frozenset[str]]:
     if emisores.exists():
         with emisores.open(newline="") as f:
             cas = {fila["nombre_publico"] for fila in csv.DictReader(f) if fila.get("nombre_publico")}
+    catalogo = ESTATICOS / "dependencias_gobmx.csv"
+    revisadas = []
+    if catalogo.exists():
+        with catalogo.open(newline="", encoding="utf-8") as f:
+            revisadas = [fila for fila in csv.DictReader(f) if fila.get("estado_revision") == "revisado"]
     return {
         "marca": frozenset(m["id"] for m in marcas["marcas"]),
         "ca": frozenset(cas),
-        "dependencia": frozenset(),
-        "siglas": frozenset(),
+        "dependencia": frozenset(fila["nombre"] for fila in revisadas if fila["nombre"]),
+        "siglas": frozenset(fila["siglas"] for fila in revisadas if fila["siglas"]),
         "cve": frozenset(e["clave"] for e in estados["estados"]),
         "servicio": frozenset(estados["servicios_estatales"]),
     }
@@ -272,6 +334,34 @@ def _cerradas(nodo, ruta: str = "") -> Iterator[tuple[str, str, object]]:
             yield from _cerradas(valor, f"{ruta}[{i}]")
 
 
+def _kpis_coherentes(doc: dict) -> list[str]:
+    """La unidad decide el tipo del valor (en el esquema): un KPI de casos con unidad de operación saldría sin
+    suprimir. `entradas`/`errores` solo para las métricas de operación; `por_ciento` solo para `celdas_ocultas_pct.*`
+    (auditoría I5)."""
+    problemas = []
+    for i, k in enumerate(doc.get("kpis") or []):
+        if not isinstance(k, dict):
+            continue
+        id_, unidad = str(k.get("id", "")), k.get("unidad")
+        if (unidad in UNIDADES_OPERACION) != (id_ in KPI_OPERACION) or \
+                (unidad == "por_ciento") != id_.startswith(KPI_POR_CIENTO):
+            problemas.append(f"kpis[{i}]: unidad que no corresponde al indicador")
+    return problemas
+
+
+def _q5_sin_repetidos(doc: dict) -> list[str]:
+    """Un renglón por conjunto, situación y momento: un renglón repetido podría ser la unión de los dos conjuntos."""
+    vistos, problemas = set(), []
+    for i, f in enumerate(doc.get("consulta_5") or []):
+        if not isinstance(f, dict):
+            continue
+        clave = (f.get("dependencia"), f.get("conjunto"), f.get("situacion"), f.get("momento"))
+        if clave in vistos:
+            problemas.append(f"consulta_5[{i}]: renglón repetido")
+        vistos.add(clave)
+    return problemas
+
+
 @cache
 def _validador() -> Draft202012Validator:
     return Draft202012Validator(json.loads(ESQUEMA.read_text()))
@@ -293,6 +383,7 @@ def validar(doc: dict, prohibidos: Prohibidos | None = None,
         # la clave de primer nivel `sintetico` es del contrato, no un rastro del ejemplo
         if not sintetico and ruta != "sintetico" and ("sintetic" in t or "de ejemplo" in t):
             problemas.append(f"{ruta}: rastro del ejemplo sintético")
+    problemas += _kpis_coherentes(doc) + _q5_sin_repetidos(doc)
     permitido = dict(vocabulario if vocabulario is not None else vocabulario_base())
     for ruta, clave, valor in _cerradas(doc):
         validos = permitido.get(clave, frozenset()) | ESPECIALES.get(clave, set())

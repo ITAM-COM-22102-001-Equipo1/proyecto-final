@@ -1,4 +1,4 @@
-"""Export de `publico/agregados.json` (Plan 3, Tarea 10a: KPIs, consultas 1 a 3 y mapa; spec §5.7).
+"""Export de `publico/agregados.json` (Plan 3, Tarea 10: KPIs, las 5 consultas y el mapa; spec §5.7).
 
     ~/.local/bin/uv run --env-file .env python -m analisis.exportar_agregados --privado datos/privado/consultas.json \\
         --limpios datos/privado/limpios --commit "$(cat VERSION_CODIGO)" --salida publico/agregados.json
@@ -13,7 +13,11 @@ reporte Markdown, que sale del JSON ya suprimido, nunca de los crudos.
   señales), donde el total de una entidad puede venir ya oculto por su propia fila.
 - Las series (`marcas_por_dia` y `consulta_2`, por día UTC, D38) juntan las marcas chicas en «Otras marcas»; si
   más de la mitad de sus celdas siguen ocultas, bajan a un punto por régimen.
-- Las consultas 4 y 5 son de la Tarea 10b: hasta entonces salen como lista vacía y su nota lo dice.
+- Consulta 4: solo las dependencias de la APF con dominio revisado, por nombre; las demás, juntas en «Dependencias
+  sin dominio revisado» con sus contratos y sin subdominios (sus proveedores distintos salen de los limpios y deben
+  cuadrar con el grafo). Consulta 5: solo la cifra nacional, en dos conjuntos (TI y fuera de TI) que no se traslapan
+  y cuya unión nunca se publica (D40).
+- `fuentes` sale del manifiesto de descargas, por nombre y sin dirección.
 
 Por pantalla solo salen rutas, conteos por la celda y el tipo de cada problema con su bloque. El valor que disparó
 una fuga va solo a `datos/privado/fuga.txt`. `main` nunca llama a git: el commit llega por `--commit`.
@@ -29,15 +33,17 @@ import sys
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 
 import yaml
 
-from analisis.consultas import (PREGUNTAS, REVISION, UMBRAL_REVISION, Resultados, cargar_revision, leer,
-                                resumen_campanas, revision_pendiente)
-from analisis.contrato import (OTRAS, OTRAS_MARCAS, RAIZ, VERSION_CONTRATO, Prohibidos, _cadenas, fugas_en,
-                               normalizar, validar, vocabulario_base)
-from analisis.supresion import CELDA_MINIMA, SUPRIMIDA, Conteo, celda, despejadas, fila, grupo
+from analisis.consultas import (CENTAVO, PREGUNTAS, REVISION, SIN_DEPENDENCIA_CLAVE, UMBRAL_REVISION, FilaQ4, GastoTI,
+                                Resultados, cargar_revision, gasto_ti, leer, resumen_campanas, revision_pendiente)
+from analisis.contrato import (OTRAS, OTRAS_MARCAS, RAIZ, SIN_DEPENDENCIA, SIN_REVISAR, VERSION_CONTRATO, Prohibidos,
+                               _cadenas, fugas_en, normalizar, validar, vocabulario_base)
+from analisis.supresion import CELDA_MINIMA, SUPRIMIDA, Conteo, celda, despejadas, fila, grupo, monto
+from procesamiento.descargas import MANIFIESTO
 from procesamiento.emisores import EMISORES, leer_mapa
 from procesamiento.estaticos import DEPENDENCIAS, cargar_dependencias, cargar_poblacion
 
@@ -47,7 +53,7 @@ SALIDA = RAIZ / "publico" / "agregados.json"
 RESULTADOS = RAIZ / "pruebas" / "resultados"
 NOTAS_LLANAS = ANALISIS / "notas_llanas.yaml"
 FUENTE_POBLACION = "INEGI, Censo de Población y Vivienda 2020"
-CONTRATOS_CSV = "contratos_ti.csv"
+CONTRATOS_CSV, LISTA_CSV = "contratos_ti.csv", "lista69b.csv"
 DIAS_TENDENCIA = 21  # con menos días completos en un régimen, la consulta 2 no alcanza para hablar de tendencia
 _COMMIT = re.compile(r"[0-9a-f]{40}")
 
@@ -59,7 +65,6 @@ LAG = ("El último día sigue llenándose: entre el inicio de vigencia de un cer
 DETECTADO_EN = "detectado_en es el inicio de vigencia del certificado, no la fecha en que se vio."
 FRASE_Q3 = ("la tasa refleja el volumen de emisión automática de cada CA, no su conducta; una CA no revisa el "
             "contenido del sitio")
-NO_PUBLICADA = "esta consulta todavía no se publica en esta versión del archivo."
 
 
 @dataclass(frozen=True)
@@ -238,7 +243,195 @@ def _estados(r: Resultados, poblacion: dict[str, int]) -> tuple[dict, Conteo]:
                     "subdominios_gobmx_estatal": total_estatal}
 
 
+# --- consulta 4 (André, 13-dic: solo las dependencias con dominio revisado) ------------------------------------
+
+def gasto_sin_revisar(filas: Iterable[FilaQ4], contratos: Iterable[dict]) -> GastoTI | None:
+    """El gasto de TI de las dependencias APF sin dominio revisado, juntas: contratos, proveedores DISTINTOS (un
+    proveedor que gana en dos de ellas cuenta una vez: la suma de los de cada renglón contaría de más), proveedores
+    con contratos en pesos y monto. Sale del oráculo `consultas.gasto_ti` sobre los contratos limpios (`clave`,
+    `rfc`, `importe_mxn`) de esas claves. None si no hay dependencias fuera de la tabla.
+
+    Lanza ValueError si los contratos o el monto no cuadran con los renglones del grafo (los limpios no son los que
+    se cargaron): sin eso, el renglón mezclaría dos corridas."""
+    claves = {f.clave: f for f in filas if f.dominios_revisados == 0 and f.clave != SIN_DEPENDENCIA_CLAVE}
+    if not claves:
+        return None
+    propios = [{**c, "clave": "grupo", "siglas": "", "dependencia": SIN_REVISAR}
+               for c in contratos if c["clave"] in claves]
+    limpio = gasto_ti(propios).get("grupo") or GastoTI("", SIN_REVISAR, 0, 0, 0, Decimal(0))
+    del_grafo = sum(f.contratos_ti for f in claves.values())
+    importe = sum((f.monto_ti_mxn for f in claves.values()), Decimal(0))
+    # el grafo guarda el importe como float: cada suma por dependencia puede traer menos de un centavo de error
+    if limpio.contratos != del_grafo or abs(limpio.monto_mxn - importe) > CENTAVO * (len(claves) + 1):
+        raise ValueError("los contratos limpios no cuadran con la consulta 4 (dependencias sin dominio revisado)")
+    return GastoTI("", SIN_REVISAR, del_grafo, limpio.proveedores, limpio.proveedores_mxn, importe)
+
+
+def _consulta_4(r: Resultados, sin_revisar: GastoTI | None) -> tuple[list[dict], dict[str, Conteo], dict]:
+    """Renglones públicos de la consulta 4, sus dos totales (KPI) y datos para la nota.
+
+    - Solo las dependencias APF con al menos un dominio revisado, por nombre (el orden no depende de los conteos, así
+      no deja acotar una celda oculta entre sus vecinas). Siglas vacías → null.
+    - Las que no tienen dominio revisado van juntas en «Dependencias sin dominio revisado»: sus contratos, sus
+      proveedores distintos y su monto, con los subdominios en null (nadie buscó sus dominios: 0 diría «no creó
+      subdominios»). Así los contratos siguen sumando el KPI sin publicar un 0 que no se midió.
+    - «Sin dependencia asignada» al final, con sus subdominios y sin contratos.
+    - Subdominios y contratos pasan por `grupo` contra su KPI; proveedores por `celda`; el monto sale con 5 o más
+      proveedores con contratos en pesos (otra moneda no aporta al monto)."""
+    filas = r.consulta_4
+    revisadas = sorted((f for f in filas if f.dominios_revisados > 0 and f.clave != SIN_DEPENDENCIA_CLAVE),
+                       key=lambda f: (normalizar(f.dependencia), f.clave))
+    fuera = [f for f in filas if f.dominios_revisados == 0 and f.clave != SIN_DEPENDENCIA_CLAVE]
+    sin_dep = next((f for f in filas if f.clave == SIN_DEPENDENCIA_CLAVE), None)
+    if fuera and sin_revisar is None:
+        raise ValueError("falta el gasto de las dependencias sin dominio revisado (proveedores distintos, de los "
+                         "contratos limpios)")
+    renglones: list[tuple[str, dict]] = []  # (clave interna, renglón crudo)
+    for f in revisadas:
+        renglones.append((f.clave, {"dependencia": f.dependencia, "siglas": f.siglas or None, "sub": f.subdominios,
+                                    "contratos": f.contratos_ti, "prov": f.proveedores_ti,
+                                    "monto": monto(f.monto_ti_mxn, f.proveedores_ti_mxn)}))
+    if fuera:
+        g = sin_revisar
+        renglones.append(("__sin_revisar", {"dependencia": SIN_REVISAR, "siglas": None, "sub": None,
+                                            "contratos": g.contratos, "prov": g.proveedores,
+                                            "monto": monto(g.monto_mxn, g.proveedores_mxn)}))
+    if sin_dep is not None:
+        renglones.append((SIN_DEPENDENCIA_CLAVE, {"dependencia": SIN_DEPENDENCIA, "siglas": None,
+                                                  "sub": sin_dep.subdominios, "contratos": sin_dep.contratos_ti,
+                                                  "prov": sin_dep.proveedores_ti,
+                                                  "monto": monto(sin_dep.monto_ti_mxn, sin_dep.proveedores_ti_mxn)}))
+    sub, total_sub = _desglose({k: x["sub"] for k, x in renglones if x["sub"] is not None})
+    contratos, total_contratos = _desglose({k: x["contratos"] for k, x in renglones})
+    salida = []
+    for k, x in renglones:
+        prov = celda(x["prov"])
+        salida.append({"dependencia": x["dependencia"], "siglas": x["siglas"],
+                       "subdominios": sub[k] if x["sub"] is not None else None, "contratos_ti": contratos[k],
+                       "proveedores_ti": prov,
+                       "monto_ti_mxn": x["monto"] if _entero(prov) and prov >= CELDA_MINIMA else None})
+    info = {"revisadas": len(revisadas), "fuera": len(fuera)}
+    return salida, {"subdominios_gobmx": total_sub, "contratos_ti": total_contratos}, info
+
+
+def _celdas_q4(filas: list[dict]) -> list[object]:
+    """Celdas que podrían publicarse: subdominios (menos el null del renglón sin revisar, que no se midió),
+    contratos, proveedores y los montos de los renglones con contratos."""
+    return [*(f["subdominios"] for f in filas if f["dependencia"] != SIN_REVISAR),
+            *(f["contratos_ti"] for f in filas), *(f["proveedores_ti"] for f in filas),
+            *(f["monto_ti_mxn"] for f in filas if f["contratos_ti"] != 0)]
+
+
+# --- consulta 5 (D40 opción 1: solo nacional; dos conjuntos que no se traslapan) ---------------------------------
+
+FRASE_MONTO = "menos de 5 proveedores; no se publica el monto"
+NOMBRE_CONJUNTO = {"ti": "Contratos APF de TI", "fuera_ti": "Contratos APF fuera de TI"}
+
+
+def _consulta_5(r: Resultados) -> list[dict]:
+    """Los renglones crudos, cada uno con su conjunto. Ninguno es la unión de los dos conjuntos ni hay total de un
+    conjunto: cada celda pasa sola por `celda`. El monto sale con 5 o más proveedores con contratos en pesos; la
+    proporción del gasto en TI, solo en el conjunto de TI y solo si el monto sale."""
+    if r.consulta_5 is None:
+        return []
+    salida = []
+    for f in r.consulta_5.filas:
+        contratos, prov = celda(f.contratos), celda(f.proveedores)
+        importe = monto(f.monto_mxn, f.proveedores_mxn) if _entero(prov) and prov >= CELDA_MINIMA else None
+        proporcion = None
+        if f.conjunto == "ti" and importe is not None and f.gasto_ti_mxn:
+            proporcion = round(float(f.monto_mxn / f.gasto_ti_mxn), 4)
+        salida.append({"dependencia": f.dependencia, "conjunto": f.conjunto, "situacion": f.situacion,
+                       "momento": f.momento, "contratos": contratos, "proveedores": prov, "monto_mxn": importe,
+                       "proporcion_gasto_ti": proporcion})
+    return salida
+
+
+def _celdas_q5(filas: list[dict]) -> list[object]:
+    """Contratos y proveedores siempre; monto solo con contratos; proporción solo en TI y con contratos."""
+    return [*(f["contratos"] for f in filas), *(f["proveedores"] for f in filas),
+            *(f["monto_mxn"] for f in filas if f["contratos"] != 0),
+            *(f["proporcion_gasto_ti"] for f in filas if f["conjunto"] == "ti" and f["contratos"] != 0)]
+
+
+# --- fuentes ---------------------------------------------------------------------------------------------------
+
+NOMBRES_FUENTES = {
+    "69b": ("lista69b", "Listado completo del artículo 69-B del Código Fiscal de la Federación, SAT, con las fechas "
+                        "de publicación en el DOF"),
+    **{f"contratos_{a}": (f"contratos_{a}", f"Contratos de la Administración Pública Federal {a}, "
+                                            f"{'CompraNet' if a < 2025 else 'ComprasMX'}, datos abiertos")
+       for a in (2023, 2024, 2025, 2026)},
+}
+
+
+def fuentes_de(manifiesto: Path, corte_69b: date) -> list[dict]:
+    """`fuentes` del contrato: la 69-B y los contratos de 2023 a 2026, por nombre y nunca por dirección (la del
+    manifiesto no sale). Cada una con su última descarga (`descargas.ultima`, la misma que usó la limpieza) y su
+    sha256. El corte de la 69-B es el de su preámbulo; el de los contratos, el día de la descarga (son datos abiertos
+    que se actualizan sin fecha de corte). Lanza KeyError si una falta en el manifiesto."""
+    from procesamiento.descargas import ultima
+
+    salida = []
+    for nombre, (id_, texto) in NOMBRES_FUENTES.items():
+        d = ultima(nombre, manifiesto)
+        descargado = datetime.fromisoformat(d.fecha)
+        salida.append({"id": id_, "nombre": texto,
+                       "corte": (corte_69b if nombre == "69b" else descargado.astimezone(timezone.utc).date())
+                       .isoformat(), "descargado": _z(descargado), "sha256": d.sha256})
+    return salida
+
+
 # --- notas -----------------------------------------------------------------------------------------------------
+
+def _nota_q4(r: Resultados, info: dict, revisadas_catalogo: int) -> str:
+    v = r.ventana_gob_mx
+    if not r.consulta_4:
+        return ("Subdominios de gob.mx con certificado nuevo por dependencia, frente a sus contratos de TI: sin "
+                "renglones en esta corrida.")
+    return (f"Subdominios de gob.mx con certificado nuevo en la ventana (del {str(v.get('desde', ''))[:10]} al "
+            f"{str(v.get('hasta', ''))[:10]}), por dependencia de la APF, junto a sus contratos de TI de 2023 a 2026. "
+            "Las dos cifras van juntas, nunca como cociente: la ventana es de semanas y el gasto, de cuatro años. "
+            f"La tabla trae solo las {info['revisadas']} dependencias de la APF con al menos un dominio revisado: el "
+            f"equipo revisó a mano {revisadas_catalogo} filas del catálogo de dominios de gob.mx (de la APF y de los "
+            "gobiernos estatales). Sus subdominios son los de sus dominios revisados, sin el comodín y cada uno una "
+            "vez. Las dependencias fuera de la tabla no tienen dominio revisado: sus contratos de TI van juntos en "
+            f"{SIN_REVISAR} ({celda(info['fuera'])} dependencias), con los subdominios en blanco (no revisado), "
+            "porque nadie buscó sus dominios y un 0 diría que no crearon ninguno. Sin dependencia asignada son los "
+            "subdominios de dominios de gob.mx sin fila revisada: sobre todo organismos municipales y estatales, y "
+            "dependencias federales sin revisar; no lleva contratos. Los subdominios de los gobiernos estatales "
+            "van en la capa aparte del mapa. Proveedores: personas morales distintas (un contrato de persona física "
+            "no tiene proveedor). El monto, en pesos, solo se publica con 5 o más proveedores con contratos en "
+            "pesos; los contratos en otra moneda se cuentan pero no se suman. No tener subdominios propios no "
+            "indica ninguna irregularidad.")
+
+
+def _nota_q5(r: Resultados) -> str:
+    c = r.consulta_5
+    if c is None:
+        return ("Gasto en contratos con proveedores (personas morales) listados en la 69-B: sin renglones en esta "
+                "corrida.")
+    nulo = all(f.contratos == 0 for f in c.filas if f.conjunto == "ti")
+    texto = ("Gasto en contratos de la APF de 2023 a 2026 con proveedores (personas morales) que aparecen en el "
+             "listado del artículo 69-B del Código Fiscal de la Federación, solo la cifra nacional, en dos conjuntos "
+             f"que no se traslapan: {NOMBRE_CONJUNTO['ti']} y {NOMBRE_CONJUNTO['fuera_ti']}. ")
+    if nulo:
+        texto += ("En el conjunto de TI no hubo ningún contrato con un proveedor definitivo o presunto del "
+                  "listado: es un resultado nulo, y se publica como tal. ")
+    texto += ("Definitivo: el proveedor tiene una publicación como definitivo y ninguna como desvirtuado ni como "
+              "sentencia favorable; los que tienen Desvirtuado o Sentencia Favorable no cuentan. Presunto va aparte: "
+              "presunto no es definitivo. Antes y después comparan la fecha del contrato (la de firma o, si falta, "
+              "la de inicio) con la del listado (para el definitivo, su publicación en el DOF o, si falta, en la "
+              "página del SAT; para el presunto, la de la presunción): describen fechas, nada más, y el listado "
+              "puede estar impugnado. Sin fecha: el proveedor no tiene fecha de listado. El cruce es solo por RFC "
+              "exacto y cubre solo personas morales: "
+              f"{celda(c.contratos_ti_sin_rfc)} contratos de TI no llevan RFC ni nombre (persona física o RFC no "
+              "válido) y no se cruzan. Proveedores: personas morales distintas en cada renglón. El monto, en pesos, "
+              f"sale solo con 5 o más proveedores con contratos en pesos; si no, {FRASE_MONTO}. La proporción del "
+              "gasto en TI (el monto entre todo el gasto en TI de la APF en esos años) solo va en el conjunto de TI "
+              "y sale en blanco si el monto no se publica.")
+    return texto
+
 
 def _rebajas(lim: dict) -> str:
     llave = int(lim.get("rebajadas_por_llave_compartida", 0))
@@ -310,9 +503,8 @@ def _notas(r: Resultados, doc: dict, info: dict) -> dict[str, str]:
                        "menos de 100 mil entradas o si su conteo está oculto. Las autoridades con menos de 5 "
                        "certificados con señal se juntan en Otras; sin_mapa son emisores que todavía no tienen nombre "
                        f"público. Ojo: {FRASE_Q3}."),
-        "consulta_4": f"Subdominios de gob.mx con certificado nuevo por dependencia, frente a sus contratos de TI: "
-                      f"{NO_PUBLICADA}",
-        "consulta_5": f"Gasto en contratos con proveedores (personas morales) listados en la 69-B: {NO_PUBLICADA}",
+        "consulta_4": _nota_q4(r, info["c4"], info["catalogo_revisado"]),
+        "consulta_5": _nota_q5(r),
         "estados": ("El mapa dice a qué estado apuntan las señales, no desde dónde operan ni dónde hay víctimas. "
                     "Nivel 1: la señal imita un dominio oficial estatal. Nivel 2: el nombre trae un estado junto con "
                     f"un servicio estatal. Las demás ({doc['estados']['sin_estado']}) quedan sin estado. Cada dominio "
@@ -338,6 +530,14 @@ def _llanas(ruta: Path) -> dict[str, str]:
 
 # --- armado ----------------------------------------------------------------------------------------------------
 
+def _filas_revisadas(ruta: Path = DEPENDENCIAS) -> int:
+    """Filas que André revisó a mano en el catálogo de dependencias (D31)."""
+    if not ruta.exists():
+        return 0
+    with ruta.open(newline="", encoding="utf-8") as f:
+        return sum(x.get("estado_revision") == "revisado" for x in csv.DictReader(f))
+
+
 def _nombres_marcas(cat) -> dict[str, str]:
     if cat is None:
         from deteccion.catalogo import cargar_catalogo
@@ -348,9 +548,13 @@ def _nombres_marcas(cat) -> dict[str, str]:
 
 def armar(r: Resultados, meta: Meta, poblacion: dict[str, int], preguntas: dict[str, str], *,
           revision: list[dict] | None = None, notas_llanas: Path = NOTAS_LLANAS, validacion: dict | None = None,
-          cat=None) -> dict:
+          cat=None, sin_revisar: GastoTI | None = None, fuentes: list[dict] | None = None,
+          catalogo_revisado: int | None = None) -> dict:
     """El documento del contrato, ya suprimido. `revision` = los veredictos de D32 (por omisión, los del archivo
-    versionado). `validacion` (D41) queda en None mientras no haya muestra etiquetada."""
+    versionado). `validacion` (D41) queda en None mientras no haya muestra etiquetada. `sin_revisar` = el gasto de
+    las dependencias sin dominio revisado (`gasto_sin_revisar`, desde los limpios); hace falta si la consulta 4 trae
+    alguna. `fuentes` = el bloque `fuentes` (`fuentes_de`). `catalogo_revisado` = filas revisadas del catálogo de
+    dependencias, para la nota de la consulta 4 (por omisión, las del archivo versionado)."""
     revision = cargar_revision(REVISION) if revision is None else list(revision)
     nombres = _nombres_marcas(cat)
     rids = [x.id for x in r.regimenes]
@@ -360,6 +564,9 @@ def armar(r: Resultados, meta: Meta, poblacion: dict[str, int], preguntas: dict[
     consulta_1, info["c1"] = _consulta_1(r, revision)
     consulta_3, totales_q3 = _consulta_3(r)
     estados, totales = _estados(r, poblacion)
+    consulta_4, totales_q4, info["c4"] = _consulta_4(r, sin_revisar)
+    consulta_5 = _consulta_5(r)
+    info["catalogo_revisado"] = _filas_revisadas() if catalogo_revisado is None else catalogo_revisado
     hasta_corrida = r.ventana_gob_mx.get("hasta")
     niveles = sorted(n for n, c in (r.limpieza.get("por_nivel") or {}).items() if c) or ["senal"]
     regimenes = [{"id": x.id, "desde": _z(x.desde),
@@ -382,14 +589,20 @@ def armar(r: Resultados, meta: Meta, poblacion: dict[str, int], preguntas: dict[
         {"id": "subdominios_gobmx_estatal", "nombre": "Subdominios estatales de gob.mx nuevos",
          "valor": totales["subdominios_gobmx_estatal"], "unidad": "subdominios"},
     ]
+    if consulta_4:  # sin renglones de la consulta 4, sus KPI no salen
+        kpis += [{"id": "subdominios_gobmx", "nombre": "Subdominios de gob.mx con certificado nuevo",
+                  "valor": totales_q4["subdominios_gobmx"], "unidad": "subdominios"},
+                 {"id": "contratos_ti", "nombre": "Contratos de TI de la APF, 2023 a 2026",
+                  "valor": totales_q4["contratos_ti"], "unidad": "contratos"}]
     doc = {
         "version": VERSION_CONTRATO, "sintetico": meta.sintetico, "generado": _z(meta.generado),
         "fuente_commit": meta.fuente_commit, "regimenes": regimenes,
         "ventana_gob_mx": {"desde": r.ventana_gob_mx.get("desde"), "hasta": hasta_corrida, "zona": "UTC"},
-        "fuentes": [],  # 69-B y contratos llegan con las consultas 4 y 5 (Tarea 10b)
+        "fuentes": list(fuentes or []),
         "notas": [], "preguntas": {k: preguntas[k] for k in ("1", "2", "3", "4", "5")}, "kpis": kpis,
         "validacion": validacion, "marcas_por_dia": marcas_por_dia, "consulta_1": consulta_1,
-        "consulta_2": consulta_2, "consulta_3": consulta_3, "consulta_4": [], "consulta_5": [], "estados": estados,
+        "consulta_2": consulta_2, "consulta_3": consulta_3, "consulta_4": consulta_4, "consulta_5": consulta_5,
+        "estados": estados,
     }
     celdas = {
         "marcas_por_dia": [v for s in marcas_por_dia["series"] for v in s["puntos"]],
@@ -403,6 +616,10 @@ def armar(r: Resultados, meta: Meta, poblacion: dict[str, int], preguntas: dict[
                     estados["sin_estado"], *(x["n"] for x in estados["por_servicio"]),
                     *(x["n"] for x in estados["gobmx_estatal"])],
     }
+    if consulta_4:
+        celdas["consulta_4"] = _celdas_q4(consulta_4)
+    if consulta_5:
+        celdas["consulta_5"] = _celdas_q5(consulta_5)
     kpis += [{"id": f"celdas_ocultas_pct.{b}", "nombre": f"Celdas ocultas en {b}", "valor": _pct(*_ocultos(v)),
               "unidad": "por_ciento"} for b, v in celdas.items()]
     llanas = _llanas(notas_llanas)
@@ -424,7 +641,7 @@ def _tabla(encabezado: list[str], filas: Iterable[Iterable[object]]) -> list[str
 def reporte(doc: dict) -> str:
     """El reporte Markdown de las consultas, armado solo desde el documento ya suprimido y validado."""
     notas = {n["id"]: n["texto"] for n in doc["notas"]}
-    lineas = [f"# Consultas 1 a 3 y mapa por estado ({doc['generado'][:10]})", "",
+    lineas = [f"# Consultas 1 a 5 y mapa por estado ({doc['generado'][:10]})", "",
               f"Contrato {doc['version']}; código {doc['fuente_commit']}; generado {doc['generado']}. Sale del "
               "archivo de agregados ya suprimido: «<5» = de 1 a 4; «x» = 5 o más, oculto para que no se despeje "
               "otra celda; «—» = no se publica.", "", "## Indicadores", ""]
@@ -459,8 +676,19 @@ def reporte(doc: dict) -> str:
     lineas += _tabla(["servicio estatal", "señales"], ((x["servicio"], x["n"]) for x in e["por_servicio"]))
     lineas += _tabla(["entidad (clave)", "subdominios estatales de gob.mx"],
                      ((x["cve"], x["n"]) for x in e["gobmx_estatal"]))
-    lineas += [notas["estados"], "", "## Consultas 4 y 5", "", notas["consulta_4"], "", notas["consulta_5"], "",
-               "## Validación del detector", "", notas["validacion"], ""]
+    lineas += [notas["estados"], "", "## Subdominios de gob.mx y contratos de TI (pregunta 4)", "",
+               doc["preguntas"]["4"], ""]
+    lineas += _tabla(["dependencia", "siglas", "subdominios", "contratos de TI", "proveedores", "monto (MXN)"],
+                     ((f["dependencia"], f["siglas"], "no revisado" if f["dependencia"] == SIN_REVISAR else
+                       f["subdominios"], f["contratos_ti"], f["proveedores_ti"], f["monto_ti_mxn"])
+                      for f in doc["consulta_4"]))
+    lineas += [notas["consulta_4"], "", "## Proveedores en la lista 69-B (pregunta 5)", "", doc["preguntas"]["5"], ""]
+    lineas += _tabla(["conjunto", "situación", "momento", "contratos", "proveedores", "monto (MXN)",
+                      "proporción del gasto en TI"],
+                     ((NOMBRE_CONJUNTO.get(f["conjunto"], f["conjunto"]), f["situacion"], f["momento"],
+                       f["contratos"], f["proveedores"], f["monto_mxn"], f["proporcion_gasto_ti"])
+                      for f in doc["consulta_5"]))
+    lineas += [notas["consulta_5"], "", "## Validación del detector", "", notas["validacion"], ""]
     return "\n".join(lineas)
 
 
@@ -510,8 +738,8 @@ def vocabulario(emisores: Path, dependencias: Path, limpios: Path) -> dict[str, 
     base = dict(vocabulario_base())
     base["ca"] = frozenset(nombre for _, nombre in leer_mapa(emisores).values())
     revisadas = cargar_dependencias(dependencias, solo_revisadas=True).values() if dependencias.exists() else []
-    deps = {d.nombre for d in revisadas if d.nombre}
-    siglas = {d.siglas for d in revisadas if d.siglas}
+    deps = set(base["dependencia"]) | {d.nombre for d in revisadas if d.nombre}
+    siglas = set(base["siglas"]) | {d.siglas for d in revisadas if d.siglas}
     if (limpios / CONTRATOS_CSV).exists():
         with (limpios / CONTRATOS_CSV).open(newline="", encoding="utf-8") as f:
             for x in csv.DictReader(f):
@@ -562,6 +790,8 @@ def main(argv: list[str] | None = None, *, sesion=None, raiz_privada: Path = PRI
     args.add_argument("--emisores", type=Path, default=EMISORES)
     args.add_argument("--dependencias", type=Path, default=DEPENDENCIAS)
     args.add_argument("--notas-llanas", type=Path, default=NOTAS_LLANAS)
+    args.add_argument("--manifiesto", type=Path, default=MANIFIESTO,
+                      help="manifiesto de descargas (fuentes: nombre, corte, fecha y sha256; nunca la dirección)")
     opciones = args.parse_args(argv)
     commit = opciones.commit or ""
     if not opciones.sintetico and not _COMMIT.fullmatch(commit):
@@ -594,9 +824,25 @@ def main(argv: list[str] | None = None, *, sesion=None, raiz_privada: Path = PRI
     excepciones = len(_instituciones(opciones.limpios, opciones.dependencias)
                       & frozenset(normalizar(n) for n in _proveedores(opciones.limpios)))
     preguntas = {str(k): v for k, v in (yaml.safe_load(opciones.preguntas.read_text(encoding="utf-8")) or {}).items()}
+    try:
+        sin_revisar = gasto_sin_revisar(r.consulta_4, contratos_limpios(opciones.limpios))
+    except ValueError as error:
+        print(f"ALTO: {error}; no se escribe nada", file=sys.stderr)
+        return 1
+    corte = corte_69b(opciones.limpios)
+    if corte is None and not opciones.sintetico:
+        print("ALTO: los limpios no traen la fecha de corte de la 69-B (lista69b.csv); no se escribe nada",
+              file=sys.stderr)
+        return 1
+    try:
+        fuentes = [] if corte is None else fuentes_de(opciones.manifiesto, corte)
+    except (OSError, KeyError, ValueError) as error:
+        print(f"ALTO: {type(error).__name__} al leer las fuentes del manifiesto; no se escribe nada", file=sys.stderr)
+        return 1
     meta = Meta(datetime.now(timezone.utc), commit if commit else "0" * 40, opciones.sintetico)
     doc = armar(r, meta, cargar_poblacion(), preguntas, revision=revision, notas_llanas=opciones.notas_llanas,
-                cat=cat)
+                cat=cat, sin_revisar=sin_revisar, fuentes=fuentes, catalogo_revisado=_filas_revisadas(
+                    opciones.dependencias))
     problemas = validar(doc, prohibidos, vocabulario(opciones.emisores, opciones.dependencias, opciones.limpios))
     if problemas:
         for bloque, tipo in sorted({_bloque(p) for p in problemas}):
@@ -617,6 +863,28 @@ def main(argv: list[str] | None = None, *, sesion=None, raiz_privada: Path = PRI
     print(f"agregados → {opciones.salida} (y su .sha256); reporte → {destino}; proveedores con nombre de institución "
           f"(excepción por aprobar): {celda(excepciones)}")
     return 0
+
+
+def contratos_limpios(limpios: Path) -> list[dict]:
+    """Los contratos de TI limpios con lo que necesita `gasto_sin_revisar`: clave de institución, RFC (None si es
+    persona física o no válido) e importe en pesos (None en otra moneda, D30 ii). Lista vacía si no están."""
+    ruta = limpios / CONTRATOS_CSV
+    if not ruta.exists():
+        return []
+    with ruta.open(newline="", encoding="utf-8") as f:
+        return [{"clave": x.get("clave_institucion") or "", "rfc": x.get("rfc") or None,
+                 "importe_mxn": Decimal(x["importe"]) if x.get("moneda") == "MXN" and x.get("importe") else None}
+                for x in csv.DictReader(f)]
+
+
+def corte_69b(limpios: Path) -> date | None:
+    """La fecha de corte de la 69-B (la de su preámbulo, que la limpieza copia en cada fila de lista69b.csv)."""
+    ruta = limpios / LISTA_CSV
+    if not ruta.exists():
+        return None
+    with ruta.open(newline="", encoding="utf-8") as f:
+        primera = next(csv.DictReader(f), None)
+    return date.fromisoformat(primera["corte"]) if primera and primera.get("corte") else None
 
 
 def _proveedores(limpios: Path) -> frozenset[str]:

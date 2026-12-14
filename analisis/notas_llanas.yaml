@@ -33,6 +33,16 @@ consulta_3:
   opciones:
     - "Qué autoridades certificadoras emitieron más certificados con señal, en proporción a todo lo que emiten. Emitir mucho en automático no quiere decir actuar mal."
     - "Es como ver qué imprentas hicieron más letreros parecidos, contra todo lo que imprimen: la imprenta no revisa qué dice cada letrero."
+consulta_4:
+  elegida: null
+  opciones:
+    - "Cuántas direcciones nuevas bajo gob.mx abrió cada dependencia federal en estas semanas, junto a lo que gastó en tecnología en cuatro años. Solo salen las dependencias cuyos dominios revisamos a mano; de las demás no sabemos cuántas abrieron."
+    - "Es como contar las ventanillas nuevas de cada oficina junto a su presupuesto de computadoras: solo contamos las oficinas cuyo edificio ya ubicamos. Abrir pocas ventanillas no es una falla."
+consulta_5:
+  elegida: null
+  opciones:
+    - "Cuánto dinero público fue a empresas que aparecen en la lista del artículo 69-B del SAT, separado en compras de tecnología y en el resto. Aparecer como presunto no es lo mismo que aparecer como definitivo."
+    - "Es como revisar si alguna de las empresas a las que se les compró aparece en la lista del SAT, y si el contrato fue antes o después de que la listaran. La fecha solo dice cuándo, no quién se equivocó."
 estados:
   elegida: null
   opciones:

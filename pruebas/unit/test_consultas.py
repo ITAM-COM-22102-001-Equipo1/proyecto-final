@@ -824,7 +824,8 @@ def test_preguntas_propuestas_pasan_el_vocabulario():
         assert acusaciones(texto) == [], n
         assert fugas_en(texto, vacio, dominios_por_patron=True) == [], n
     assert "candidatos a campaña" in preguntas["1"]
-    assert "# propuesta (D34)" in PREGUNTAS.read_text()
+    # D34, decidida por André el 13-dic: el encabezado ya no dice «propuesta».
+    assert "decididas por André el 13-dic" in PREGUNTAS.read_text() and "propuesta" not in PREGUNTAS.read_text()
     # D38, decidida por André el 13-dic: la pregunta 2 va día a día.
     assert preguntas["2"] == ("¿Cómo cambia, día a día y dentro de cada régimen del detector, el número de dominios "
                               "con señal por marca?")

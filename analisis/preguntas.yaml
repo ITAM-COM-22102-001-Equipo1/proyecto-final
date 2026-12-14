@@ -1,8 +1,8 @@
-# propuesta (D34): las 5 preguntas de negocio. André decide la redacción final (Plan 3, Tareas 7 a 9).
+# Las 5 preguntas de negocio (D34), decididas por André el 13-dic tal como estaban escritas (Plan 3, Tareas 7 a 9).
 # No afirman nada de nadie: dicen «candidatos a campaña» y «dominios con señal». La 5 habla de proveedores
 # listados, y en la 69-B presunto no es definitivo.
 "1": "¿Cuántos candidatos a campaña (grupos de 3 o más dominios con señal que comparten certificado o llave) hubo por marca, de qué tamaño y cuánto duraron?"
-# La 2 dice «día a día» por D38 (decidida por André el 13-dic); su redacción final sigue siendo de D34.
+# La 2 dice «día a día» por D38 (decidida por André el 13-dic).
 "2": "¿Cómo cambia, día a día y dentro de cada régimen del detector, el número de dominios con señal por marca?"
 "3": "¿Qué autoridades certificadoras emiten más certificados con señal por millón de certificados emitidos?"
 "4": "¿Qué dependencias tienen más subdominios gob.mx con certificado nuevo en la ventana, frente a lo que gastan en contratos de TI?"
