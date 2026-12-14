@@ -80,7 +80,7 @@ Series de dominios con señal por marca, las dos por día UTC (D38, decidida el 
 
 - `tiempos[]`: `{t, regimen, completa}`. `t` es el día UTC. `completa: true` = el día entero cae dentro del régimen y de la corrida. El último día sigue llenándose: un certificado tarda horas en aparecer en los logs.
 - Si después de juntar las marcas chicas más de la mitad de las celdas siguen ocultas, la serie baja a un punto por régimen (`t` = primer día del régimen; el punto es la suma de los conteos diarios) y su nota lo dice.
-- Una marca con menos de 5 dominios en más de la mitad de los días de un régimen va a la serie `otras` («Otras marcas»).
+- Una marca con menos de 5 dominios en más de la mitad de los días de un régimen va a la serie `otras` («Otras marcas»). Qué marcas van a `otras` y si la serie baja a un punto por régimen se decide una sola vez para los dos bloques: `marcas_por_dia` y `consulta_2` traen siempre los mismos `tiempos` y las mismas series, en el mismo orden (`validar` lo revisa).
 - `series[]`: `{id, nombre, puntos[]}`. `id` es el de la marca en el catálogo, u `otras` para las marcas chicas juntas. `puntos` son conteos, uno por tiempo.
 - Un dominio con dos marcas cuenta en las dos. Por eso las series no suman el total y estos bloques no publican total.
 - Ninguna serie une dos regímenes del detector.
@@ -94,7 +94,7 @@ Grupos de 3 o más dominios con señal que comparten certificado o llave.
 |---|---|---|
 | `total` | conteo | Candidatos a campaña. Es el total de `por_tamano`. |
 | `por_tamano[]` | `{rango, n}` | `rango` como `"3-4"`, `"5-9"` o `"200+"`. |
-| `por_marca[]` | `{marca, n, mediana_dominios, mediana_duracion_dias}` | Ordenado por `marca`, no por `n`. Las medianas salen `null` si `n` no es un entero o es menor que 5. No publica total. |
+| `por_marca[]` | `{marca, n, mediana_dominios, mediana_duracion_dias}` | Ordenado por `marca`, no por `n`. Cada candidato trae al menos una marca, así que cada `n` cabe en `total` y `total` cabe en la suma de los `n`. Si `total` sale oculto, todo `n` de 5 o más sale `"x"`. Las medianas salen `null` si `n` no es un entero o es menor que 5. No publica total. |
 | `componente_mayor` | conteo | Dominios del grupo más grande. |
 | `excluidos_por_revision` | conteo | Grupos que la revisión a mano marcó como artefacto. |
 | `revisado_a_mano` | booleano | `true` solo si algún grupo pasó de 200 dominios con señal y la revisión a mano le dio veredicto. Sin grupos tan grandes es `false`: no hizo falta revisar. |
@@ -112,6 +112,7 @@ Subdominios de `gob.mx` con certificado nuevo en la ventana, por dependencia de 
 - **«Sin dependencia asignada»**: subdominios de dominios de `gob.mx` sin fila revisada (sobre todo organismos municipales y estatales, y dependencias federales sin revisar). `siglas` es `null` y no lleva contratos (0).
 - Los subdominios de los gobiernos estatales no van aquí: van en `estados.gobmx_estatal`.
 - `monto_ti_mxn` sale `null` con menos de 5 proveedores con contratos en pesos. Con un monto visible, `proveedores_ti` es un entero de 5 o más.
+- Cada proveedor tiene al menos un contrato en su renglón (`proveedores_ti` ≤ `contratos_ti`). Si `contratos_ti` sale `"x"`, `proveedores_ti` de 5 o más también sale `"x"` (y el monto `null`): si no, acotaría los contratos ocultos.
 
 ### `consulta_5`
 
@@ -137,7 +138,7 @@ El mapa dice a qué estado apuntan las señales, no desde dónde operan ni dónd
 | `fuente_poblacion` | texto | «INEGI, Censo de Población y Vivienda 2020». |
 | `filas[]` | `{cve, nombre, nivel1, nivel2, total, por_100k}` | `cve` es la clave INEGI de dos dígitos. `total` = `nivel1` + `nivel2`. Con un nivel de 1 a 4 y un total menor que 10, el total sale `"x"`. `por_100k` es `total` por 100 mil habitantes, y sale `null` si `total` no es un entero. |
 | `sin_estado` | conteo | Señales sin estado. Las filas más `sin_estado` dan el KPI `senales`. |
-| `por_servicio[]` | `{servicio, n}` | Señales por servicio estatal. Su total es el KPI `senales_con_servicio`. |
+| `por_servicio[]` | `{servicio, n}` | Señales por servicio estatal. Su total es el KPI `senales_con_servicio`. Casi todo nivel 2 trae servicio, así que la suma de `nivel2` suele caber en ese KPI; si con ese supuesto un `nivel2` oculto quedara en un solo valor, el KPI sale `"x"` y `por_servicio` sale vacío (`[]`). |
 | `gobmx_estatal[]` | `{cve, n}` | Subdominios nuevos de gobiernos estatales en `gob.mx`. Capa aparte: no son señales. Su total es el KPI `subdominios_gobmx_estatal`. |
 
 ## Totales y desgloses
@@ -149,6 +150,8 @@ El mapa dice a qué estado apuntan las señales, no desde dónde operan ni dónd
 3. hay una tasa, proporción, monto o mediana visible cuyo propio conteo está oculto;
 4. la resta conjunta de todas las relaciones deja una celda oculta en un solo valor. Un total oculto no vale «1 a 4» o «5 o más» a secas: vale lo que dejan sus partes (una fila con dos niveles `"<5"` tiene un total de 2 a 8, y eso cuenta dentro de la relación nacional). Y un total oculto también acota sus partes: cuatro partes `"<5"` con un total `"<5"` valen 1 cada una;
 5. todas las partes se ven y no suman el total.
+
+`despejes` también usa las relaciones que los datos cumplen sin publicarse como total: `proveedores` ≤ `contratos` en cada renglón de las consultas 4 y 5, y cada `por_marca.n` ≤ `consulta_1.total` ≤ la suma de los `n`. La suma de `nivel2` ≤ `senales_con_servicio` es solo un supuesto (el servicio va en la evidencia de la marca estatal, que puede no llegar a señal): sirve para buscar celdas despejadas y se descarta si el documento lo contradice.
 
 Cuando un total oculto despejaría sus partes, el desglose sale como lista vacía (`[]`). Si eso no se puede (el mapa, cuyo `sin_estado` siempre se publica, o una columna de la consulta 4), el export se detiene sin escribir nada.
 

@@ -361,12 +361,13 @@ def test_consulta_2_va_por_dia_y_avisa_que_no_alcanza_para_tendencia():
     assert "detectado_en es el inicio de vigencia del certificado, no la fecha en que se vio" in texto
     assert "sigue llenándose" in texto and "3.4 %" in texto
     largo = dias(*[{"bbva": 30}] * 22)
-    assert "no alcanza para hablar de tendencia" not in nota(armar(resultados(consulta_2=largo)), "consulta_2")
+    assert "no alcanza para hablar de tendencia" not in nota(armar(resultados(consulta_2=largo, marcas_por_dia=largo)),
+                                                             "consulta_2")
 
 
 def test_serie_con_mas_de_la_mitad_oculta_baja_a_regimen():
     chica = dias({"bbva": 3, "hsbc": 1}, {"bbva": 1, "hsbc": 0}, {"bbva": 2, "hsbc": 1})
-    doc = armar(resultados(consulta_2=chica))
+    doc = armar(resultados(consulta_2=chica, marcas_por_dia=chica))  # los dos bloques ven los mismos días
     assert doc["consulta_2"]["tiempos"] == [{"t": "2026-12-10", "regimen": "r1", "completa": False}]
     assert {s["id"]: s["puntos"] for s in doc["consulta_2"]["series"]} == {"bbva": [6], "otras": ["<5"]}
     assert "un punto por régimen" in nota(doc, "consulta_2")
@@ -883,3 +884,88 @@ def test_consulta_3_y_por_marca_van_por_nombre_no_por_conteo():
     # «Otras» y sin_mapa van al final de su régimen
     c = armar()
     assert [x["ca"] for x in c["consulta_3"]] == ["CA Dos", "CA Uno", "Otras"]
+
+
+def test_proveedores_no_acotan_contratos_ocultos():
+    """Auditoría I3 (a): cada proveedor tiene al menos un contrato en su renglón. Contratos 40 / 6 (6 proveedores)
+    / 1 con KPI 47: x + «<5» = 7 y x ≥ 6 dejaba x = 6 y «<5» = 1. Con los contratos en «x», los proveedores de 5
+    o más también salen «x» (y el monto null)."""
+    q4_e = [q4("A01", DEP_UNO, 40, 40, 12, "5000000.00", 11, 2), q4("A02", DEP_DOS, 30, 6, 6, "100000.00", 6, 1),
+            q4("A03", INSTITUCION, 20, 1, 1, "1000.00", 1, 1),
+            q4(SIN_DEPENDENCIA_CLAVE, SIN_DEPENDENCIA, 500, 0, 0, "0.00", 0, 0)]
+    doc = armar4(resultados(consulta_4=q4_e, consulta_5=Q5))
+    assert fila4(doc, DEP_DOS)["contratos_ti"] == "x"
+    assert fila4(doc, DEP_DOS)["proveedores_ti"] == "x" and fila4(doc, DEP_DOS)["monto_ti_mxn"] is None
+    assert despejes(doc) == [] and validar(doc, vocabulario=VOCAB) == []
+    viejo = copy.deepcopy(doc)  # lo que salía antes
+    fila4(viejo, DEP_DOS).update(proveedores_ti=6, monto_ti_mxn=100000.0)
+    assert any("consulta_4" in p and "contratos_ti" in p for p in despejes(viejo))
+    # los proveedores de 1 a 4 junto a contratos «x» no dicen nada nuevo: se quedan en «<5»
+    q4_f = [*q4_e[:1], q4("A02", DEP_DOS, 30, 6, 3, "100000.00", 3, 1), *q4_e[2:]]
+    assert fila4(armar4(resultados(consulta_4=q4_f, consulta_5=Q5)), DEP_DOS)["proveedores_ti"] == "<5"
+
+
+def test_por_marca_no_devuelve_el_total_oculto(monkeypatch):
+    """Auditoría I3 (b): cada candidato a campaña trae al menos una marca, así que cada `por_marca.n` acota el
+    total por abajo (y su suma, por arriba). Con el total oculto, ningún `n` de 5 o más se publica."""
+    doc = armar(resultados(consulta_1=[camp(6) for _ in range(6)]))
+    doc["consulta_1"].update(total="x", por_tamano=[{"rango": "3-4", "n": "<5"}, {"rango": "5-9", "n": "x"}])
+    assert doc["consulta_1"]["por_marca"][0]["n"] == 6
+    assert any("consulta_1.por_marca[0].n" in p for p in despejes(doc))
+    # en el export: si el total de la consulta 1 sale oculto, un n de 5 o más sale «x» y sus medianas null
+    monkeypatch.setattr(ex, "_desglose", lambda valores, bloque: ({k: "x" if v else 0 for k, v in valores.items()},
+                                                                   "x"))
+    q1 = ex._consulta_1(resultados(consulta_1=[camp(6) for _ in range(6)] + [camp(3, marcas=("hsbc",))]), [])[0]
+    assert q1["por_marca"] == [{"marca": "bbva", "n": "x", "mediana_dominios": None, "mediana_duracion_dias": None},
+                               {"marca": "hsbc", "n": "<5", "mediana_dominios": None,
+                                "mediana_duracion_dias": None}]
+
+
+
+def test_las_dos_series_usan_las_mismas_marcas_chicas():
+    """Auditoría I3 (c): marcas_por_dia y la consulta 2 salen de dos lecturas; una fila que llegó entre las dos
+    sacaba a una marca de «Otras marcas» en una y no en la otra, y la resta de las dos «Otras» la despejaba día a
+    día. Las marcas chicas y la bajada a régimen se deciden una vez para los dos bloques; `validar` exige los
+    mismos tiempos y las mismas series."""
+    a = dias({"banorte": 6, "telmex": 4, "hsbc": 4, "bbva": 40}, {"banorte": 2, "telmex": 4, "hsbc": 4, "bbva": 40},
+             {"banorte": 7, "telmex": 4, "hsbc": 4, "bbva": 40}, {"banorte": 3, "telmex": 6, "hsbc": 6, "bbva": 40},
+             {"banorte": 4, "telmex": 6, "hsbc": 6, "bbva": 40})
+    b = copy.deepcopy(a)
+    b["r1"][sorted(b["r1"])[-1]]["marcas"]["banorte"] = 5  # una fila más en la segunda lectura
+    doc = armar(resultados(marcas_por_dia=a, consulta_2=b))
+    ids = {bloque: [s["id"] for s in doc[bloque]["series"]] for bloque in ("marcas_por_dia", "consulta_2")}
+    assert ids["marcas_por_dia"] == ids["consulta_2"] and "banorte" not in ids["consulta_2"]
+    assert doc["marcas_por_dia"]["tiempos"] == doc["consulta_2"]["tiempos"]
+    assert validar(doc, vocabulario=VOCAB) == []
+    # la bajada a régimen también va junta: si un bloque la necesita, los dos bajan
+    chica = dias({"bbva": 3, "hsbc": 1}, {"bbva": 1, "hsbc": 0}, {"bbva": 2, "hsbc": 1})
+    junta = armar(resultados(consulta_2=chica, marcas_por_dia=dias({"bbva": 30, "hsbc": 9}, {"bbva": 10, "hsbc": 8},
+                                                                    {"bbva": 20, "hsbc": 7})))
+    assert len(junta["marcas_por_dia"]["tiempos"]) == len(junta["consulta_2"]["tiempos"]) == 1
+    # validar: series o tiempos distintos entre los dos bloques no pasan
+    otro = copy.deepcopy(doc)
+    otro["consulta_2"]["series"] = otro["consulta_2"]["series"][:-1]
+    assert any("consulta_2" in p and "series" in p for p in validar(otro, vocabulario=VOCAB))
+    otro = copy.deepcopy(doc)
+    otro["consulta_2"]["tiempos"][0]["completa"] = not otro["consulta_2"]["tiempos"][0]["completa"]
+    assert any("consulta_2" in p and "tiempos" in p for p in validar(otro, vocabulario=VOCAB))
+
+
+def test_nivel2_no_pasa_de_las_senales_con_servicio():
+    """Auditoría I3 (d): un nivel 2 trae un estado y un servicio estatal en el nombre, así que la suma de los nivel
+    2 casi siempre es a lo más `senales_con_servicio`. No es seguro (el servicio va en la evidencia de la marca
+    estatal, que puede no llegar a señal), así que `despejes` lo usa como supuesto de quien ataca: para buscar
+    celdas despejadas, nunca para decir que el documento no cuadra."""
+    viejo = {"kpis": [{"id": "senales_con_servicio", "valor": 5}], "estados": {
+        "filas": [{"cve": "09", "nivel1": "<5", "nivel2": "x", "total": 8, "por_100k": 0.8}],
+        "sin_estado": 944, "por_servicio": [{"servicio": "predial", "n": 5}], "gobmx_estatal": []}}
+    assert any("estados.filas[0].nivel2" in p for p in despejes(viejo))  # nivel2 ≤ 5 y ≥ 5
+    contradice = copy.deepcopy(viejo)
+    contradice["estados"]["filas"][0].update(nivel1="<5", nivel2=40, total="x")
+    contradice["estados"]["por_servicio"][0]["n"] = 5
+    assert not any("no cuadra" in p for p in despejes(contradice))  # 40 > 5: el supuesto no aplica
+    # el export: (3, 5) con 5 señales con servicio; nivel2 = «x» quedaría en 5. Oculta el KPI y vacía el desglose
+    r = resultados(estados=mapa_estados({"09": (3, 5)}, sin_estado=944, por_servicio={"predial": 5}, gobmx={}))
+    doc = armar(r)
+    assert kpi(doc, "senales_con_servicio") == "x" and doc["estados"]["por_servicio"] == []
+    assert despejes(doc) == [] and validar(doc, vocabulario=VOCAB) == []

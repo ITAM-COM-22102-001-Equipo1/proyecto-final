@@ -613,7 +613,7 @@
       },
       {
         "marca": "santander",
-        "n": 8,
+        "n": 14,
         "mediana_dominios": 19.0,
         "mediana_duracion_dias": 23.5
       },
@@ -625,7 +625,7 @@
       },
       {
         "marca": "hsbc",
-        "n": 13,
+        "n": 25,
         "mediana_dominios": 13.0,
         "mediana_duracion_dias": 37.0
       },

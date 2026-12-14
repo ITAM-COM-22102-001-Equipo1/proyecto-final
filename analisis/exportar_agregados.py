@@ -132,15 +132,22 @@ def _pct(ocultas: int, celdas: int) -> float:
 
 # --- series (D38) ------------------------------------------------------------------------------------------------
 
-def _agrupar_marcas(tiempos: list[tuple[str, str, bool]], conteos: dict[str, list[int]],
-                    nombres: dict[str, str]) -> list[dict]:
-    """Series publicadas: una marca con menos de 5 dominios en más de la mitad de los puntos de algún régimen va a
-    «Otras marcas» (su cifra queda solo dentro de esa serie)."""
-    por_regimen: dict[str, list[int]] = {}
+def _por_regimen(tiempos: list[tuple[str, str, bool]]) -> dict[str, list[int]]:
+    salida: dict[str, list[int]] = {}
     for i, (_, rid, _) in enumerate(tiempos):
-        por_regimen.setdefault(rid, []).append(i)
-    chicas = {m for m, puntos in conteos.items()
-              if any(sum(puntos[i] < CELDA_MINIMA for i in idx) * 2 > len(idx) for idx in por_regimen.values())}
+        salida.setdefault(rid, []).append(i)
+    return salida
+
+
+def _chicas(tiempos: list[tuple[str, str, bool]], conteos: dict[str, list[int]]) -> set[str]:
+    """Marcas con menos de 5 dominios en más de la mitad de los puntos de algún régimen."""
+    return {m for m, puntos in conteos.items()
+            if any(sum(puntos[i] < CELDA_MINIMA for i in idx) * 2 > len(idx) for idx in _por_regimen(tiempos).values())}
+
+
+def _agrupar_marcas(tiempos: list[tuple[str, str, bool]], conteos: dict[str, list[int]], nombres: dict[str, str],
+                    chicas: set[str]) -> list[dict]:
+    """Series publicadas: las marcas `chicas` van a «Otras marcas» (su cifra queda solo dentro de esa serie)."""
     series = [{"id": m, "nombre": nombres.get(m, m), "puntos": [celda(n) for n in puntos]}
               for m, puntos in conteos.items() if m not in chicas]
     if chicas:
@@ -149,27 +156,51 @@ def _agrupar_marcas(tiempos: list[tuple[str, str, bool]], conteos: dict[str, lis
     return series
 
 
-def _serie(crudo: dict, regimenes: list[str], nombres: dict[str, str]) -> tuple[dict, dict]:
-    """(bloque, datos para la nota) de una serie por día: `crudo` es régimen → día → {completa, marcas}."""
+def _crudo_serie(crudo: dict, regimenes: list[str], nombres: dict[str, str]
+                 ) -> tuple[list[tuple[str, str, bool]], dict[str, list[int]]]:
+    """(tiempos, marca → conteo por tiempo) de una serie por día: `crudo` es régimen → día → {completa, marcas}."""
     tiempos = [(dia, rid, bool(p["completa"])) for rid in regimenes for dia, p in sorted(crudo.get(rid, {}).items())]
     marcas = list(nombres)
     for rid in regimenes:
         for p in crudo.get(rid, {}).values():
             marcas += [m for m in p["marcas"] if m not in marcas]
-    conteos = {m: [int(crudo[rid][dia]["marcas"].get(m, 0)) for dia, rid, _ in tiempos] for m in marcas}
-    series = _agrupar_marcas(tiempos, conteos, nombres)
+    return tiempos, {m: [int(crudo[rid][dia]["marcas"].get(m, 0)) for dia, rid, _ in tiempos] for m in marcas}
+
+
+def _bajar(tiempos: list[tuple[str, str, bool]], conteos: dict[str, list[int]], regimenes: list[str]
+           ) -> tuple[list[tuple[str, str, bool]], dict[str, list[int]]]:
+    """Un punto por régimen: `t` = su primer día; el punto, la suma de los conteos diarios."""
+    nuevos = [(next(d for d, r, _ in tiempos if r == rid), rid, all(c for _, r, c in tiempos if r == rid))
+              for rid in regimenes if any(r == rid for _, r, _ in tiempos)]
+    return nuevos, {m: [sum(puntos[i] for i, (_, r, _) in enumerate(tiempos) if r == rid) for _, rid, _ in nuevos]
+                    for m, puntos in conteos.items()}
+
+
+def _series(crudos: dict[str, dict], regimenes: list[str], nombres: dict[str, str]) -> tuple[dict, dict]:
+    """(bloques, datos para la nota) de las series por día (`marcas_por_dia` y `consulta_2`). Las marcas chicas y la
+    bajada a régimen se deciden una vez para los dos bloques (auditoría I3 c): con dos lecturas distintas, una marca
+    fuera de «Otras marcas» en un bloque y dentro en el otro se despejaba restando las dos «Otras»."""
+    leidos = {b: _crudo_serie(c, regimenes, nombres) for b, c in crudos.items()}
+    tiempos = next(iter(leidos.values()))[0]
+    if any(t != tiempos for t, _ in leidos.values()):
+        raise ValueError("marcas_por_dia y consulta_2 no traen los mismos días")
+    marcas = list(dict.fromkeys(m for _, conteos in leidos.values() for m in conteos))
+    leidos = {b: (t, {m: conteos.get(m, [0] * len(t)) for m in marcas}) for b, (t, conteos) in leidos.items()}
+
+    def armadas(datos):
+        chicas = set().union(*(_chicas(t, c) for t, c in datos.values()))
+        return {b: _agrupar_marcas(t, c, nombres, chicas) for b, (t, c) in datos.items()}
+
+    series = armadas(leidos)
     completos = {rid: sum(c for _, r, c in tiempos if r == rid) for rid in regimenes}
     info = {"dias": len(tiempos), "completos": completos, "bajada": False}
-    if _pct(*_ocultos(v for s in series for v in s["puntos"])) > 50:
+    if any(_pct(*_ocultos(v for s in ss for v in s["puntos"])) > 50 for ss in series.values()):
         info["bajada"] = True
-        nuevos = [(next(d for d, r, _ in tiempos if r == rid), rid, all(c for _, r, c in tiempos if r == rid))
-                  for rid in regimenes if any(r == rid for _, r, _ in tiempos)]
-        conteos = {m: [sum(conteos[m][i] for i, (_, r, _) in enumerate(tiempos) if r == rid) for _, rid, _ in nuevos]
-                   for m in marcas}
-        tiempos = nuevos
-        series = _agrupar_marcas(tiempos, conteos, nombres)
-    bloque = {"tiempos": [{"t": d, "regimen": r, "completa": c} for d, r, c in tiempos], "series": series}
-    return bloque, info
+        leidos = {b: _bajar(t, c, regimenes) for b, (t, c) in leidos.items()}
+        series = armadas(leidos)
+    bloques = {b: {"tiempos": [{"t": d, "regimen": r, "completa": c} for d, r, c in leidos[b][0]],
+                   "series": series[b]} for b in crudos}
+    return bloques, info
 
 
 # --- consultas 1 y 3 -------------------------------------------------------------------------------------------
@@ -180,6 +211,8 @@ def _consulta_1(r: Resultados, revision: list[dict]) -> tuple[dict, dict]:
     por_marca = []
     for x in sorted(res["por_marca"], key=lambda x: x["marca"]):  # por id, no por conteo (auditoría I2)
         n = celda(x["n"])
+        if not _entero(total) and _entero(n) and n >= CELDA_MINIMA:
+            n = SUPRIMIDA  # cada candidato trae una marca: un n visible acota el total oculto (auditoría I3 b)
         publicable = _entero(n) and x["n"] >= CELDA_MINIMA
         por_marca.append({"marca": x["marca"], "n": n,
                           "mediana_dominios": x["mediana_dominios"] if publicable else None,
@@ -233,6 +266,14 @@ def _ocultar_fila(f: dict) -> None:
         f[clave] = SUPRIMIDA
 
 
+def _mini_mapa(filas: list[dict], sin_estado: Conteo, senales: Conteo, servicio: dict[str, Conteo],
+               con_servicio: Conteo) -> dict:
+    """Lo que `despejes` necesita para revisar el mapa con sus dos KPI."""
+    return {"kpis": [{"id": "senales", "valor": senales}, {"id": "senales_con_servicio", "valor": con_servicio}],
+            "estados": {"filas": filas, "sin_estado": sin_estado,
+                        "por_servicio": [{"servicio": k, "n": v} for k, v in servicio.items()]}}
+
+
 def _estados(r: Resultados, poblacion: dict[str, int]) -> tuple[dict, Conteo]:
     m = r.estados
     filas, reales = [], []
@@ -284,6 +325,14 @@ def _estados(r: Resultados, poblacion: dict[str, int]) -> tuple[dict, Conteo]:
         # no basta, porque `sin_estado` siempre se publica y la relación lo despejaría
         raise PatronLegible("estados")
     servicio, total_servicio = _desglose(m.por_servicio, "estados.por_servicio")
+    if despejes(_mini_mapa(filas, sin_estado["valor"], total, servicio, total_servicio)):
+        # quien supone «todo nivel 2 trae servicio» acota los nivel 2 ocultos con el KPI (auditoría I3 d): el KPI sale
+        # «x» y su desglose vacío; si el KPI ya era «<5», no hay cómo
+        if not (_entero(total_servicio) and total_servicio >= CELDA_MINIMA):
+            raise PatronLegible("estados.por_servicio")
+        servicio, total_servicio = {}, SUPRIMIDA
+        if despejes(_mini_mapa(filas, sin_estado["valor"], total, servicio, total_servicio)):
+            raise PatronLegible("estados.por_servicio")
     estatal, total_estatal = _desglose(m.gobmx_estatal, "estados.gobmx_estatal")
     bloque = {"fuente_poblacion": FUENTE_POBLACION, "filas": filas, "sin_estado": sin_estado["valor"],
               "por_servicio": [{"servicio": k, "n": v} for k, v in servicio.items()],
@@ -358,6 +407,8 @@ def _consulta_4(r: Resultados, sin_revisar: GastoTI | None) -> tuple[list[dict],
     salida = []
     for k, x in renglones:
         prov = celda(x["prov"])
+        if contratos[k] == SUPRIMIDA and _entero(prov) and prov >= CELDA_MINIMA:
+            prov = SUPRIMIDA  # proveedores ≤ contratos: 6 proveedores visibles dejaban la «x» en 6 o más (I3 a)
         salida.append({"dependencia": x["dependencia"], "siglas": x["siglas"],
                        "subdominios": sub[k] if x["sub"] is not None else None, "contratos_ti": contratos[k],
                        "proveedores_ti": prov,
@@ -611,8 +662,9 @@ def armar(r: Resultados, meta: Meta, poblacion: dict[str, int], preguntas: dict[
     nombres = _nombres_marcas(cat)
     rids = [x.id for x in r.regimenes]
     info: dict = {}
-    marcas_por_dia, info["marcas_por_dia"] = _serie(r.marcas_por_dia, rids, nombres)
-    consulta_2, info["consulta_2"] = _serie(r.consulta_2, rids, nombres)
+    series, info_series = _series({"marcas_por_dia": r.marcas_por_dia, "consulta_2": r.consulta_2}, rids, nombres)
+    marcas_por_dia, consulta_2 = series["marcas_por_dia"], series["consulta_2"]
+    info["marcas_por_dia"] = info["consulta_2"] = info_series
     consulta_1, info["c1"] = _consulta_1(r, revision)
     consulta_3, totales_q3 = _consulta_3(r)
     estados, totales = _estados(r, poblacion)

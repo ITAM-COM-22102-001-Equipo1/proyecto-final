@@ -411,13 +411,15 @@ def _llenar(periodos: dict[str, dict], vistos: dict[tuple[str, str], set[str]], 
 
 
 def consulta_2(sesion, marcas: Iterable[str], regimenes: list[Regimen], compartidas: frozenset[bytes] = frozenset(),
-               umbral: int | None = None) -> dict:
+               umbral: int | None = None, solo: frozenset[tuple[str, str, str]] | None = None) -> dict:
     """Por régimen, día UTC («2026-12-10») → {completa, marcas: marca → dominios distintos con nivel «senal»} (D38,
     decidida por André el 13-dic: día a día; cuenta lo mismo que `marcas_por_dia`). Una consulta por marca y
     régimen, con la ventana del régimen (`analisis/consultas.cql`). Una fila cuyo certificado trae un SAN de gob.mx
     cuenta como mención («probablemente oficial»); con `compartidas` (las llaves compartidas que el CLI contó sobre
     lo leído) y el `umbral` del catálogo, también una que llega al umbral solo por `llave_repetida` en una de esas
-    llaves (D32/D37).
+    llaves (D32/D37). Con `solo` (marca, día UTC, dominio) cuenta solo esas filas: el CLI le pasa las de la lectura
+    de `marcas_por_dia`, para que una fila que llegó entre las dos lecturas no haga que los dos bloques difieran
+    (auditoría I3 c).
 
     `publico/CONTRATO.md` todavía describe `consulta_2` por semana; la Tarea 10 lleva estos días al campo `fecha`
     del esquema (este bloque no cambia el contrato público)."""
@@ -437,6 +439,8 @@ def consulta_2(sesion, marcas: Iterable[str], regimenes: list[Regimen], comparti
                 if compartidas and se_rebaja(f.nivel, f.spki_sha256, f.score, f.evidencia, compartidas, umbral):
                     continue
                 if se_rebaja_por_gobmx(f.nivel, f.dominio, f.sans or ()):
+                    continue
+                if solo is not None and (marca, cuando.date().isoformat(), f.dominio) not in solo:
                     continue
                 vistos[(cuando.date().isoformat(), marca)].add(f.dominio)
         salida[r.id] = _llenar(periodos, vistos, marcas)
@@ -1005,7 +1009,9 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
             marcas_por_dia=marcas_por_dia(senales, regimenes, marcas),
             consulta_1=campanas,
             consulta_1_revisada=revisada,
-            consulta_2=consulta_2(sesion, marcas, regimenes, compartidas, umbral),
+            consulta_2=consulta_2(sesion, marcas, regimenes, compartidas, umbral,
+                                  solo=frozenset((s.marca, s.detectado_en.date().isoformat(), s.dominio)
+                                                 for s in senales)),
             consulta_3=consulta_3(driver, regimenes, coberturas, nombres),
             consulta_4=consulta_4(driver, opciones.desde_gobmx, hasta),
             consulta_5=armar_consulta_5(driver, contratos_ti, lectura.filas, fuera_ti),

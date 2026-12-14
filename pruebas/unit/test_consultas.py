@@ -1109,3 +1109,17 @@ def test_registros_manda_las_fechas_con_desfase_utc():
     _, parametros = d.llamadas[-1]
     assert parametros["desde"].tzinfo is timezone.utc and parametros["desde"] == desde
     assert parametros["hasta"].tzinfo is timezone.utc and parametros["hasta"] == datetime(2026, 12, 11, 6, tzinfo=timezone.utc)
+
+
+def test_consulta_2_cuenta_solo_las_filas_de_la_primera_lectura():
+    """Auditoría I3 (c): la consulta 2 lee Cassandra después que marcas_por_dia; una fila que llegó entre las dos
+    lecturas hacía que los dos bloques no contaran lo mismo. Con `solo` (marca, día, dominio) de la primera lectura,
+    la consulta 2 cuenta las mismas filas."""
+    r1 = regimen("r1", datetime(2026, 12, 10, tzinfo=UTC), datetime(2026, 12, 12, tzinfo=UTC))
+    primera = [senal(D1, datetime(2026, 12, 10, 3, tzinfo=UTC)), senal(D2, datetime(2026, 12, 11, 3, tzinfo=UTC))]
+    tarde = FilaQ2(D3, datetime(2026, 12, 11, 4), "senal")
+    sesion = SesionFalsa({"bbva": [FilaQ2(D1, datetime(2026, 12, 10, 3), "senal"),
+                                   FilaQ2(D2, datetime(2026, 12, 11, 3), "senal"), tarde]})
+    solo = frozenset((s.marca, s.detectado_en.date().isoformat(), s.dominio) for s in primera)
+    assert consulta_2(sesion, ["bbva"], [r1], solo=solo) == marcas_por_dia(primera, [r1], ["bbva"])
+    assert consulta_2(sesion, ["bbva"], [r1])["r1"]["2026-12-11"]["marcas"] == {"bbva": 2}  # sin `solo`, la tarde

@@ -108,16 +108,23 @@ def acotar(rangos: Mapping[object, tuple[float, float]],
     for _ in range(vueltas):
         cambio = False
         for izquierda, derecha in desigualdades:
+            bajo_i = sum(v[k][0] for k in izquierda)  # los bajos siempre son finitos
+            altos_d = [v[k][1] for k in derecha]
+            infinitos = sum(math.isinf(a) for a in altos_d)
+            finitos = sum(a for a in altos_d if not math.isinf(a))
+            alto_d = math.inf if infinitos else finitos
             for k in izquierda:  # cada término de la izquierda cabe bajo la derecha menos los demás
-                alto = sum(v[j][1] for j in derecha) - sum(v[j][0] for j in izquierda if j != k)
+                alto = alto_d - (bajo_i - v[k][0])
                 if alto < v[k][1] - TOLERANCIA / 2:
                     v[k], cambio = (v[k][0], alto), True
             for k in derecha:  # cada término de la derecha cubre la izquierda menos los demás
-                bajo = sum(v[j][0] for j in izquierda) - sum(v[j][1] for j in derecha if j != k)
+                propio = v[k][1]
+                otros = math.inf if infinitos - math.isinf(propio) else finitos - (0 if math.isinf(propio) else propio)
+                bajo = bajo_i - otros
                 if bajo > v[k][0] + TOLERANCIA / 2:
                     v[k], cambio = (bajo, v[k][1]), True
-        if not cambio:
-            break
+        if not cambio or any(alto < bajo - TOLERANCIA for bajo, alto in v.values()):
+            break  # sin cambios, o ya no cuadra: seguir solo lo estrecharía poco a poco
     return v
 
 

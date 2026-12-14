@@ -100,6 +100,22 @@ RELACIONES = {
     f"consulta_5[dependencia={NACIONAL},conjunto={{c}},situacion={{s}},momento={{m}}].monto_mxn":
         (f"consulta_5[dependencia!={NACIONAL},conjunto={{c}},situacion={{s}},momento={{m}}].monto_mxn",),
 }
+# Desigualdades Σ izquierda ≤ Σ derecha que los datos cumplen aunque no se publiquen como total (auditoría I3): cada
+# proveedor tiene al menos un contrato en su renglón; cada candidato a campaña trae al menos una marca, así que cada
+# `por_marca.n` cabe en el total y el total cabe en su suma. Con `por_renglon`, una desigualdad por cada valor de la
+# izquierda (la derecha usa el mismo renglón); si no, una sola con todos.
+COTAS = (
+    ("consulta_4[*].proveedores_ti", "consulta_4[*].contratos_ti", True),
+    ("consulta_5[*].proveedores", "consulta_5[*].contratos", True),
+    ("consulta_1.por_marca[*].n", "consulta_1.total", True),
+    ("consulta_1.total", "consulta_1.por_marca[*].n", False),
+)
+# Lo que quien ataca puede suponer aunque no esté garantizado: un nivel 2 trae un servicio estatal en el nombre, pero
+# el servicio va en la evidencia de la marca estatal y esa fila puede no llegar a señal. Solo sirve para buscar
+# celdas despejadas, y se descarta si el documento lo contradice (entonces nadie puede suponerlo).
+SUPUESTAS = (
+    ("estados.filas[*].nivel2", "kpis[id=senales_con_servicio].valor", False),
+)
 # Renglón, campo derivado, conteos de los que sale y mínimo de cada conteo: el derivado solo se ve si sus conteos
 # se ven (y llegan al mínimo). Un monto pide 5 proveedores publicados: con menos, no se publica.
 DERIVADOS = (
@@ -266,6 +282,22 @@ def _instancias(doc: dict) -> list[tuple[str, object, list[tuple[str, object]]]]
     return salida
 
 
+def _cotas(doc: dict, cotas) -> tuple[list[tuple[list[str], list[str]]], dict[str, tuple[float, float]]]:
+    """Las desigualdades concretas de `COTAS` o `SUPUESTAS` en el documento, y el rango de cada celda que tocan."""
+    desigualdades, rangos = [], {}
+    for izquierda, derecha, por_renglon in cotas:
+        menores = list(_buscar(doc, _patron(izquierda), "", {}))
+        grupos = [[m] for m in menores] if por_renglon else [menores]
+        for grupo in grupos:
+            vinculos = grupo[0][2] if por_renglon else {}
+            mayores = list(_buscar(doc, _patron(derecha), "", vinculos))
+            if not grupo or not mayores:
+                continue
+            rangos.update((r, rango(v)) for r, v, _ in (*grupo, *mayores))
+            desigualdades.append(([r for r, _, _ in grupo], [r for r, _, _ in mayores]))
+    return desigualdades, rangos
+
+
 def despejes(doc: dict) -> list[str]:
     """Celdas ocultas que se despejan: (1) una sola parte oculta con el total visible; (2) un resto forzado (ver
     `supresion.despejadas`); (3) una tasa, proporción, monto o mediana visible con su conteo oculto; (4) una celda
@@ -282,7 +314,14 @@ def despejes(doc: dict) -> list[str]:
     desigualdades = []
     for ruta, _, partes in instancias:  # total = Σ partes: dos desigualdades
         desigualdades += [([r for r, _ in partes], [ruta]), ([ruta], [r for r, _ in partes])]
-    cotas = acotar(rangos, desigualdades)
+    seguras, rangos_seguras = _cotas(doc, COTAS)
+    supuestas, rangos_supuestas = _cotas(doc, SUPUESTAS)
+    rangos |= rangos_seguras | rangos_supuestas
+    cotas = acotar(rangos, desigualdades + seguras)
+    if supuestas:
+        con_supuestas = acotar(rangos, desigualdades + seguras + supuestas)
+        if not any(alto < bajo - TOLERANCIA for bajo, alto in con_supuestas.values()):
+            cotas = con_supuestas
     for ruta, total, partes in instancias:
         valores = [v for _, v in partes]
         if _numero(total):
@@ -295,12 +334,18 @@ def despejes(doc: dict) -> list[str]:
         elif all(_numero(v) for v in valores):
             problemas.append(f"despeje: {ruta} sale de la suma de sus partes")
     ocultas = {r for ruta, total, partes in instancias for r, v in ((ruta, total), *partes) if not _numero(v)}
+    ocultas |= {r for r, (bajo, alto) in (rangos_seguras | rangos_supuestas).items() if alto != bajo}
     vistas = {p.split(" ")[1] for p in problemas}
     for ruta in fijas({r: cotas[r] for r in ocultas}):
         if ruta not in vistas:
             bajo, alto = cotas[ruta]
             problemas.append(f"despeje: {ruta} sale de las cotas conjuntas" if alto >= bajo else
                              f"despeje: {ruta} no cuadra con sus relaciones")
+    q1 = doc.get("consulta_1")
+    if isinstance(q1, dict) and not _numero(q1.get("total")):  # auditoría I3 (b): un n grande acota el total
+        problemas += [f"despeje: consulta_1.por_marca[{i}].n acota el total oculto"
+                      for i, x in enumerate(q1.get("por_marca") or [])
+                      if isinstance(x, dict) and _numero(x.get("n")) and x["n"] >= CELDA_MINIMA]
     for patron, campo, conteos, minimo in DERIVADOS:
         for ruta, renglon, _ in _buscar(doc, _patron(patron), "", {}):
             if isinstance(renglon, dict) and renglon.get(campo) is not None and not all(
@@ -393,6 +438,20 @@ def _q5_sin_repetidos(doc: dict) -> list[str]:
     return problemas
 
 
+def _series_iguales(doc: dict) -> list[str]:
+    """marcas_por_dia y consulta_2 cuentan lo mismo: los mismos tiempos y las mismas series, en el mismo orden. Una
+    serie que está en un bloque y en el otro va dentro de «Otras marcas» se despeja restando (auditoría I3 c)."""
+    a, b = doc.get("marcas_por_dia"), doc.get("consulta_2")
+    if not (isinstance(a, dict) and isinstance(b, dict)):
+        return []
+    problemas = []
+    if a.get("tiempos") != b.get("tiempos"):
+        problemas.append("consulta_2.tiempos: distintos de los de marcas_por_dia")
+    if [s.get("id") for s in a.get("series") or []] != [s.get("id") for s in b.get("series") or []]:
+        problemas.append("consulta_2.series: distintas de las de marcas_por_dia")
+    return problemas
+
+
 @cache
 def _validador() -> Draft202012Validator:
     return Draft202012Validator(json.loads(ESQUEMA.read_text()))
@@ -414,7 +473,7 @@ def validar(doc: dict, prohibidos: Prohibidos | None = None,
         # la clave de primer nivel `sintetico` es del contrato, no un rastro del ejemplo
         if not sintetico and ruta != "sintetico" and ("sintetic" in t or "de ejemplo" in t):
             problemas.append(f"{ruta}: rastro del ejemplo sintético")
-    problemas += _kpis_coherentes(doc) + _q5_sin_repetidos(doc)
+    problemas += _kpis_coherentes(doc) + _q5_sin_repetidos(doc) + _series_iguales(doc)
     permitido = dict(vocabulario if vocabulario is not None else vocabulario_base())
     for ruta, clave, valor in _cerradas(doc):
         validos = permitido.get(clave, frozenset()) | ESPECIALES.get(clave, set())
