@@ -584,7 +584,11 @@ def test_notas_pasan_el_vocabulario_y_las_opciones_llanas_tambien():
         assert acusaciones(n["texto"]) == [] and fugas_en(n["texto"], vacio, dominios_por_patron=True) == []
     llanas = yaml.safe_load(ex.NOTAS_LLANAS.read_text(encoding="utf-8"))
     assert {"kpis", "consulta_1", "consulta_2", "consulta_3", "consulta_4", "consulta_5", "estados"} <= set(llanas)
-    assert llanas["consulta_4"]["elegida"] is None and llanas["consulta_5"]["elegida"] is None  # André elige
+    # André eligió el 13-dic (opción 1 en las nueve notas). La elegida abre la nota publicada.
+    publicadas = {n["id"]: n["texto"] for n in armar()["notas"]}
+    for id_, entrada in llanas.items():
+        if entrada["elegida"] and id_ in publicadas:
+            assert publicadas[id_].startswith(entrada["opciones"][entrada["elegida"] - 1]), id_
     for n in armar4()["notas"]:
         assert acusaciones(n["texto"]) == [] and fugas_en(n["texto"], vacio, dominios_por_patron=True) == []
     for id_, entrada in llanas.items():
