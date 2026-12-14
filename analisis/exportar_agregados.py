@@ -58,6 +58,7 @@ FUENTE_POBLACION = "INEGI, Censo de Población y Vivienda 2020"
 CONTRATOS_CSV, LISTA_CSV = "contratos_ti.csv", "lista69b.csv"
 DIAS_TENDENCIA = 21  # con menos días completos en un régimen, la consulta 2 no alcanza para hablar de tendencia
 _COMMIT = re.compile(r"[0-9a-f]{40}")
+COMMIT_SINTETICO = "0" * 40
 
 BLOQUES_SERIE = ("marcas_por_dia", "consulta_2")
 NOMBRE_OTRAS_MARCAS = "Otras marcas"
@@ -897,7 +898,8 @@ def main(argv: list[str] | None = None, *, sesion=None, raiz_privada: Path = PRI
     args.add_argument("--salida", type=Path, default=SALIDA)
     args.add_argument("--reporte", type=Path,
                       help="reporte Markdown (por omisión pruebas/resultados/<día>-consultas.md)")
-    args.add_argument("--sintetico", action="store_true", help="ensayo sin commit ni prohibidos; sintetico: true")
+    args.add_argument("--sintetico", action="store_true",
+                      help="ensayo sin commit ni prohibidos; sintetico: true; --salida y --reporte en datos/privado/")
     args.add_argument("--revision", type=Path, default=REVISION)
     args.add_argument("--preguntas", type=Path, default=PREGUNTAS)
     args.add_argument("--emisores", type=Path, default=EMISORES)
@@ -907,8 +909,17 @@ def main(argv: list[str] | None = None, *, sesion=None, raiz_privada: Path = PRI
                       help="manifiesto de descargas (fuentes: nombre, corte, fecha y sha256; nunca la dirección)")
     opciones = args.parse_args(argv)
     commit = opciones.commit or ""
-    if not opciones.sintetico and not _COMMIT.fullmatch(commit):
-        print("ALTO: falta --commit (40 hexadecimales, el de VERSION_CODIGO); no se escribe nada", file=sys.stderr)
+    if not opciones.sintetico and (not _COMMIT.fullmatch(commit) or commit == COMMIT_SINTETICO):
+        # cuarenta ceros es el commit del ensayo sintético: en un export real no dice qué código lo armó (M6)
+        print("ALTO: falta --commit (40 hexadecimales, el de VERSION_CODIGO, no ceros); no se escribe nada",
+              file=sys.stderr)
+        return 1
+    ahora = datetime.now(timezone.utc)  # la misma hora para `generado` y para el nombre del reporte
+    destino = opciones.reporte or RESULTADOS / f"{ahora.date().isoformat()}-consultas.md"
+    if opciones.sintetico and not all(_dentro(r, raiz_privada) for r in (opciones.salida, destino)):
+        # un ensayo sintético no pisa publico/agregados.json ni deja un reporte en pruebas/resultados/ (M6)
+        print(f"ALTO: con --sintetico, --salida y --reporte van dentro de {raiz_privada}; no se escribe nada",
+              file=sys.stderr)
         return 1
     try:
         r = leer(opciones.privado)
@@ -952,7 +963,7 @@ def main(argv: list[str] | None = None, *, sesion=None, raiz_privada: Path = PRI
     except (OSError, KeyError, ValueError) as error:
         print(f"ALTO: {type(error).__name__} al leer las fuentes del manifiesto; no se escribe nada", file=sys.stderr)
         return 1
-    meta = Meta(datetime.now(timezone.utc), commit if commit else "0" * 40, opciones.sintetico)
+    meta = Meta(ahora, commit if commit else COMMIT_SINTETICO, opciones.sintetico)
     try:
         doc = armar(r, meta, cargar_poblacion(), preguntas, revision=revision, notas_llanas=opciones.notas_llanas,
                     cat=cat, sin_revisar=sin_revisar, fuentes=fuentes, catalogo_revisado=_filas_revisadas(
@@ -972,14 +983,22 @@ def main(argv: list[str] | None = None, *, sesion=None, raiz_privada: Path = PRI
         print(f"ALTO: {len(problemas)} problema(s); no se escribe nada", file=sys.stderr)
         return 1
     texto = json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
+    try:  # el reporte se arma antes de escribir: si falla, no queda un JSON sin su reporte (M6)
+        informe = reporte(doc)
+    except Exception as error:  # noqa: BLE001 — solo el tipo: el mensaje podría traer un valor
+        print(f"ALTO: {type(error).__name__} al armar el reporte; no se escribe nada", file=sys.stderr)
+        return 1
     _escribir_atomico(opciones.salida, texto)
     huella = hashlib.sha256(texto.encode("utf-8")).hexdigest()
     _escribir_atomico(Path(f"{opciones.salida}.sha256"), f"{huella}  {opciones.salida.name}\n")
-    destino = opciones.reporte or RESULTADOS / f"{doc['generado'][:10]}-consultas.md"
-    _escribir_atomico(destino, reporte(doc))
+    _escribir_atomico(destino, informe)
     print(f"agregados → {opciones.salida} (y su .sha256); reporte → {destino}; proveedores con nombre de institución "
           f"(excepción por aprobar): {celda(excepciones)}")
     return 0
+
+
+def _dentro(ruta: Path, raiz: Path) -> bool:
+    return ruta.resolve().is_relative_to(raiz.resolve())
 
 
 def contratos_limpios(limpios: Path) -> list[dict]:

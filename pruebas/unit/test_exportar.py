@@ -979,3 +979,44 @@ def test_homonimo_de_institucion_se_compara_como_la_deteccion(tmp_path):
     p = ex.prohibidos_de(d, SesionFalsa(), ["bbva"], privado=tmp_path / "privado")
     assert not any("instituto" in n for n in p.nombres)
     assert fugas_en(INSTITUCION, p) == []
+
+
+# --- auditoría M6 y M8: la CLI y la consulta 4 -------------------------------------------------------------------
+
+def test_sintetico_solo_escribe_dentro_de_privado(tmp_path, capsys):
+    """M6: un ensayo con --sintetico no puede escribir en publico/ ni en pruebas/resultados/: solo en datos/privado/
+    (aquí, la raíz privada de la prueba)."""
+    sin_nada = ("--sintetico", "--limpios", str(tmp_path / "no_existe"))
+    codigo, salida, _ = correr(tmp_path, extra=sin_nada, sesion=SesionFalsa(()), commit=False)
+    assert codigo == 1 and not salida.exists() and "privado" in capsys.readouterr().err
+    privado = tmp_path / "privado"
+    adentro = privado / "ensayo.json"
+    codigo, _, _ = correr(tmp_path / "b", extra=(*sin_nada, "--salida", str(tmp_path / "b" / "privado" / "e.json"),
+                                                 "--reporte", str(tmp_path / "b" / "privado" / "e.md")),
+                          sesion=SesionFalsa(()), commit=False)
+    assert codigo == 0 and (tmp_path / "b" / "privado" / "e.json").exists()
+    assert not adentro.exists()
+
+
+def test_falla_del_reporte_no_escribe_nada(tmp_path, monkeypatch):
+    """M6: el reporte se arma antes de escribir: si falla, no quedan el JSON ni su .sha256."""
+    def roto(doc):
+        raise KeyError("nota")
+
+    monkeypatch.setattr(ex, "reporte", roto)
+    codigo, salida, _ = correr(tmp_path)
+    assert codigo == 1 and not salida.exists() and not Path(f"{salida}.sha256").exists()
+
+
+def test_commit_de_ceros_no_vale_en_el_real(tmp_path, capsys):
+    """M6: «0» × 40 es el commit que usa el ensayo sintético; en un export real no vale."""
+    codigo, salida, _ = correr(tmp_path, extra=("--commit", "0" * 40), commit=False)
+    assert codigo == 1 and not salida.exists() and "commit" in capsys.readouterr().err
+
+
+def test_consulta_4_monto_nulo_con_menos_de_5_proveedores_en_pesos():
+    """M8: 6 proveedores, pero solo 4 con contratos en pesos: el monto no sale (los proveedores sí)."""
+    q4_m = [q4("A01", DEP_UNO, 40, 30, 6, "5000000.00", 4, 2), *Q4[1:]]
+    doc = armar4(resultados(consulta_4=q4_m, consulta_5=Q5))
+    assert fila4(doc, DEP_UNO)["proveedores_ti"] == 6 and fila4(doc, DEP_UNO)["monto_ti_mxn"] is None
+    assert despejes(doc) == [] and validar(doc, vocabulario=VOCAB) == []

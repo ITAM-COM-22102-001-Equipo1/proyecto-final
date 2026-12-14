@@ -10,13 +10,13 @@ Este archivo describe el JSON público del proyecto. El esquema formal es `agreg
 - `agregados.ejemplo.json`: un ejemplo con datos sintéticos, para construir el tablero antes de tener los datos reales. Trae `sintetico: true`.
 - `agregados.json`: el real. Sale de la VM con `analisis.exportar_agregados` (Tarea 12) y trae `sintetico: false`.
 
-**El tablero no publica un archivo con `sintetico: true`.** El ejemplo usa los ids reales de marcas y entidades (el tablero los necesita), pero cada `nombre` termina en «(sintético)», las autoridades certificadoras se llaman «CA de ejemplo A…E» y las dependencias «Dependencia de ejemplo 1…6» (siglas `EJ1…EJ6`).
+**El tablero no publica un archivo con `sintetico: true`.** El ejemplo usa los ids reales de marcas y entidades (el tablero los necesita), pero cada `nombre` termina en «(sintético)», las autoridades certificadoras se llaman «CA de ejemplo A…E» y las dependencias «Dependencia de ejemplo N» (siglas `EJN`). El ejemplo usa N de 1 a 6; `validar` acepta de 1 a 8 en un documento sintético (`DEL_EJEMPLO`).
 
 ## Reglas de publicación
 
 - Solo agregados. Nunca dominios, RFC ni nombres de proveedores o personas.
 - Un conteo de 1 a 4 sale como `"<5"`.
-- En un desglose cuyo total se publica, otra celda sale como `"x"` si la resta del total despejaría una celda oculta. `"x"` vale 5 o más, y es la menor de las celdas grandes de su desglose.
+- En un desglose cuyo total se publica, otra celda sale como `"x"` si la resta del total despejaría una celda oculta. `"x"` vale 5 o más. En un desglose común, la `"x"` que acompaña a un `"<5"` es la menor de las celdas grandes; pero no toda `"x"` lo es: `estados.sin_estado` sale `"x"` con cualquier valor, un total oculto es `"x"` y es mayor que sus partes, y en el mapa la otra celda grande de una fila puede ser la mayor. `despejes` sí supone «la menor» en cada desglose con total visible: es lo que haría quien la crea, y así peca de precavido (puede avisar de un despeje que no existe, nunca callar uno que sí).
 - Esa `"x"` de primera etapa acompaña a un solo `"<5"`. Si un desglose necesitara una segunda `"x"`, o no hubiera cómo ocultar sin que se despeje, el export se detiene sin escribir nada: esa `"x"` de más solo aparece cuando el resto era forzado, así que verla lo despejaría. La regla para esos casos está pendiente de decisión.
 - En el mapa, si un nivel tiene de 1 a 4 y el total de la entidad es menor que 10, el total también sale `"x"` (y la otra celda grande también). Si los dos niveles se despejarían del total, pasa lo mismo.
 - Un monto sale `null` si su celda tiene menos de 5 proveedores distintos. Si un monto queda `null` y el total se publica, el menor de los otros montos también sale `null`.
@@ -72,7 +72,7 @@ Los KPI de una consulta sin renglones en la corrida (`subdominios_gobmx` y `cont
 
 ### `validacion`
 
-Precisión en K del detector, de una muestra etiquetada a mano: `{precision_en_k, ic95_bajo, ic95_alto, k, etiquetadas, fecha, detector_version}`. El intervalo es de Wilson al 95 %. Sin etiquetas suficientes (menos de 5) el bloque es `null` y la nota dice «precisión no medida».
+Precisión en K del detector, de una muestra etiquetada a mano: `{precision_en_k, ic95_bajo, ic95_alto, k, etiquetadas, fecha, detector_version}`. El intervalo es de Wilson al 95 %. `validar` exige k ≥ 5, `etiquetadas` ≥ k, `precision_en_k` × k entero (aciertos entre k, con el redondeo a 4 decimales) y la precisión dentro de su intervalo. Sin etiquetas suficientes (menos de 5) el bloque es `null` y la nota dice «precisión no medida».
 
 ### `marcas_por_dia` y `consulta_2`
 
@@ -155,7 +155,7 @@ El mapa dice a qué estado apuntan las señales, no desde dónde operan ni dónd
 
 Cuando un total oculto despejaría sus partes, el desglose sale como lista vacía (`[]`). Si eso no se puede (el mapa, cuyo `sin_estado` siempre se publica, o una columna de la consulta 4), el export se detiene sin escribir nada.
 
-`validar` corre el esquema, `despejes`, los patrones de dominio y RFC (los de siempre y los del tablero: Unicode, puntos disfrazados como `[.]`, « punto com», «·» o « . », anchos completos, RFC con espacio, guion, guion largo o diagonal entre sus partes y con una fecha plausible en sus seis dígitos), los nombres de proveedores (sin puntuación, con las letras sueltas juntas, «S.A. de C.V.» igual que «SA DE CV», y también sin la razón social), la lista de valores prohibidos de la VM, las palabras de acusación, la coherencia entre la unidad y el id de cada KPI y el vocabulario cerrado (marcas del catálogo, entidades, servicios estatales, autoridades, dependencias revisadas e instituciones compradoras). Con `sintetico: false` también rechaza cualquier rastro del ejemplo. Una lista vacía quiere decir que el archivo se puede publicar.
+`validar` corre el esquema, `despejes`, los patrones de dominio y RFC (los de siempre y los del tablero: Unicode, puntos disfrazados como `[.]`, « punto com», «·» o « . », anchos completos, RFC con espacio, guion, guion largo o diagonal entre sus partes y con una fecha plausible en sus seis dígitos), los nombres de proveedores (sin puntuación, con las letras sueltas juntas, «S.A. de C.V.» igual que «SA DE CV», y también sin la razón social), la lista de valores prohibidos de la VM, las palabras de acusación, la coherencia entre la unidad y el id de cada KPI y el vocabulario cerrado (marcas del catálogo, entidades, servicios estatales, autoridades, dependencias revisadas e instituciones compradoras). También revisa lo que el esquema no puede decir: el `id` de cada serie es una marca del catálogo u `otras`; `consulta_5` viene vacía o con sus 12 renglones (conjunto × situación × momento); ninguna `cve` ni id de KPI se repite; el KPI `senales` está; y `validacion` cuadra con su k. Con `sintetico: false` también rechaza cualquier rastro del ejemplo. Una lista vacía quiere decir que el archivo se puede publicar.
 
 ## Versiones
 

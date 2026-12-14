@@ -37,6 +37,9 @@ SIN_MAPA = "sin_mapa"  # la CA de un CN que no está en emisores.csv (el mismo n
 ESPECIALES = {"marca": {OTRAS_MARCAS}, "ca": {OTRAS, SIN_MAPA},
               "dependencia": {NACIONAL, OTRAS, SIN_DEPENDENCIA, SIN_REVISAR}}
 CONJUNTOS_Q5 = ("ti", "fuera_ti")  # contratos APF de TI y fuera de TI: no se traslapan y su unión no se publica
+SITUACIONES_Q5 = ("definitivo", "presunto")
+MOMENTOS_Q5 = ("despues", "antes", "sin_fecha")
+RENGLONES_Q5 = len(CONJUNTOS_Q5) * len(SITUACIONES_Q5) * len(MOMENTOS_Q5)  # 12: cada conjunto trae sus 6, también en 0
 # Unidades de operación (enteros sin suprimir) y de porcentaje: solo valen para estos KPI (auditoría I5).
 KPI_OPERACION = frozenset({"entradas", "faltantes", "parse_errors"})
 UNIDADES_OPERACION = frozenset({"entradas", "errores"})
@@ -504,6 +507,48 @@ def _series_iguales(doc: dict) -> list[str]:
     return problemas
 
 
+def _completos(doc: dict, vocabulario: Mapping[str, frozenset[str]]) -> list[str]:
+    """Lo que el esquema no puede decir (auditoría M7): series que no son marcas del catálogo, una consulta 5 sin sus
+    12 renglones (un renglón que falta es la diferencia de dos que sí están), claves de entidad o ids de KPI
+    repetidos, el KPI de señales ausente (es el total de las relaciones del mapa) y una validación que no cuadra con
+    su k."""
+    problemas = []
+    marcas = vocabulario.get("marca", frozenset()) | ESPECIALES["marca"]
+    for bloque in ("marcas_por_dia", "consulta_2"):
+        for i, serie in enumerate((doc.get(bloque) or {}).get("series") or []):
+            if isinstance(serie, dict) and serie.get("id") not in marcas:
+                problemas.append(f"{bloque}.series[{i}].id: fuera del catálogo de marcas")
+    q5 = [f for f in doc.get("consulta_5") or [] if isinstance(f, dict)]
+    claves = {(f.get("conjunto"), f.get("situacion"), f.get("momento")) for f in q5}
+    todas = {(c, s, m) for c in CONJUNTOS_Q5 for s in SITUACIONES_Q5 for m in MOMENTOS_Q5}
+    if q5 and (len(q5) != RENGLONES_Q5 or claves != todas):
+        problemas.append(f"consulta_5: no trae sus {RENGLONES_Q5} renglones (conjunto × situación × momento)")
+    estados = doc.get("estados") or {}
+    for ruta in ("filas", "gobmx_estatal"):
+        cves = [f.get("cve") for f in estados.get(ruta) or [] if isinstance(f, dict)]
+        if len(cves) != len(set(cves)):
+            problemas.append(f"estados.{ruta}: cve repetida")
+    ids = [k.get("id") for k in doc.get("kpis") or [] if isinstance(k, dict)]
+    if len(ids) != len(set(ids)):
+        problemas.append("kpis: id repetido")
+    if "senales" not in ids:
+        problemas.append("kpis: falta el KPI senales")
+    v = doc.get("validacion")
+    if isinstance(v, dict):
+        k, p = v.get("k"), v.get("precision_en_k")
+        if not (isinstance(k, int) and k >= CELDA_MINIMA and isinstance(p, (int, float))):
+            problemas.append("validacion: k menor que 5")
+        else:
+            aciertos = p * k  # la precisión en k es aciertos / k; con 4 decimales, a lo más k × 0.00005 de error
+            if abs(aciertos - round(aciertos)) > k * 0.00005 + 1e-9:
+                problemas.append("validacion: precision_en_k no es un número de aciertos entre k")
+            if not (v.get("ic95_bajo", 0) <= p <= v.get("ic95_alto", 1)):
+                problemas.append("validacion: precision_en_k fuera de su intervalo")
+            if not (isinstance(v.get("etiquetadas"), int) and v["etiquetadas"] >= k):
+                problemas.append("validacion: menos etiquetadas que k")
+    return problemas
+
+
 @cache
 def _validador() -> Draft202012Validator:
     return Draft202012Validator(json.loads(ESQUEMA.read_text()))
@@ -525,8 +570,8 @@ def validar(doc: dict, prohibidos: Prohibidos | None = None,
         # la clave de primer nivel `sintetico` es del contrato, no un rastro del ejemplo
         if not sintetico and ruta != "sintetico" and ("sintetic" in t or "de ejemplo" in t):
             problemas.append(f"{ruta}: rastro del ejemplo sintético")
-    problemas += _kpis_coherentes(doc) + _q5_sin_repetidos(doc) + _series_iguales(doc)
     permitido = dict(vocabulario if vocabulario is not None else vocabulario_base())
+    problemas += _kpis_coherentes(doc) + _q5_sin_repetidos(doc) + _series_iguales(doc) + _completos(doc, permitido)
     for ruta, clave, valor in _cerradas(doc):
         validos = permitido.get(clave, frozenset()) | ESPECIALES.get(clave, set())
         if sintetico:

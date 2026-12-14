@@ -337,3 +337,49 @@ def test_rfc_y_dominios_con_otros_separadores():
         assert _tipos(texto) == ["dominio"], texto
     for texto in ("un punto de partida", "fin. Otra frase", "3 . 5"):
         assert _tipos(texto) == [], texto
+
+
+# --- auditoría M7: lo que `validar` no revisaba ------------------------------------------------------------------
+
+def test_validar_revisa_series_q5_repetidos_kpi_senales_y_validacion(doc):
+    """M7: series fuera del catálogo de marcas, una consulta 5 que no trae sus 12 renglones, claves de entidad o ids
+    de KPI repetidos, el KPI de señales ausente y una validación incoherente con su k no pasaban."""
+    assert validar(doc) == []
+    otro = copy.deepcopy(doc)
+    for bloque in ("marcas_por_dia", "consulta_2"):  # los dos, para no tropezar con «series distintas»
+        otro[bloque]["series"][0]["id"] = "persona-inventada"
+    assert any("series" in p and "catálogo" in p for p in validar(otro))
+    otro = copy.deepcopy(doc)
+    otro["consulta_5"] = [f for f in otro["consulta_5"] if f["contratos"] != 0]
+    assert any("consulta_5" in p and "12" in p for p in validar(otro))
+    vacio = copy.deepcopy(doc)
+    vacio["consulta_5"] = []  # sin consulta 5 en la corrida: no se exige
+    assert not any("consulta_5" in p for p in validar(vacio))
+    otro = copy.deepcopy(doc)
+    otro["estados"]["filas"][1]["cve"] = otro["estados"]["filas"][0]["cve"]
+    assert any("estados.filas" in p and "repetid" in p for p in validar(otro))
+    otro = copy.deepcopy(doc)
+    otro["estados"]["gobmx_estatal"][1]["cve"] = otro["estados"]["gobmx_estatal"][0]["cve"]
+    assert any("gobmx_estatal" in p and "repetid" in p for p in validar(otro))
+    otro = copy.deepcopy(doc)
+    otro["kpis"].append(dict(otro["kpis"][0], valor="x"))
+    assert any("kpis" in p and "repetid" in p for p in validar(otro))
+    otro = copy.deepcopy(doc)
+    otro["kpis"] = [k for k in otro["kpis"] if k["id"] != "senales"]
+    assert any("senales" in p for p in validar(otro))
+    buena = {"precision_en_k": 0.9, "ic95_bajo": 0.7, "ic95_alto": 0.97, "k": 20, "etiquetadas": 20,
+             "fecha": "2026-12-14", "detector_version": "0.2.0"}
+    otro = copy.deepcopy(doc)
+    otro["validacion"] = buena
+    assert validar(otro) == []
+    for cambio in ({"k": 7}, {"precision_en_k": 0.93}, {"etiquetadas": 10}):
+        otro["validacion"] = {**buena, **cambio}
+        assert any(p.startswith("validacion") for p in validar(otro)), cambio
+
+
+def test_renglones_de_la_consulta_5_son_los_de_consultas():
+    """`validar` exige los 12 renglones de la consulta 5 con las mismas listas que usa `consultas` para armarlos."""
+    from analisis import consultas
+    from analisis.contrato import MOMENTOS_Q5, SITUACIONES_Q5
+
+    assert (SITUACIONES_Q5, MOMENTOS_Q5) == (consultas.SITUACIONES_Q5, consultas.MOMENTOS_Q5)
