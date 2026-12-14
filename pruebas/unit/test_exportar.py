@@ -861,3 +861,25 @@ def test_segunda_etapa_detiene_el_export(tmp_path, capsys):
     assert not (tmp_path / "reporte.md").exists()
     assert ("ALTO: patrón de supresión legible al revés en estados.por_servicio; requiere decisión"
             in capsys.readouterr().err)
+
+
+def test_consulta_3_y_por_marca_van_por_nombre_no_por_conteo():
+    """Auditoría I2: el orden por conteo acotaba las celdas ocultas entre sus vecinas (una «x» antes de un 7 vale 7
+    o más; cuatro «<5» en orden estricto valen 4, 3, 2 y 1). Mismos nombres con otros conteos → mismo orden."""
+    def q3(conteos):
+        filas = [FilaCA("r1", ca, n, 1_000_000, 1.0) for ca, n in conteos.items()]
+        return sorted(filas, key=lambda f: (-f.senales, f.ca))  # el orden de consultas.combinar_q3
+
+    def campanas(conteos):
+        return [camp(3, marcas=(m,)) for m, n in conteos.items() for _ in range(n)]
+
+    a = armar(resultados(consulta_3=q3({"CA Uno": 120, "CA Dos": 7, "CA Tres": 30, "sin_mapa": 3}),
+                         consulta_1=campanas({"telmex": 4, "hsbc": 3, "bbva": 2, "banorte": 1})))
+    b = armar(resultados(consulta_3=q3({"CA Uno": 6, "CA Dos": 70, "CA Tres": 9, "sin_mapa": 2}),
+                         consulta_1=campanas({"telmex": 1, "hsbc": 2, "bbva": 3, "banorte": 4})))
+    for doc in (a, b):
+        assert [x["ca"] for x in doc["consulta_3"]] == ["CA Dos", "CA Tres", "CA Uno", "sin_mapa"]
+        assert [x["marca"] for x in doc["consulta_1"]["por_marca"]] == ["banorte", "bbva", "hsbc", "telmex"]
+    # «Otras» y sin_mapa van al final de su régimen
+    c = armar()
+    assert [x["ca"] for x in c["consulta_3"]] == ["CA Dos", "CA Uno", "Otras"]

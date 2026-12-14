@@ -40,8 +40,8 @@ import yaml
 
 from analisis.consultas import (CENTAVO, PREGUNTAS, REVISION, SIN_DEPENDENCIA_CLAVE, UMBRAL_REVISION, FilaQ4, GastoTI,
                                 Resultados, cargar_revision, gasto_ti, leer, resumen_campanas, revision_pendiente)
-from analisis.contrato import (OTRAS, OTRAS_MARCAS, RAIZ, SIN_DEPENDENCIA, SIN_REVISAR, VERSION_CONTRATO, Prohibidos,
-                               _cadenas, despejes, fugas_en, normalizar, validar, vocabulario_base)
+from analisis.contrato import (OTRAS, OTRAS_MARCAS, RAIZ, SIN_DEPENDENCIA, SIN_MAPA, SIN_REVISAR, VERSION_CONTRATO,
+                               Prohibidos, _cadenas, despejes, fugas_en, normalizar, validar, vocabulario_base)
 from analisis.supresion import (CELDA_MINIMA, SUPRIMIDA, Conteo, acotar, celda, despejadas, fijas, fila, grupo,
                                 monto, rango, segunda_etapa)
 from procesamiento.descargas import MANIFIESTO
@@ -178,7 +178,7 @@ def _consulta_1(r: Resultados, revision: list[dict]) -> tuple[dict, dict]:
     res = resumen_campanas(r.consulta_1, minimo=3, por="senales", revision=revision)
     partes, total = _desglose({x["rango"]: x["n"] for x in res["por_tamano"]}, "consulta_1.por_tamano")
     por_marca = []
-    for x in res["por_marca"]:
+    for x in sorted(res["por_marca"], key=lambda x: x["marca"]):  # por id, no por conteo (auditoría I2)
         n = celda(x["n"])
         publicable = _entero(n) and x["n"] >= CELDA_MINIMA
         por_marca.append({"marca": x["marca"], "n": n,
@@ -191,6 +191,10 @@ def _consulta_1(r: Resultados, revision: list[dict]) -> tuple[dict, dict]:
               "por_marca": por_marca, "componente_mayor": celda(res["componente_mayor"]),
               "excluidos_por_revision": celda(res["excluidos_por_revision"]), "revisado_a_mano": revisado}
     return bloque, {"grandes": len(grandes)}
+
+
+def _orden_ca(ca: str) -> tuple:
+    return (ca in (OTRAS, SIN_MAPA), ca == SIN_MAPA, normalizar(ca), ca)
 
 
 def _consulta_3(r: Resultados) -> tuple[list[dict], dict[str, Conteo]]:
@@ -209,7 +213,9 @@ def _consulta_3(r: Resultados) -> tuple[list[dict], dict[str, Conteo]]:
         partes, totales[rid] = _desglose({ca: v[0] for ca, v in renglones.items()}, "consulta_3")
         if not partes:  # el total oculto del régimen despejaría sus renglones: salen sin renglones
             continue
-        for ca, (_, entradas, por_millon) in renglones.items():
+        # por nombre, con «Otras» y sin_mapa al final: el orden por conteo acotaba una celda oculta entre sus
+        # vecinas (auditoría I2)
+        for ca, (_, entradas, por_millon) in sorted(renglones.items(), key=lambda x: _orden_ca(x[0])):
             filas.append({"regimen": rid, "ca": ca, "senales": partes[ca], "entradas": entradas,
                           "por_millon": por_millon if _entero(partes[ca]) else None})
     return filas, totales

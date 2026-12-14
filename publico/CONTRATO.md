@@ -94,14 +94,14 @@ Grupos de 3 o más dominios con señal que comparten certificado o llave.
 |---|---|---|
 | `total` | conteo | Candidatos a campaña. Es el total de `por_tamano`. |
 | `por_tamano[]` | `{rango, n}` | `rango` como `"3-4"`, `"5-9"` o `"200+"`. |
-| `por_marca[]` | `{marca, n, mediana_dominios, mediana_duracion_dias}` | Las medianas salen `null` si `n` no es un entero o es menor que 5. No publica total. |
+| `por_marca[]` | `{marca, n, mediana_dominios, mediana_duracion_dias}` | Ordenado por `marca`, no por `n`. Las medianas salen `null` si `n` no es un entero o es menor que 5. No publica total. |
 | `componente_mayor` | conteo | Dominios del grupo más grande. |
 | `excluidos_por_revision` | conteo | Grupos que la revisión a mano marcó como artefacto. |
 | `revisado_a_mano` | booleano | `true` solo si algún grupo pasó de 200 dominios con señal y la revisión a mano le dio veredicto. Sin grupos tan grandes es `false`: no hizo falta revisar. |
 
 ### `consulta_3`
 
-Un renglón por régimen y autoridad certificadora: `{regimen, ca, senales, entradas, por_millon}`. `senales` cuenta certificados con señal. Las autoridades con 1 a 4 certificados con señal se juntan en «Otras» (con `por_millon: null`) si son dos o más. `ca` es el nombre público de la autoridad, «Otras» o `sin_mapa` (certificados cuyo emisor todavía no tiene nombre público en el mapa de emisores). `entradas` es un entero sin suprimir. `por_millon` es señales por millón de entradas, y sale `null` si `senales` no es un entero. Por régimen, la suma de `senales` es `regimenes[].senales`.
+Un renglón por régimen y autoridad certificadora: `{regimen, ca, senales, entradas, por_millon}`, ordenados por régimen y por nombre de la autoridad, con «Otras» y `sin_mapa` al final (nunca por conteo: el orden acotaría una celda oculta entre sus vecinas). `senales` cuenta certificados con señal. Las autoridades con 1 a 4 certificados con señal se juntan en «Otras» (con `por_millon: null`) si son dos o más. `ca` es el nombre público de la autoridad, «Otras» o `sin_mapa` (certificados cuyo emisor todavía no tiene nombre público en el mapa de emisores). `entradas` es un entero sin suprimir. `por_millon` es señales por millón de entradas, y sale `null` si `senales` no es un entero. Por régimen, la suma de `senales` es `regimenes[].senales`.
 
 ### `consulta_4`
 
