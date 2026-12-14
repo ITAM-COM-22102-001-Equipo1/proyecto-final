@@ -12,8 +12,9 @@ from pruebas.ficticios import DOMINIO_UNO, PROVEEDOR_UNO, RFC_UNO
 PROHIBIDOS = Prohibidos(dominios=frozenset({DOMINIO_UNO}), rfc=frozenset({RFC_UNO}),
                         nombres=frozenset({PROVEEDOR_UNO}))
 VACIOS = Prohibidos(frozenset(), frozenset(), frozenset())
-# Fecha 00-00-00: no existe, así que no es un RFC real. Se arma por partes para que este archivo no lo traiga.
-RFC_SIN_EXCEPCION = "QQQ" + "000000" + "QQ0"
+# Inventado (letras QQQ, fecha 2000-01-01, como pide el patrón del tablero desde M4). Se arma por partes para que
+# este archivo no lo traiga.
+RFC_SIN_EXCEPCION = "QQQ" + "000101" + "QQ0"
 Fila = namedtuple("Fila", "marca detectado_en dominio nivel")
 
 

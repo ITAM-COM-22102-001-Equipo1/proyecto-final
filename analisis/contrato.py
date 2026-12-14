@@ -58,9 +58,16 @@ RFC = re.compile(r"\b[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}\b", re.IGNORECASE)
 _LETRA = r"(?:[^\W_]|-)"  # \p{L}, \p{N} o guion
 DOMINIO_ESTRICTO = re.compile(rf"(?<![\w-]){_LETRA}+(?:\.{_LETRA}+)*\.(?:xn--[a-z0-9-]+|[a-z]{{2,}})(?![a-z])",
                               re.IGNORECASE)
-RFC_ESTRICTO = re.compile(r"(?<![^\W_])[A-ZÑ&]{3,4}[\s-]?\d{6}[\s-]?[A-Z0-9]{3}(?![^\W_])", re.IGNORECASE)
-_SEPARADORES = re.compile(r"[\s-]")
-_DISFRAZ = re.compile(r"\[\.\]|\(\.\)|\{\.\}|[\[({](?:dot|punto)[\])}]", re.IGNORECASE)
+# Entre las partes del RFC: espacio, guion, guion tipográfico (U+2010, U+2011), guion de cifra y guion largo
+# (U+2012, U+2013) o diagonal (M5). Los seis dígitos son una fecha plausible: mes 01 a 12, día 01 a 31 (M4).
+_SEP_RFC = "[\\s\\-\u2010\u2011\u2012\u2013/]"
+_FECHA_RFC = r"\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])"
+RFC_ESTRICTO = re.compile(rf"(?<![^\W_])[A-ZÑ&]{{3,4}}{_SEP_RFC}?{_FECHA_RFC}{_SEP_RFC}?[A-Z0-9]{{3}}(?![^\W_])",
+                          re.IGNORECASE)
+_SEPARADORES = re.compile(_SEP_RFC)
+# Puntos disfrazados: «[.]», «(.)», «{.}», «[dot]», «(punto)», « punto com», « dot com», «·» y « . » (M5).
+_DISFRAZ = re.compile(r"\[\.\]|\(\.\)|\{\.\}|[\[({](?:dot|punto)[\])}]|\s+(?:dot|punto)\s+(?=(?:com|net|org|mx)\b)"
+                      r"|\u00b7|\s+\.\s+(?=[^\W\d_])", re.IGNORECASE)
 _PUNTOS = re.compile("[。｡]")  # punto ideográfico y su forma de medio ancho (NFKC no los vuelve «.»)
 _PERMITIDO = "gob.mx"  # el literal `gob.mx`; en `*.gob.mx` el patrón también encuentra solo `gob.mx`
 _LARGO_NOMBRE = 6  # un nombre más corto solo coincide con la cadena entera
@@ -69,13 +76,17 @@ _LARGO_NOMBRE = 6  # un nombre más corto solo coincide con la cadena entera
 # tablero (lib/huella/fuga.ts, auditoría I2): si una cambia, la otra también.
 VOCABULARIO_PROHIBIDO = ("fraude", "fraudulent", "estafa", "delito", "culpable", "sitio malicioso",
                          "phishing confirmad", "phishings confirmad", "campana confirmad", "campanas confirmad",
-                         "senal confirmad", "senales confirmad", "falla de debida diligencia")
+                         "senal confirmad", "senales confirmad", "falla de debida diligencia",
+                         # el contexto de la 69-B (auditoría M3)
+                         "efos", "operaciones simuladas", "sitio falso", "sitios falso", "lista negra", "confirmamos")
 # Como subcadena, sin frontera a la izquierda: «defraudaron», «ciberfraude», «estafadores», «delitos».
 SUBCADENAS_PROHIBIDAS = ("fraud", "delito", "estafa")
 # Raíces con frontera a la izquierda: «maliciosos», «delincuentes», «corrupción»… pero no «anticorrupción» ni
 # «discriminar». «suplanta» y «víctima» NO van: el corpus real las usa.
 RAICES_PROHIBIDAS = ("malicios", "defraud", "delincuen", "delict", "crimin", "ilicit", "ilegal", "corrup",
-                     "fantasma", "facturer", "evasion", "lavado de dinero")
+                     "fantasma", "facturer", "evasion", "lavado",
+                     # el contexto de la 69-B (auditoría M3)
+                     "simulador", "evasor", "evad", "crimen", "apocrif", "fachada", "sancionad", "inhabilitad")
 EXCEPCIONES = ("no es fraude confirmado", "no es un fraude confirmado", "no son fraude confirmado")
 # Un nombre de módulo o de archivo (`procesamiento.campanas`, `campanas.py`) no es la palabra.
 _CAMPANA = re.compile(r"(?<![./\w])campanas?(?!\w|\.py\b|/)")
@@ -134,11 +145,28 @@ def _sin_invisibles(texto: str) -> str:
     return "".join(c for c in texto if unicodedata.category(c) != "Cf")
 
 
+# Letras cirílicas y griegas que se ven como latinas (auditoría M3): «frаude» con «а» cirílica. Se aplican después de
+# quitar acentos y antes de pasar a minúsculas, cada mayúscula y minúscula por cómo se ve.
+CONFUNDIBLES = {
+    # cirílico
+    "а": "a", "в": "b", "е": "e", "к": "k", "м": "m", "н": "h", "о": "o", "р": "p", "с": "c", "т": "t", "у": "y",
+    "х": "x", "і": "i", "ј": "j", "ѕ": "s", "ԁ": "d", "һ": "h", "ӏ": "l", "ԛ": "q", "ԝ": "w",
+    "А": "A", "В": "B", "Е": "E", "К": "K", "М": "M", "Н": "H", "О": "O", "Р": "P", "С": "C", "Т": "T", "У": "Y",
+    "Х": "X", "І": "I", "Ј": "J", "Ѕ": "S", "Ԁ": "D", "Һ": "H", "Ӏ": "I", "Ԛ": "Q", "Ԝ": "W",
+    # griego
+    "α": "a", "ε": "e", "ι": "i", "κ": "k", "ν": "v", "ο": "o", "ρ": "p", "τ": "t", "υ": "u", "χ": "x",
+    "Α": "A", "Β": "B", "Ε": "E", "Ζ": "Z", "Η": "H", "Ι": "I", "Κ": "K", "Μ": "M", "Ν": "N", "Ο": "O", "Ρ": "P",
+    "Τ": "T", "Υ": "Y", "Χ": "X",
+}
+_CONFUNDIBLES = str.maketrans(CONFUNDIBLES)
+
+
 def normalizar(texto: str) -> str:
-    """Sin invisibles ni acentos, en minúsculas y con los espacios juntos (como `normalizar` del tablero)."""
+    """Sin invisibles ni acentos, con las letras cirílicas y griegas que se ven como latinas vueltas latinas, en
+    minúsculas y con los espacios juntos (como `normalizar` del tablero)."""
     sin_acentos = "".join(c for c in unicodedata.normalize("NFKD", _sin_invisibles(texto))
                           if not unicodedata.category(c).startswith("M"))
-    return " ".join(sin_acentos.casefold().split())
+    return " ".join(sin_acentos.translate(_CONFUNDIBLES).casefold().split())
 
 
 def preparar(texto: str) -> str:
@@ -152,8 +180,26 @@ def _rfc_canonico(rfc: str) -> str:
 
 
 def _palabras(texto: str) -> str:
-    """Normalizado y sin puntuación: «Proveedor, S.A.» → «proveedor s a»."""
-    return " ".join(re.sub(r"[\W_]+", " ", normalizar(texto)).split())
+    """Normalizado, sin puntuación y con las letras sueltas seguidas juntas: «Proveedor, S.A. de C.V.» →
+    «proveedor sa de cv», igual que «PROVEEDOR SA DE CV» (auditoría M2)."""
+    salida: list[str] = []
+    suelta = False
+    for p in re.sub(r"[\W_]+", " ", normalizar(texto)).split():
+        if len(p) == 1 and p.isalpha() and suelta:
+            salida[-1] += p
+        else:
+            salida.append(p)
+        suelta = len(p) == 1 and p.isalpha()
+    return " ".join(salida)
+
+
+# Razones sociales al final de un nombre, ya en `_palabras` (auditoría M2): el nombre también se busca sin ella.
+_RAZON_SOCIAL = re.compile(r" (?:sa|sab|sapi|sas|s de rl|sc|spr de rl|sc de rl|s en c)(?: de cv)?(?: sofom enr| er)?$"
+                           r"| (?:ac|snc|iap|abp)$")
+
+
+def _sin_razon_social(nombre: str) -> str:
+    return _RAZON_SOCIAL.sub("", nombre)
 
 
 @dataclass(frozen=True)
@@ -162,10 +208,16 @@ class Prohibidos:
     dominios: frozenset[str]
     rfc: frozenset[str]
     nombres: frozenset[str]
+    permitidos: frozenset[str] = frozenset()  # instituciones: un nombre sin razón social que sea una no se busca
 
     @cached_property
     def _indice(self) -> tuple[frozenset[str], frozenset[str], frozenset[str], frozenset[str], int]:
         nombres = {_palabras(n) for n in self.nombres} - {""}
+        permitidos = {_palabras(n) for n in self.permitidos}
+        # sin razón social, solo si le quedan dos palabras o más: «acme soluciones» sí, «zqsoft» suelta no (una sola
+        # palabra coincidiría con texto común)
+        cortados = {c for n in nombres if (c := _sin_razon_social(n)) != n and " " in c and len(c) >= _LARGO_NOMBRE}
+        nombres |= cortados - permitidos
         largos = frozenset(n for n in nombres if len(n) >= _LARGO_NOMBRE)
         return (frozenset(d.strip().strip(".").lower() for d in self.dominios),
                 frozenset(r.strip().upper() for r in self.rfc), largos, frozenset(nombres - largos),

@@ -253,7 +253,7 @@ def test_dominios_disfrazados_como_el_tablero():
 
 
 def test_rfc_con_separadores_como_el_tablero():
-    rfc = "QQQ" + "000000" + "QQ0"  # fecha 00-00-00: no existe; se arma por partes para que la compuerta no lo vea
+    rfc = "QQQ" + "000101" + "QQ0"  # inventado; se arma por partes para que la compuerta no lo vea
     letras, fecha, resto = rfc[:3] + "Q", rfc[3:9], rfc[9:12]  # de 13 caracteres, como una persona física
     trece = letras + fecha + resto
     ancho = "".join(chr(ord(c) + 0xFEE0) for c in trece)  # anchos completos
@@ -262,4 +262,78 @@ def test_rfc_con_separadores_como_el_tablero():
                   trece.lower()):
         assert _tipos(texto) == ["rfc"], texto
     for texto in ("2026-12-09 y 3084 señales; versión 3.0.0", "QQQQQ" + fecha + resto, trece + "1"):
+        assert _tipos(texto) == [], texto
+
+
+# --- auditoría de la supresión (13-dic): M2 a M5 --------------------------------------------------------------
+
+def test_nombre_de_proveedor_con_puntos_y_sin_razon_social():
+    """M2: «S.A. de C.V.» se normalizaba a «s a de c v» y no coincidía con «SA DE CV»; y el nombre sin su razón
+    social («Acme Soluciones») no se buscaba. Las letras sueltas seguidas se juntan, y el nombre también se busca sin
+    la razón social (si le quedan dos palabras o más y no es el de una institución)."""
+    from analisis.contrato import fugas_en
+
+    p = Prohibidos(frozenset(), frozenset(), frozenset({"ACME SOLUCIONES SA DE CV", "ZQSOFT SA DE CV"}))
+    for texto in ("ACME SOLUCIONES SA DE CV", "Acme Soluciones, S.A. de C.V.", "Acme Soluciones",
+                  "contrato con Acme Soluciones en 2024", "ACME SOLUCIONES S.A. DE C.V."):
+        assert fugas_en(texto, p) == ["nombre"], texto
+    assert fugas_en("Zqsoft, S.A. de C.V.", p) == ["nombre"]
+    assert fugas_en("zqsoft", p) == []  # sin razón social le queda una sola palabra: no se busca suelta
+    assert fugas_en("S.A. de C.V.", p) == [] and fugas_en("Soluciones de TI", p) == []
+    # sin razón social, el nombre de una institución compradora no se vuelve prohibido
+    homonimo = Prohibidos(frozenset(), frozenset(), frozenset({"INSTITUTO ZQ DE PRUEBAS SA DE CV"}),
+                          permitidos=frozenset({"Instituto ZQ de Pruebas"}))
+    assert fugas_en("Instituto ZQ de Pruebas", homonimo) == []
+    assert fugas_en("Instituto ZQ de Pruebas, S.A. de C.V.", homonimo) == ["nombre"]
+
+
+VOCABULARIO_69B = ("EFOS", "operaciones simuladas", "empresas simuladoras", "una simuladora", "evasores fiscales",
+                   "evadir impuestos", "lavado", "crimen organizado", "sitios apócrifos", "un sitio falso",
+                   "sitios falsos", "empresa fachada", "la lista negra", "proveedores sancionados",
+                   "empresas inhabilitadas", "confirmamos la señal")
+
+
+def test_vocabulario_de_la_69b_y_homoglifos():
+    """M3: las palabras de acusación del contexto de la 69-B, también con letras cirílicas o griegas que se ven
+    como latinas (una «а» cirílica en «frаude»). Ninguna aparece en los textos reales."""
+    import yaml
+
+    from analisis import exportar_agregados as ex
+    from analisis.contrato import acusaciones
+
+    for texto in VOCABULARIO_69B:
+        assert acusaciones(texto), texto
+    cirilica, griega = "fr\u0430ude", "fr\u03b1ude"  # а cirílica y α griega
+    for texto in (cirilica, griega, "\u0421\u041eRRUPCI\u00d3N", "l\u0430v\u0430do",
+                  "m\u0430licioso", "\u0435st\u0430f\u0430"):
+        assert acusaciones(texto), texto
+    # los textos reales: preguntas, opciones llanas, constantes y notas del export, y el ejemplo
+    textos = [str(v) for v in yaml.safe_load(ex.PREGUNTAS.read_text(encoding="utf-8")).values()]
+    llanas = yaml.safe_load(ex.NOTAS_LLANAS.read_text(encoding="utf-8"))
+    textos += [str(o) for e in llanas.values() for o in (e or {}).get("opciones", [])]
+    textos += [ex.FRASE_MONTO, *ex.NOMBRE_CONJUNTO.values(), ex.FUENTE_POBLACION, ex.LAG, ex.DETECTADO_EN,
+               ex.FRASE_Q3, *(t for _, t in ex.NOMBRES_FUENTES.values())]
+    textos += [t for _, t in _textos(json.loads(EJEMPLO.read_text()))]
+    assert [t for t in textos if acusaciones(t)] == []
+
+
+def test_rfc_estricto_pide_fecha_plausible():
+    """M4: el patrón del tablero aceptaba cualquier seis dígitos («con 100000 mil» parecía un RFC). Ahora pide mes
+    de 01 a 12 y día de 01 a 31."""
+    assert _tipos("con 100000 mil") == [] and _tipos("son 123456 xyz") == [] and _tipos("abc 991399 def") == []
+    letras, fecha, resto = "QQQ", "000131", "QQ0"  # inventado, por partes
+    for texto in (letras + fecha + resto, f"{letras} {fecha} {resto}", f"{letras}-{fecha}-{resto}"):
+        assert _tipos(texto) == ["rfc"], texto
+
+
+def test_rfc_y_dominios_con_otros_separadores():
+    """M5: el RFC con guion largo, guion tipográfico o diagonal entre sus partes, y los dominios con « punto com»,
+    « dot com», «·» o « . »."""
+    letras, fecha, resto = "QQQ", "000101", "QQ0"  # inventado, por partes
+    for sep in ("\u2013", "\u2010", "/"):
+        assert _tipos(f"{letras}{sep}{fecha}{sep}{resto}") == ["rfc"], sep
+    nombre, tld = DOMINIO_UNO.rsplit(".", 1)
+    for texto in (f"{nombre} punto {tld}", f"{nombre} dot {tld}", f"{nombre}\u00b7{tld}", f"{nombre} . {tld}"):
+        assert _tipos(texto) == ["dominio"], texto
+    for texto in ("un punto de partida", "fin. Otra frase", "3 . 5"):
         assert _tipos(texto) == [], texto

@@ -23,7 +23,7 @@ Este archivo describe el JSON público del proyecto. El esquema formal es `agreg
 - Una tasa, proporción o mediana sale `null` si su conteo publicado no es un entero, o si su grupo tiene menos de 5.
 - Cada bloque lleva una nota de método en `notas`.
 - Las fuentes se citan por nombre (por ejemplo, «INEGI, Censo de Población y Vivienda 2020»), nunca por dirección web ni por ruta de archivo. En los textos solo pasan los literales `gob.mx` y `*.gob.mx`.
-- Las palabras de acusación no se usan. Se dice «señales» y «candidatos a campaña». Las listas viven en `analisis/contrato.py` (`VOCABULARIO_PROHIBIDO`, `SUBCADENAS_PROHIBIDAS` y `RAICES_PROHIBIDAS`) y son las mismas del tablero.
+- Las palabras de acusación no se usan. Se dice «señales» y «candidatos a campaña». Las listas viven en `analisis/contrato.py` (`VOCABULARIO_PROHIBIDO`, `SUBCADENAS_PROHIBIDAS` y `RAICES_PROHIBIDAS`, que desde el 13-dic incluyen el vocabulario del contexto de la 69-B; no se copian aquí para que este archivo pase su propia compuerta) y son las mismas del tablero. Antes de buscarlas, las letras cirílicas y griegas que se ven como latinas se vuelven latinas (`CONFUNDIBLES`).
 
 ### Tipos de valor
 
@@ -155,7 +155,7 @@ El mapa dice a qué estado apuntan las señales, no desde dónde operan ni dónd
 
 Cuando un total oculto despejaría sus partes, el desglose sale como lista vacía (`[]`). Si eso no se puede (el mapa, cuyo `sin_estado` siempre se publica, o una columna de la consulta 4), el export se detiene sin escribir nada.
 
-`validar` corre el esquema, `despejes`, los patrones de dominio y RFC (los de siempre y los del tablero: Unicode, puntos disfrazados como `[.]`, anchos completos, RFC con guiones o espacios), la lista de valores prohibidos de la VM, las palabras de acusación, la coherencia entre la unidad y el id de cada KPI y el vocabulario cerrado (marcas del catálogo, entidades, servicios estatales, autoridades, dependencias revisadas e instituciones compradoras). Con `sintetico: false` también rechaza cualquier rastro del ejemplo. Una lista vacía quiere decir que el archivo se puede publicar.
+`validar` corre el esquema, `despejes`, los patrones de dominio y RFC (los de siempre y los del tablero: Unicode, puntos disfrazados como `[.]`, « punto com», «·» o « . », anchos completos, RFC con espacio, guion, guion largo o diagonal entre sus partes y con una fecha plausible en sus seis dígitos), los nombres de proveedores (sin puntuación, con las letras sueltas juntas, «S.A. de C.V.» igual que «SA DE CV», y también sin la razón social), la lista de valores prohibidos de la VM, las palabras de acusación, la coherencia entre la unidad y el id de cada KPI y el vocabulario cerrado (marcas del catálogo, entidades, servicios estatales, autoridades, dependencias revisadas e instituciones compradoras). Con `sintetico: false` también rechaza cualquier rastro del ejemplo. Una lista vacía quiere decir que el archivo se puede publicar.
 
 ## Versiones
 

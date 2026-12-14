@@ -41,7 +41,8 @@ import yaml
 from analisis.consultas import (CENTAVO, PREGUNTAS, REVISION, SIN_DEPENDENCIA_CLAVE, UMBRAL_REVISION, FilaQ4, GastoTI,
                                 Resultados, cargar_revision, gasto_ti, leer, resumen_campanas, revision_pendiente)
 from analisis.contrato import (OTRAS, OTRAS_MARCAS, RAIZ, SIN_DEPENDENCIA, SIN_MAPA, SIN_REVISAR, VERSION_CONTRATO,
-                               Prohibidos, _cadenas, despejes, fugas_en, normalizar, validar, vocabulario_base)
+                               Prohibidos, _cadenas, _palabras, despejes, fugas_en, normalizar, validar,
+                               vocabulario_base)
 from analisis.supresion import (CELDA_MINIMA, SUPRIMIDA, Conteo, acotar, celda, despejadas, fijas, fila, grupo,
                                 monto, rango, segunda_etapa)
 from procesamiento.descargas import MANIFIESTO
@@ -824,7 +825,8 @@ def prohibidos_de(limpios: Path, sesion, marcas: Iterable[str], *, dependencias:
 
     rfc, crudos = leer_limpios(limpios)
     nombres = frozenset(normalizar(n) for n in crudos) - {""}
-    excepciones = nombres & _instituciones(limpios, dependencias)
+    instituciones = _instituciones(limpios, dependencias)
+    excepciones = _homonimos(nombres, instituciones)
     if excepciones:
         _escribir_privado(privado / "excepciones_nombres.txt", sorted(excepciones), privado)
     dominios = set()
@@ -833,7 +835,14 @@ def prohibidos_de(limpios: Path, sesion, marcas: Iterable[str], *, dependencias:
             if f.dominio:
                 dominios.add(str(f.dominio).strip().strip(".").lower())
     return Prohibidos(dominios=frozenset(dominios), rfc=frozenset(r.strip().upper() for r in rfc),
-                      nombres=nombres - excepciones)
+                      nombres=nombres - excepciones, permitidos=instituciones)
+
+
+def _homonimos(nombres: Iterable[str], instituciones: Iterable[str]) -> frozenset[str]:
+    """Los proveedores que se llaman como una institución, comparados como compara la detección (`_palabras`: sin
+    puntuación y con las letras sueltas juntas), no con `normalizar` (auditoría M4)."""
+    claves = {_palabras(i) for i in instituciones}
+    return frozenset(n for n in nombres if _palabras(n) in claves)
 
 
 def vocabulario(emisores: Path, dependencias: Path, limpios: Path) -> dict[str, frozenset[str]]:
@@ -925,8 +934,8 @@ def main(argv: list[str] | None = None, *, sesion=None, raiz_privada: Path = PRI
         print(f"ALTO: conjunto de prohibidos vacío ({', '.join(vacios)}): sin él la prueba de fuga no prueba nada; "
               "no se escribe nada", file=sys.stderr)
         return 1
-    excepciones = len(_instituciones(opciones.limpios, opciones.dependencias)
-                      & frozenset(normalizar(n) for n in _proveedores(opciones.limpios)))
+    excepciones = len(_homonimos(frozenset(normalizar(n) for n in _proveedores(opciones.limpios)),
+                                 _instituciones(opciones.limpios, opciones.dependencias)))
     preguntas = {str(k): v for k, v in (yaml.safe_load(opciones.preguntas.read_text(encoding="utf-8")) or {}).items()}
     try:
         sin_revisar = gasto_sin_revisar(r.consulta_4, contratos_limpios(opciones.limpios))

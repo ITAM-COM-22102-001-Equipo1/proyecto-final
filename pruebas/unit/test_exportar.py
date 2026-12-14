@@ -969,3 +969,13 @@ def test_nivel2_no_pasa_de_las_senales_con_servicio():
     doc = armar(r)
     assert kpi(doc, "senales_con_servicio") == "x" and doc["estados"]["por_servicio"] == []
     assert despejes(doc) == [] and validar(doc, vocabulario=VOCAB) == []
+
+
+def test_homonimo_de_institucion_se_compara_como_la_deteccion(tmp_path):
+    """M4: la excepción de los proveedores que se llaman como una institución comparaba con `normalizar` y la
+    detección con `_palabras` (sin puntuación): «Instituto Ficticio de Pruebas.» no salía de la lista y tumbaba el
+    export por el renglón de la institución."""
+    d = limpios(tmp_path, proveedores=(PROVEEDOR_UNO, INSTITUCION.title() + "."))
+    p = ex.prohibidos_de(d, SesionFalsa(), ["bbva"], privado=tmp_path / "privado")
+    assert not any("instituto" in n for n in p.nombres)
+    assert fugas_en(INSTITUCION, p) == []
