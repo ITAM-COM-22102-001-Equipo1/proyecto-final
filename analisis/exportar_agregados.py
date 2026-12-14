@@ -43,7 +43,7 @@ from analisis.consultas import (CENTAVO, PREGUNTAS, REVISION, SIN_DEPENDENCIA_CL
 from analisis.contrato import (OTRAS, OTRAS_MARCAS, RAIZ, SIN_DEPENDENCIA, SIN_REVISAR, VERSION_CONTRATO, Prohibidos,
                                _cadenas, despejes, fugas_en, normalizar, validar, vocabulario_base)
 from analisis.supresion import (CELDA_MINIMA, SUPRIMIDA, Conteo, acotar, celda, despejadas, fijas, fila, grupo,
-                                monto, rango)
+                                monto, rango, segunda_etapa)
 from procesamiento.descargas import MANIFIESTO
 from procesamiento.emisores import EMISORES, leer_mapa
 from procesamiento.estaticos import DEPENDENCIAS, cargar_dependencias, cargar_poblacion
@@ -92,18 +92,20 @@ class PatronLegible(ValueError):
         super().__init__(f"patrón de supresión legible al revés en {bloque}; requiere decisión")
 
 
-def _desglose(valores: Mapping[str, int]) -> tuple[dict[str, Conteo], Conteo]:
-    """(partes, total) de un desglose cuyo total se publica. Si `grupo` no encuentra cómo ocultar sin que se despeje
-    (lo junta en «otras»), se oculta todo: cada celda de 1 a 4 como «<5», cada una de 5 o más como «x» y el total
-    como «x» (el esquema no tiene renglón «otras» y el tablero indexa por clave; es lo mismo que hace `fila`).
+def _desglose(valores: Mapping[str, int], bloque: str) -> tuple[dict[str, Conteo], Conteo]:
+    """(partes, total) de un desglose cuyo total se publica.
+
+    Si `grupo` necesita una «x» de segunda etapa, o no encuentra cómo ocultar sin que se despeje (lo junta en
+    «otras»), lanza `PatronLegible(bloque)`: esa «x» o el desglose oculto entero solo aparecen con un resto forzado y
+    lo despejan (auditoría I1 ii). Antes se ocultaba todo; qué hacer en su lugar (más supresión o menos detalle) lo
+    decide André.
 
     Si el total sale oculto y aun así acota sus partes hasta despejarlas (cuatro «<5» con un total «<5»: cada una
     vale 1, auditoría I4), las partes salen vacías ({}) y el bloque publica el desglose como lista vacía."""
     partes = grupo(valores)
     total = celda(sum(valores.values()))
-    if set(partes) != set(valores):
-        partes = {k: celda(v) if v < CELDA_MINIMA else SUPRIMIDA for k, v in valores.items()}
-        total = SUPRIMIDA
+    if segunda_etapa(partes):
+        raise PatronLegible(bloque)
     if not _entero(total) and _total_oculto_despeja(total, list(partes.values())):
         return {}, total
     return partes, total
@@ -174,7 +176,7 @@ def _serie(crudo: dict, regimenes: list[str], nombres: dict[str, str]) -> tuple[
 
 def _consulta_1(r: Resultados, revision: list[dict]) -> tuple[dict, dict]:
     res = resumen_campanas(r.consulta_1, minimo=3, por="senales", revision=revision)
-    partes, total = _desglose({x["rango"]: x["n"] for x in res["por_tamano"]})
+    partes, total = _desglose({x["rango"]: x["n"] for x in res["por_tamano"]}, "consulta_1.por_tamano")
     por_marca = []
     for x in res["por_marca"]:
         n = celda(x["n"])
@@ -204,7 +206,7 @@ def _consulta_3(r: Resultados) -> tuple[list[dict], dict[str, Conteo]]:
             renglones[OTRAS] = (sum(f.senales for f in chicas), sum(f.entradas for f in chicas), None)
         if not renglones:
             continue
-        partes, totales[rid] = _desglose({ca: v[0] for ca, v in renglones.items()})
+        partes, totales[rid] = _desglose({ca: v[0] for ca, v in renglones.items()}, "consulta_3")
         if not partes:  # el total oculto del régimen despejaría sus renglones: salen sin renglones
             continue
         for ca, (_, entradas, por_millon) in renglones.items():
@@ -275,8 +277,8 @@ def _estados(r: Resultados, poblacion: dict[str, int]) -> tuple[dict, Conteo]:
         # el KPI oculto acota las filas hasta despejarlas (cuatro señales o menos en todo el mapa); vaciar las filas
         # no basta, porque `sin_estado` siempre se publica y la relación lo despejaría
         raise PatronLegible("estados")
-    servicio, total_servicio = _desglose(m.por_servicio)
-    estatal, total_estatal = _desglose(m.gobmx_estatal)
+    servicio, total_servicio = _desglose(m.por_servicio, "estados.por_servicio")
+    estatal, total_estatal = _desglose(m.gobmx_estatal, "estados.gobmx_estatal")
     bloque = {"fuente_poblacion": FUENTE_POBLACION, "filas": filas, "sin_estado": sin_estado["valor"],
               "por_servicio": [{"servicio": k, "n": v} for k, v in servicio.items()],
               "gobmx_estatal": [{"cve": k, "n": v} for k, v in estatal.items()]}
@@ -342,8 +344,9 @@ def _consulta_4(r: Resultados, sin_revisar: GastoTI | None) -> tuple[list[dict],
                                                   "sub": sin_dep.subdominios, "contratos": sin_dep.contratos_ti,
                                                   "prov": sin_dep.proveedores_ti,
                                                   "monto": monto(sin_dep.monto_ti_mxn, sin_dep.proveedores_ti_mxn)}))
-    sub, total_sub = _desglose({k: x["sub"] for k, x in renglones if x["sub"] is not None})
-    contratos, total_contratos = _desglose({k: x["contratos"] for k, x in renglones})
+    sub, total_sub = _desglose({k: x["sub"] for k, x in renglones if x["sub"] is not None},
+                               "consulta_4.subdominios")
+    contratos, total_contratos = _desglose({k: x["contratos"] for k, x in renglones}, "consulta_4.contratos_ti")
     if renglones and (not contratos or (total_sub != 0 and not sub)):
         raise PatronLegible("consulta_4")  # no hay cómo vaciar una columna sin vaciar la tabla
     salida = []

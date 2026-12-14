@@ -17,7 +17,8 @@ Este archivo describe el JSON público del proyecto. El esquema formal es `agreg
 - Solo agregados. Nunca dominios, RFC ni nombres de proveedores o personas.
 - Un conteo de 1 a 4 sale como `"<5"`.
 - En un desglose cuyo total se publica, otra celda sale como `"x"` si la resta del total despejaría una celda oculta. `"x"` vale 5 o más, y es la menor de las celdas grandes de su desglose.
-- Si ni así se puede ocultar, el desglose se oculta entero: cada celda de 1 a 4 sale `"<5"`, cada una de 5 o más sale `"x"` y el total también sale `"x"`.
+- Esa `"x"` de primera etapa acompaña a un solo `"<5"`. Si un desglose necesitara una segunda `"x"`, o no hubiera cómo ocultar sin que se despeje, el export se detiene sin escribir nada: esa `"x"` de más solo aparece cuando el resto era forzado, así que verla lo despejaría. La regla para esos casos está pendiente de decisión.
+- En el mapa, si un nivel tiene de 1 a 4 y el total de la entidad es menor que 10, el total también sale `"x"` (y la otra celda grande también). Si los dos niveles se despejarían del total, pasa lo mismo.
 - Un monto sale `null` si su celda tiene menos de 5 proveedores distintos. Si un monto queda `null` y el total se publica, el menor de los otros montos también sale `null`.
 - Una tasa, proporción o mediana sale `null` si su conteo publicado no es un entero, o si su grupo tiene menos de 5.
 - Cada bloque lleva una nota de método en `notas`.
@@ -134,7 +135,7 @@ El mapa dice a qué estado apuntan las señales, no desde dónde operan ni dónd
 | Campo | Tipo | Nota |
 |---|---|---|
 | `fuente_poblacion` | texto | «INEGI, Censo de Población y Vivienda 2020». |
-| `filas[]` | `{cve, nombre, nivel1, nivel2, total, por_100k}` | `cve` es la clave INEGI de dos dígitos. `total` = `nivel1` + `nivel2`. `por_100k` es `total` por 100 mil habitantes, y sale `null` si `total` no es un entero. |
+| `filas[]` | `{cve, nombre, nivel1, nivel2, total, por_100k}` | `cve` es la clave INEGI de dos dígitos. `total` = `nivel1` + `nivel2`. Con un nivel de 1 a 4 y un total menor que 10, el total sale `"x"`. `por_100k` es `total` por 100 mil habitantes, y sale `null` si `total` no es un entero. |
 | `sin_estado` | conteo | Señales sin estado. Las filas más `sin_estado` dan el KPI `senales`. |
 | `por_servicio[]` | `{servicio, n}` | Señales por servicio estatal. Su total es el KPI `senales_con_servicio`. |
 | `gobmx_estatal[]` | `{cve, n}` | Subdominios nuevos de gobiernos estatales en `gob.mx`. Capa aparte: no son señales. Su total es el KPI `subdominios_gobmx_estatal`. |

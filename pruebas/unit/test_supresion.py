@@ -51,3 +51,24 @@ def test_supresion_no_importa_deteccion():
     codigo = "import sys, analisis.supresion; print('deteccion' in sys.modules, 'ingesta' in sys.modules)"
     salida = subprocess.run([sys.executable, "-c", codigo], cwd=RAIZ, capture_output=True, text=True, check=True)
     assert salida.stdout.split() == ["False", "False"]
+
+
+def test_ningun_patron_de_fila_tiene_una_sola_preimagen():
+    """Auditoría I1 (i): quien conoce `fila` puede invertirla. Antes, («<5», «x», «x») solo salía de (1, 5) y
+    («<5», «<5», «x») solo de (4, 4). Con un nivel de 1 a 4 y un total menor que 10, el total también se oculta:
+    todo patrón con un nivel oculto tiene al menos 4 preimágenes y ninguno fija un nivel."""
+    import collections
+    import itertools
+
+    preimagenes = collections.defaultdict(list)
+    for n1, n2 in itertools.product(range(61), repeat=2):
+        f = fila(n1, n2, 1_000_000)
+        preimagenes[(f["nivel1"], f["nivel2"], f["total"])].append((n1, n2))
+    lejos = {pub: lst for pub, lst in preimagenes.items()
+             if any(isinstance(v, str) for v in pub[:2]) and max(max(p) for p in lst) < 50}  # sin el borde
+    fijados = [pub for pub, lst in lejos.items()
+               if any(isinstance(pub[i], str) and len({p[i] for p in lst}) == 1 for i in (0, 1))]
+    assert fijados == []
+    assert min(len(lst) for lst in lejos.values()) >= 4
+    assert fila(3, 5, 1_000_000) == {"nivel1": "<5", "nivel2": "x", "total": "x", "por_100k": None}
+    assert fila(3, 20, 1_000_000)["total"] == 23  # con total de 10 o más, el total sigue viéndose

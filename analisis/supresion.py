@@ -153,14 +153,31 @@ def tasa(publicado: Conteo, n: int, base: int, por: int = 100_000) -> float | No
 
 
 def fila(nivel1: int, nivel2: int, pob: int) -> dict:
-    """Un renglón del mapa: nivel 1, nivel 2 y su total publicado, y la tasa por 100 mil habitantes."""
+    """Un renglón del mapa: nivel 1, nivel 2 y su total publicado, y la tasa por 100 mil habitantes.
+
+    Con un nivel de 1 a 4 y un total menor que 10, el total también se oculta (auditoría I1 i). Sin esa regla, el
+    patrón se invertía: («<5», «x», «x») solo salía de (1, 5) y («<5», «<5», «x») solo de (4, 4). Con ella, todo
+    patrón con un nivel oculto sale de al menos 4 pares distintos."""
+    total = nivel1 + nivel2
+    chico = 0 < nivel1 < CELDA_MINIMA or 0 < nivel2 < CELDA_MINIMA
     partes = grupo({"nivel1": nivel1, "nivel2": nivel2})
-    total = celda(nivel1 + nivel2)
-    if OTRAS in partes:  # los dos niveles se despejarían del total: se oculta también el total
+    if OTRAS in partes or (chico and CELDA_MINIMA <= total < 2 * CELDA_MINIMA):
         partes = {"nivel1": celda(nivel1) if nivel1 < CELDA_MINIMA else SUPRIMIDA,
                   "nivel2": celda(nivel2) if nivel2 < CELDA_MINIMA else SUPRIMIDA}
-        total = SUPRIMIDA
-    return {**partes, "total": total, "por_100k": tasa(total, nivel1 + nivel2, pob)}
+        publicado = SUPRIMIDA
+    else:
+        publicado = celda(total)
+    return {**partes, "total": publicado, "por_100k": tasa(publicado, total, pob)}
+
+
+def segunda_etapa(partes: Mapping[str, Conteo]) -> bool:
+    """¿El desglose que dio `grupo` deja leer al revés la supresión? La «x» de primera etapa acompaña a un solo «<5»
+    y sale de la forma del desglose. Una «x» de más, o el desglose juntado en «otras», solo aparece cuando el resto
+    era forzado (1 + 1, 4 + 4, «<5» + «x» = 6…), así que verla lo despeja (auditoría I1 ii)."""
+    if OTRAS in partes:
+        return True
+    menores = sum(v == MENOR for v in partes.values())
+    return sum(v == SUPRIMIDA for v in partes.values()) > (1 if menores == 1 else 0)
 
 
 def monto(importe: Decimal, proveedores: int) -> float | None:

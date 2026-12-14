@@ -282,8 +282,10 @@ def test_ninguna_celda_se_despeja():
     #     estado «<5» frente al KPI de señales
     uno = armar(resultados(estados=mapa_estados({"09": (3, 20), "14": (2, 0)}, sin_estado=50)))
     assert uno["estados"]["filas"][8]["nivel1"] == "<5" and uno["estados"]["filas"][8]["nivel2"] == "x"
-    # (2) resto forzado: dos servicios con 1 junto a uno grande
-    dos = armar(resultados(estados=mapa_estados(por_servicio={"predial": 20, "placas": 1, "agua": 1})))
+    # (2) resto forzado: dos servicios con 1 junto a uno grande pedían una «x» de segunda etapa; esa «x» dice que el
+    #     resto era forzado, así que el export se detiene (test_segunda_etapa_detiene_el_export). Un servicio con 1
+    #     y dos grandes lleva la «x» de primera etapa
+    dos = armar(resultados(estados=mapa_estados(por_servicio={"predial": 20, "placas": 9, "agua": 1})))
     assert list(x["n"] for x in dos["estados"]["por_servicio"]).count("x") == 1
     # (3) una tasa con su conteo oculto: la del estado «<5» y la de la CA «<5» salen null
     assert uno["estados"]["filas"][13]["por_100k"] is None
@@ -296,12 +298,11 @@ def test_ninguna_celda_se_despeja():
         assert validar(doc, vocabulario=VOCAB) == []
 
 
-def test_desglose_que_no_se_puede_ocultar_oculta_su_total():
-    """Un «<5» y un 5 con total 6: el desglose se despeja aunque se oculte el 5; se oculta también el total."""
-    doc = armar(resultados(consulta_1=[camp(3), camp(5), camp(6), camp(7), camp(8), camp(9)]))
-    assert doc["consulta_1"]["total"] == "x"
-    assert [x["n"] for x in doc["consulta_1"]["por_tamano"]] == ["<5", "x", 0, 0, 0]
-    assert despejes(doc) == [] and validar(doc, vocabulario=VOCAB) == []
+def test_desglose_que_no_se_puede_ocultar_detiene_el_export():
+    """Un «<5» y un 5 con total 6: el desglose se despeja aunque se oculte el 5. Antes se ocultaba todo (también el
+    total), pero ese patrón solo sale de un resto forzado: ahora el armado se detiene (auditoría I1 ii)."""
+    with pytest.raises(ex.PatronLegible, match="consulta_1"):
+        armar(resultados(consulta_1=[camp(3), camp(5), camp(6), camp(7), camp(8), camp(9)]))
 
 
 def test_componente_mayor_y_excluidos_pasan_por_la_celda():
@@ -831,3 +832,32 @@ def test_partes_visibles_que_no_suman_el_total_fallan():
     otro = copy.deepcopy(doc)
     otro["consulta_3"] = [x for x in otro["consulta_3"] if x["ca"] == "CA Uno"]  # 120 frente a 153
     assert any("regimenes[0].senales" in p for p in validar(otro, vocabulario=VOCAB))
+
+
+def test_segunda_etapa_detiene_el_export(tmp_path, capsys):
+    """Auditoría I1 (ii): en `grupo`, la «x» de primera etapa (la que acompaña a un solo «<5») sale de la forma del
+    desglose; una «x» de más, o el desglose oculto entero, solo aparece si el resto era forzado, y eso lo despeja.
+    Hasta que André decida la regla, el export se detiene sin escribir nada."""
+    # consulta 4: contratos 40, 9 y tres dependencias con 1 → 52 − 40 = 12 = 1 + 1 + 1 + 9: segunda «x»
+    q4_forzado = [q4("A01", DEP_UNO, 40, 40, 12, "5000000.00", 11, 2), q4("A02", DEP_DOS, 30, 1, 1, "100.00", 1, 1),
+                  q4("A03", INSTITUCION, 20, 1, 1, "1000.00", 1, 1), q4("B01", OCULTA_UNO, 6, 1, 1, "1000.00", 1, 0),
+                  q4("B03", OCULTA_DOS, 9, 9, 3, "1000.00", 3, 0),
+                  q4(SIN_DEPENDENCIA_CLAVE, SIN_DEPENDENCIA, 500, 0, 0, "0.00", 0, 0)]
+    grupo_sin = GastoTI("", SIN_REVISAR, 10, 4, 4, Decimal("2000.00"))
+    with pytest.raises(ex.PatronLegible, match="consulta_4"):
+        armar4(resultados(consulta_4=q4_forzado, consulta_5=Q5), sin_revisar=grupo_sin)
+    # mapa: dos servicios con 1 junto a uno grande (resto 2 = 1 + 1)
+    with pytest.raises(ex.PatronLegible, match="estados.por_servicio"):
+        armar(resultados(estados=mapa_estados(por_servicio={"predial": 20, "placas": 1, "agua": 1})))
+    # consulta 3: una sola CA chica y su «x» (primera etapa): se publica
+    con_q3 = [FilaCA("r1", "CA Uno", 120, 2_000_000, 60.0), FilaCA("r1", "CA Dos", 4, 900_000, 4.44),
+              FilaCA("r1", "CA Tres", 30, 50_000, None)]
+    doc = armar(resultados(consulta_3=con_q3))
+    assert validar(doc, vocabulario=VOCAB) == []
+    # la CLI: sale con 1, dice dónde, y no escribe nada
+    r = resultados(estados=mapa_estados(por_servicio={"predial": 20, "placas": 1, "agua": 1}))
+    codigo, salida, _ = correr(tmp_path, r)
+    assert codigo == 1 and not salida.exists() and not Path(f"{salida}.sha256").exists()
+    assert not (tmp_path / "reporte.md").exists()
+    assert ("ALTO: patrón de supresión legible al revés en estados.por_servicio; requiere decisión"
+            in capsys.readouterr().err)
