@@ -121,6 +121,32 @@ def test_cobertura_suma_faltantes_y_parse_errors():
     assert all("WHERE log_id = %s" in c and "ALLOW FILTERING" not in c.upper() for c, _ in sesion.consultas)
 
 
+def test_cobertura_usa_el_inicio_revisado_del_bucket():
+    # Un bucket que tardó más de 24 h en llenarse: `entradas` ya caducó, así que su ts_min (la entrada más vieja que
+    # queda) cae en la ventana aunque el bucket empezó antes. El inicio revisado lo saca, igual que a cualquier otro
+    # que empieza antes de `desde`.
+    queda = datetime(2026, 12, 14, 1)
+    conteos = [
+        FilaConteo("log-a", 0, 65536, 35_239, 2, queda, {"CA Uno|precert": 9}),
+        FilaConteo("log-a", 1, 65536, 7, 1, queda, {"CA Uno|precert": 5}),  # faltantes de verdad: se siguen viendo
+        FilaConteo("log-b", 0, 65536, 3, 0, queda, {"CA Uno|precert": 4}),  # mismo bucket, otro log
+    ]
+    ventana = datetime(2026, 12, 10, tzinfo=UTC), datetime(2026, 12, 15, tzinfo=UTC)
+    inicios = {("log-a", 0): datetime(2026, 12, 9, tzinfo=UTC)}
+    cob = cobertura(SesionFalsa(conteos=conteos), ["log-a", "log-b"], *ventana, inicios=inicios)
+    assert (cob.buckets, cob.esperados, cob.faltantes, cob.parse_errors) == (2, 2 * 65536, 10, 1)
+    assert cob.por_emisor_log == Counter({("log-a", "CA Uno", "precert"): 5, ("log-b", "CA Uno", "precert"): 4})
+    # sin inicios, cuenta como antes
+    assert cobertura(SesionFalsa(conteos=conteos), ["log-a", "log-b"], *ventana).faltantes == 35_249
+
+
+def test_cobertura_un_inicio_revisado_dentro_de_la_ventana_no_esconde_faltantes():
+    conteos = [FilaConteo("log-a", 0, 65536, 12, 0, datetime(2026, 12, 12), {"CA Uno|precert": 1})]
+    cob = cobertura(SesionFalsa(conteos=conteos), ["log-a"], datetime(2026, 12, 10, tzinfo=UTC),
+                    datetime(2026, 12, 15, tzinfo=UTC), inicios={("log-a", 0): datetime(2026, 12, 11, tzinfo=UTC)})
+    assert (cob.buckets, cob.faltantes) == (1, 12)
+
+
 def test_leer_gob_mx_lectura_completa_filtra_por_not_before():
     nuevo, viejo = datetime(2026, 12, 1), datetime(2026, 11, 1)
     filas = [FilaGobMx("zq1.gob.mx", "www.zq1.gob.mx", b"\x07" * 32, ["www.zq1.gob.mx", "*.ZQ1.gob.mx"], nuevo,

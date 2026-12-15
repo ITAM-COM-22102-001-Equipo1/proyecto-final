@@ -6,7 +6,7 @@ El driver devuelve fechas sin zona (en UTC); aquí salen con zona.
 """
 
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
@@ -169,8 +169,12 @@ class Cobertura:
     por_emisor_log: Counter  # (log, organización, tipo) → entradas, de `por_emisor_tipo`
 
 
-def cobertura(sesion, logs: Iterable[str], desde: datetime, hasta: datetime) -> Cobertura:
+def cobertura(sesion, logs: Iterable[str], desde: datetime, hasta: datetime,
+              inicios: Mapping[tuple[str, int], datetime] | None = None) -> Cobertura:
     """Suma los buckets completos de cada log con `desde <= ts_min < hasta`. Una consulta por partición (log).
+
+    `inicios` trae el inicio real, ya revisado, de los buckets que tardaron más que el TTL de `entradas` en llenarse
+    (`analisis/inicios_buckets.yaml`): su `ts_min` es el de la entrada más vieja que quedaba, no el de la primera.
 
     `por_emisor_tipo` tiene claves `organización|tipo`; la organización puede traer `|`, así que se corta en el
     último.
@@ -182,6 +186,8 @@ def cobertura(sesion, logs: Iterable[str], desde: datetime, hasta: datetime) -> 
                                "FROM ct.conteos_bucket WHERE log_id = %s", (log,))
         for f in filas:
             ts_min = _utc(f.ts_min)
+            if ts_min is not None and inicios:
+                ts_min = min(ts_min, inicios.get((log, f.bucket), ts_min))
             if ts_min is None or not desde <= ts_min < hasta:
                 continue
             buckets += 1

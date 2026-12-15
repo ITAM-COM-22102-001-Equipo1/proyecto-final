@@ -74,6 +74,7 @@ ANALISIS = Path(__file__).resolve().parent
 CYPHER = ANALISIS / "consultas.cypher"
 CQL = ANALISIS / "consultas.cql"
 REGIMENES = ANALISIS / "regimenes.yaml"
+INICIOS = ANALISIS / "inicios_buckets.yaml"
 REVISION = ANALISIS / "revision_componentes.yaml"
 PREGUNTAS = ANALISIS / "preguntas.yaml"
 PRIVADO = RAIZ / "datos" / "privado"
@@ -122,9 +123,9 @@ def _fecha_utc(valor: object, campo: str, rid: str) -> datetime:
     try:
         fecha = datetime.fromisoformat(texto)
     except ValueError:
-        raise ValueError(f"régimen {rid}: {campo} no es una fecha y hora ISO") from None
+        raise ValueError(f"{rid}: {campo} no es una fecha y hora ISO") from None
     if fecha.utcoffset() != timedelta(0):
-        raise ValueError(f"régimen {rid}: {campo} va en UTC con zona (por ejemplo 2026-12-10T00:00:00Z)")
+        raise ValueError(f"{rid}: {campo} va en UTC con zona (por ejemplo 2026-12-10T00:00:00Z)")
     return fecha.astimezone(timezone.utc)
 
 
@@ -159,6 +160,21 @@ def cerrar_regimenes(regimenes: list[Regimen], hasta: datetime) -> list[Regimen]
     `hasta` o después no entra."""
     return [replace(r, hasta=hasta if r.hasta is None or r.hasta > hasta else r.hasta)
             for r in regimenes if r.desde < hasta]
+
+
+def cargar_inicios(ruta: Path = INICIOS) -> dict[tuple[str, int], datetime]:
+    """(log, bucket) → inicio real de los buckets revisados (D48). Exige los tres campos, la fecha en UTC con zona y
+    que ninguno se repita."""
+    datos = yaml.safe_load(ruta.read_text(encoding="utf-8")) or {}
+    salida: dict[tuple[str, int], datetime] = {}
+    for x in datos.get("inicios") or []:
+        log, bucket = x.get("log"), x.get("bucket")
+        if not isinstance(log, str) or not log or type(bucket) is not int or bucket < 0:
+            raise ValueError(f"{ruta.name}: cada inicio lleva log y bucket (entero de 0 en adelante)")
+        if (log, bucket) in salida:
+            raise ValueError(f"{ruta.name}: {log}, bucket {bucket}, está repetido")
+        salida[log, bucket] = _fecha_utc(x.get("inicio"), "inicio", f"{log}/{bucket}")
+    return salida
 
 
 def _exigir_cerrado(r: Regimen) -> None:
@@ -909,6 +925,7 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
     args = argparse.ArgumentParser(description="Las 5 consultas y el mapa por estado (Neo4j en solo lectura y "
                                                "Cassandra como analista); resultados crudos a datos/privado/.")
     args.add_argument("--regimenes", type=Path, default=REGIMENES)
+    args.add_argument("--inicios", type=Path, default=INICIOS, help="inicio real de los buckets revisados (D48)")
     args.add_argument("--desde-gobmx", type=fecha_utc, required=True, help="inicio de la ventana de gob_mx (UTC)")
     args.add_argument("--hasta", type=fecha_utc, required=True,
                       help="fecha u hora UTC con zona (2026-12-16T15:00Z): la de la carga a Neo4j en la corrida final")
@@ -930,6 +947,7 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
         return 1
     try:
         regimenes = cerrar_regimenes(cargar_regimenes(opciones.regimenes), hasta)
+        inicios = cargar_inicios(opciones.inicios)
         nombres = nombres_por_organizacion(opciones.emisores)
         dependencias = cargar_dependencias(opciones.dependencias, solo_revisadas=True)
         exclusiones = cargar_exclusiones(opciones.exclusiones)
@@ -996,7 +1014,7 @@ def main(argv: list[str] | None = None, *, driver=None, sesion=None, cat: Catalo
         estados = mapa(filas, gob_mx, dependencias)
         campanas = consulta_1(driver, opciones.motor)
         revisada = not revision_pendiente(campanas, opciones.revision)
-        coberturas = {r.id: cobertura(sesion, r.logs, r.desde, r.hasta) for r in regimenes}
+        coberturas = {r.id: cobertura(sesion, r.logs, r.desde, r.hasta, inicios) for r in regimenes}
         r = Resultados(
             regimenes=regimenes,
             ventana_gob_mx={"desde": _z(opciones.desde_gobmx), "hasta": _z(hasta)},

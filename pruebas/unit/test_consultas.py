@@ -88,6 +88,31 @@ def test_regimen_sin_zona_falla(tmp_path):
         cargar_regimenes(tmp_path / "r.yaml")
 
 
+def test_inicios_del_repo_son_de_logs_del_regimen_y_anteriores_a_su_desde():
+    # D48: un inicio revisado solo sirve para sacar un bucket que empezó antes de la ventana
+    from analisis.consultas import cargar_inicios
+
+    inicios, r1 = cargar_inicios(), cargar_regimenes()[0]
+    assert set(inicios) == {("elephant2027h2", 0), ("parcelyard2027h2", 0)}
+    assert all(log in r1.logs and inicio < r1.desde for (log, _), inicio in inicios.items())
+
+
+@pytest.mark.parametrize("renglones, motivo", [
+    (["{log: log-a, bucket: 0, inicio: '2026-12-09T00:00:00'}"], "UTC"),
+    (["{log: log-a, bucket: 0}"], "fecha"),
+    (["{log: log-a, bucket: '0', inicio: '2026-12-09T00:00:00Z'}"], "bucket"),
+    (["{bucket: 0, inicio: '2026-12-09T00:00:00Z'}"], "log"),
+    (["{log: log-a, bucket: 0, inicio: '2026-12-09T00:00:00Z'}"] * 2, "repetido"),
+])
+def test_inicios_mal_escritos_fallan(tmp_path, renglones, motivo):
+    from analisis.consultas import cargar_inicios
+
+    ruta = tmp_path / "inicios.yaml"
+    ruta.write_text("inicios:\n" + "".join(f"  - {r}\n" for r in renglones))
+    with pytest.raises(ValueError, match=motivo):
+        cargar_inicios(ruta)
+
+
 def test_cerrar_regimenes_con_el_hasta_de_la_corrida():
     hasta = datetime(2026, 12, 12, 15, tzinfo=UTC)
     rs = [regimen("r1", datetime(2026, 12, 1, tzinfo=UTC), datetime(2026, 12, 9, tzinfo=UTC)),
@@ -930,6 +955,16 @@ def _cli(tmp_path, capsys, driver=None, faltantes=0, extra=(), args=(), hasta="2
                    "--revision", str(tmp_path / "no_existe.yaml"), "--limpios", str(limpios), *args],
                   driver=driver, sesion=SesionCliFalsa(senales, conteos), cat=cat, raiz_privada=privado)
     return codigo, privado / "consultas.json", capsys.readouterr()
+
+
+def test_cli_un_bucket_que_empezo_antes_de_la_ventana_no_da_falsos_faltantes(tmp_path, capsys):
+    codigo, _, salida = _cli(tmp_path, capsys, faltantes=35_239)
+    assert codigo == 2 and "ALTO" in salida.err
+    inicios = tmp_path / "inicios.yaml"
+    inicios.write_text("inicios:\n  - {log: log-a, bucket: 1, inicio: '2026-12-09T00:00:00Z'}\n")
+    codigo, ruta, salida = _cli(tmp_path, capsys, faltantes=35_239, args=("--inicios", str(inicios)))
+    assert codigo == 0 and "ALTO" not in salida.err
+    assert leer(ruta).cobertura["r1"]["buckets"] == 0 and leer(ruta).cobertura["r1"]["faltantes"] == 0
 
 
 def test_cli_escribe_resultados_y_solo_imprime_conteos(tmp_path, capsys):
