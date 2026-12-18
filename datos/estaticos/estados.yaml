@@ -1,0 +1,46 @@
+# Entidades federativas para atribuir señales a un estado (Plan 2; spec §5.6b). Clave INEGI de dos dígitos.
+#
+# PROPUESTA DE CLAUDE (2-dic-2026); André decide en la Tarea 5 (D23).
+#   tokens:    cómo aparece el estado en un nombre de dominio. Cuentan como token completo o como la unión de
+#              tokens seguidos (`nuevo-leon` → `nuevoleon`). Solo atribuyen junto con un servicio estatal
+#              (nivel 2) o con la estructura de gob.mx (nivel 1); solos no generan señal.
+#              Se dejaron fuera las abreviaturas que son palabras comunes: son, sin, ver, col, tab, mor, gro,
+#              nay, pue, qro, bc, mex, camp, chis. Las abreviaturas incluidas van marcadas `# propuesta`.
+#   oficiales: portal del gobierno estatal, verificado por DNS (pruebas/resultados/*-oficiales-dns.md).
+#              Todos están bajo gob.mx, que ya nunca genera señal; aquí sirven para el nivel 1 y el tablero.
+
+servicios_estatales: [predial, tenencia, placas, licencia, agua, refrendo, multas]
+
+estados:
+  - {clave: "01", nombre: Aguascalientes, tokens: [aguascalientes, ags], oficiales: [aguascalientes.gob.mx]}           # ags: propuesta
+  - {clave: "02", nombre: Baja California, tokens: [bajacalifornia], oficiales: [bajacalifornia.gob.mx]}
+  - {clave: "03", nombre: Baja California Sur, tokens: [bajacaliforniasur, bcs], oficiales: [bcs.gob.mx]}             # bcs: propuesta
+  - {clave: "04", nombre: Campeche, tokens: [campeche], oficiales: [campeche.gob.mx]}
+  - {clave: "05", nombre: Coahuila, tokens: [coahuila, coah], oficiales: [coahuila.gob.mx]}                           # coah: propuesta
+  - {clave: "06", nombre: Colima, tokens: [colima], oficiales: [col.gob.mx]}
+  - {clave: "07", nombre: Chiapas, tokens: [chiapas], oficiales: [chiapas.gob.mx]}
+  - {clave: "08", nombre: Chihuahua, tokens: [chihuahua, chih], oficiales: [chihuahua.gob.mx]}                        # chih: propuesta
+  - {clave: "09", nombre: Ciudad de México, tokens: [cdmx, ciudaddemexico], oficiales: [cdmx.gob.mx]}
+  - {clave: "10", nombre: Durango, tokens: [durango, dgo], oficiales: [durango.gob.mx]}                               # dgo: propuesta
+  - {clave: "11", nombre: Guanajuato, tokens: [guanajuato, gto], oficiales: [guanajuato.gob.mx]}                      # gto: propuesta
+  - {clave: "12", nombre: Guerrero, tokens: [guerrero], oficiales: [guerrero.gob.mx]}
+  - {clave: "13", nombre: Hidalgo, tokens: [hidalgo, hgo], oficiales: [hidalgo.gob.mx]}                               # hgo: propuesta
+  - {clave: "14", nombre: Jalisco, tokens: [jalisco], oficiales: [jalisco.gob.mx]}
+  - {clave: "15", nombre: Estado de México, tokens: [edomex, estadodemexico], oficiales: [edomex.gob.mx]}
+  - {clave: "16", nombre: Michoacán, tokens: [michoacan, mich], oficiales: [michoacan.gob.mx]}                        # mich: propuesta
+  - {clave: "17", nombre: Morelos, tokens: [morelos], oficiales: [morelos.gob.mx]}
+  - {clave: "18", nombre: Nayarit, tokens: [nayarit], oficiales: [nayarit.gob.mx]}
+  - {clave: "19", nombre: Nuevo León, tokens: [nuevoleon, nl], oficiales: [nl.gob.mx]}                                # nl: propuesta
+  - {clave: "20", nombre: Oaxaca, tokens: [oaxaca, oax], oficiales: [oaxaca.gob.mx]}                                  # oax: propuesta
+  - {clave: "21", nombre: Puebla, tokens: [puebla], oficiales: [puebla.gob.mx]}
+  - {clave: "22", nombre: Querétaro, tokens: [queretaro], oficiales: [queretaro.gob.mx]}
+  - {clave: "23", nombre: Quintana Roo, tokens: [quintanaroo, qroo], oficiales: [qroo.gob.mx]}                        # qroo: propuesta
+  - {clave: "24", nombre: San Luis Potosí, tokens: [sanluispotosi, slp], oficiales: [slp.gob.mx]}                     # slp: propuesta
+  - {clave: "25", nombre: Sinaloa, tokens: [sinaloa], oficiales: [sinaloa.gob.mx]}
+  - {clave: "26", nombre: Sonora, tokens: [sonora], oficiales: [sonora.gob.mx]}
+  - {clave: "27", nombre: Tabasco, tokens: [tabasco], oficiales: [tabasco.gob.mx]}
+  - {clave: "28", nombre: Tamaulipas, tokens: [tamaulipas, tamps], oficiales: [tamaulipas.gob.mx]}                    # tamps: propuesta
+  - {clave: "29", nombre: Tlaxcala, tokens: [tlaxcala, tlax], oficiales: [tlaxcala.gob.mx]}                           # tlax: propuesta
+  - {clave: "30", nombre: Veracruz, tokens: [veracruz], oficiales: [veracruz.gob.mx]}
+  - {clave: "31", nombre: Yucatán, tokens: [yucatan, yuc], oficiales: [yucatan.gob.mx]}                               # yuc: propuesta
+  - {clave: "32", nombre: Zacatecas, tokens: [zacatecas], oficiales: [zacatecas.gob.mx]}

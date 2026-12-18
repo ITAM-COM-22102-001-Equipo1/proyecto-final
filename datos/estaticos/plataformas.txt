@@ -1,0 +1,133 @@
+# Plataformas de hosting gratuito (FHP): dominios ápice donde el proveedor, no el atacante, controla el subdominio y el certificado.
+# Fuente: Nowak, M., Mazurczyk, W., & Syta, E. (2026). Phishing in the noise: Analysis of CT-based phishing detection
+#   performance on free hosting platforms. Cryptology ePrint Archive, Paper 2026/1501, apéndice B (p. 12). Preprint CC BY.
+#   Copia local: docs/investigacion/pdf/nowak-mazurczyk-syta-2026-phishing-in-the-noise.pdf
+# Transcrito el 2026-12-02 sin agregar ni quitar dominios. Los números volados del original (000webhost¹, blogspot.*², r2.dev⁵…)
+# son notas al pie y se quitaron. `blogspot.*` significa blogspot bajo cualquier sufijo público (blogspot.mx, blogspot.com.ar…).
+# Formato: un dominio por línea; lo que sigue a `#` es el proveedor. Lo usan el detector (Plan 2) y la exclusión del WCC (Plan 3).
+weebly.com	# Weebly
+weeblysite.com	# Weebly
+000webhostapp.com	# 000webhost
+000webhost.com	# 000webhost
+blogspot.*	# Blogger
+wixsite.com	# Wix
+wixstudio.io	# Wix
+github.io	# GitHub Pages
+web.app	# Firebase
+firebaseapp.com	# Firebase
+square.site	# SquareUp
+wordpress.com	# WordPress.com
+wpcomstaging.com	# WordPress.com
+onmicrosoft.com	# Microsoft SharePoint
+sharepoint.com	# Microsoft SharePoint
+yolasite.com	# Yola
+godaddysites.com	# GoDaddy
+mailchimpsites.com	# MailChimp
+mailchi.mp	# MailChimp
+glitch.me	# Glitch
+glitch.com	# Glitch
+gomix.com	# Glitch
+gomix.me	# Glitch
+webnode.com	# Webnode
+herokuapp.com	# Heroku
+herokudns.com	# Heroku
+website1.me	# Website.com
+website2.me	# Website.com
+website3.me	# Website.com
+netlify.app	# Netlify
+hpage.com	# HPage
+infinityfreeapp.com	# Infinityfree
+gt.tc	# Infinityfree
+kesug.com	# Infinityfree
+lovestoblog.com	# Infinityfree
+rf.gd	# Infinityfree
+free.nf	# Infinityfree
+42web.io	# Infinityfree
+wuaze.com	# Infinityfree
+ct.ws	# Infinityfree
+infinityfree.me	# Infinityfree
+page.gd	# Infinityfree
+gamer.gd	# Infinityfree
+fwh.is	# Infinityfree
+xo.je	# Infinityfree
+great-site.net	# Infinityfree
+10001mb.com	# ByetHost
+22web.org	# ByetHost
+2kool4u.net	# ByetHost
+66ghz.com	# ByetHost
+a0001.net	# ByetHost
+fast-page.org	# ByetHost
+html-5.me	# ByetHost
+humorme.info	# ByetHost
+iblogger.org	# ByetHost
+is-best.net	# ByetHost
+is-great.net	# ByetHost
+is-great.org	# ByetHost
+joomlahost.org	# ByetHost
+likesyou.org	# ByetHost
+loveslife.biz	# ByetHost
+my-board.org	# ByetHost
+my-style.in	# ByetHost
+mydiscussion.net	# ByetHost
+nichesite.org	# ByetHost
+social-networking.me	# ByetHost
+synergize.co	# ByetHost
+talk4fun.net	# ByetHost
+totalh.net	# ByetHost
+web1337.net	# ByetHost
+hyperphp.com	# HyperPHP
+atwebpages.com	# Awardspace
+getenjoyment.net	# Awardspace
+medianewsonline.com	# Awardspace
+myartsonline.com	# Awardspace
+mygamesonline.org	# Awardspace
+mypressonline.com	# Awardspace
+mywebcommunity.org	# Awardspace
+onlinewebshop.net	# Awardspace
+scienceontheweb.net	# Awardspace
+sportsontheweb.net	# Awardspace
+freehostia.com	# Freehostia
+orgfree.com	# Free Web Hosting Area
+6te.net	# Free Web Hosting Area
+ueuo.com	# Free Web Hosting Area
+eu5.org	# Free Web Hosting Area
+noads.biz	# Free Web Hosting Area
+coolpage.biz	# Free Web Hosting Area
+freeoda.com	# Free Web Hosting Area
+freevar.com	# Free Web Hosting Area
+freetzi.com	# Free Web Hosting Area
+xp3.biz	# Free Web Hosting Area
+googiehost.com	# GoogieHost
+c1.is	# GoogieHost
+dreamhosters.com	# Dreamhost
+a2hosted.com	# hosting.com
+vercel.app	# Vercel
+pages.dev	# Cloudflare Pages
+workers.dev	# Cloudflare Pages
+r2.dev	# Cloudflare
+wasmer.app	# Wasmer
+gitlab.io	# GitLab Pages
+codeberg.page	# Codeberg Pages
+statichost.eu	# Statichost
+statichost.page	# Statichost
+ewp.live	# EasyWP
+start.page	# Buffer
+repl.co	# Replit
+replit.app	# Replit
+eu.org	# EU.org
+webcindario.com	# Miarroba
+ukit.me	# uKit
+pantheonsite.io	# Pantheon
+surge.sh	# Surge
+webflow.io	# Webflow
+bluehost.com	# Bluehost
+my.bluehost.com	# Bluehost
+mybluehost.me	# Bluehost
+azurewebsites.net	# Microsoft Azure
+homeunix.org	# Oracle Cloud
+wcomhost.com	# web.com
+w3spaces.com	# W3Schools Spaces
+studio.site	# Studio
+gitbook.io	# GitBook
+bitbucket.io	# BitBucket Cloud
+builder-preview.com	# Hostinger

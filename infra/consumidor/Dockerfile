@@ -8,7 +8,9 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-install-project --no-dev
 COPY ingesta ./ingesta
-COPY datos/estaticos/psl.dat ./datos/estaticos/psl.dat
+# El detector corre dentro del consumidor (Plan 2): su código y el catálogo con la PSL, confusables y listas.
+COPY deteccion ./deteccion
+COPY datos/estaticos ./datos/estaticos
 RUN useradd --system --uid 10001 consumidor
 USER consumidor
 ENTRYPOINT ["python", "-m", "ingesta.consumidor"]

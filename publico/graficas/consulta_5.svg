@@ -1,0 +1,312 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="648pt" height="401.04pt" viewBox="0 0 648 401.04" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 401.04 
+L 648 401.04 
+L 648 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 159.757031 329.76 
+L 384.078516 329.76 
+L 384.078516 77.76 
+L 159.757031 77.76 
+L 159.757031 329.76 
+z
+" style="fill: none"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 159.757031 99.72 
+L 159.757031 99.72 
+L 159.757031 109.8 
+L 159.757031 109.8 
+z
+" clip-path="url(#pa44b6acd73)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 159.757031 117.72 
+L 159.757031 117.72 
+L 159.757031 127.8 
+L 159.757031 127.8 
+z
+" clip-path="url(#pa44b6acd73)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 159.757031 135.72 
+L 159.757031 135.72 
+L 159.757031 145.8 
+L 159.757031 145.8 
+z
+" clip-path="url(#pa44b6acd73)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 159.757031 153.72 
+L 159.757031 153.72 
+L 159.757031 163.8 
+L 159.757031 163.8 
+z
+" clip-path="url(#pa44b6acd73)" style="fill: #f47230"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 159.757031 171.72 
+L 159.757031 171.72 
+L 159.757031 181.8 
+L 159.757031 181.8 
+z
+" clip-path="url(#pa44b6acd73)" style="fill: #f47230"/>
+   </g>
+   <g id="patch_8">
+    <path d="M 159.757031 189.72 
+L 159.757031 189.72 
+L 159.757031 199.8 
+L 159.757031 199.8 
+z
+" clip-path="url(#pa44b6acd73)" style="fill: #f47230"/>
+   </g>
+   <g id="patch_9">
+    <path d="M 159.757031 225.72 
+L 226.111187 225.72 
+L 226.111187 235.8 
+L 159.757031 235.8 
+z
+" clip-path="url(#pa44b6acd73)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_10">
+    <path d="M 159.757031 243.72 
+L 159.757031 243.72 
+L 159.757031 253.8 
+L 159.757031 253.8 
+z
+" clip-path="url(#pa44b6acd73)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_11">
+    <path d="M 159.757031 261.72 
+L 159.757031 261.72 
+L 159.757031 271.8 
+L 159.757031 271.8 
+z
+" clip-path="url(#pa44b6acd73)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_12">
+    <path d="M 159.757031 279.72 
+L 317.986172 279.72 
+L 317.986172 289.8 
+L 159.757031 289.8 
+z
+" clip-path="url(#pa44b6acd73)" style="fill: #f47230"/>
+   </g>
+   <g id="patch_13">
+    <path d="M 159.757031 297.72 
+L 277.152845 297.72 
+L 277.152845 307.8 
+L 159.757031 307.8 
+z
+" clip-path="url(#pa44b6acd73)" style="fill: #f47230"/>
+   </g>
+   <g id="patch_14">
+    <path d="M 159.757031 315.72 
+L 159.757031 315.72 
+L 159.757031 325.8 
+L 159.757031 325.8 
+z
+" clip-path="url(#pa44b6acd73)" style="fill: #f47230"/>
+   </g>
+   <g id="matplotlib.axis_1"/>
+   <g id="matplotlib.axis_2"/>
+   <g id="patch_15">
+    <path d="M 159.757031 329.76 
+L 159.757031 77.76 
+" style="fill: none; stroke: #c2c2c2; stroke-width: 0.75; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_1">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="163.757031" y="107.097891" transform="rotate(-0 163.757031 107.097891)">0</text>
+   </g>
+   <g id="text_2">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="163.757031" y="125.097891" transform="rotate(-0 163.757031 125.097891)">0</text>
+   </g>
+   <g id="text_3">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="163.757031" y="143.097891" transform="rotate(-0 163.757031 143.097891)">0</text>
+   </g>
+   <g id="text_4">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="163.757031" y="161.097891" transform="rotate(-0 163.757031 161.097891)">0</text>
+   </g>
+   <g id="text_5">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="163.757031" y="179.097891" transform="rotate(-0 163.757031 179.097891)">0</text>
+   </g>
+   <g id="text_6">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="163.757031" y="197.097891" transform="rotate(-0 163.757031 197.097891)">0</text>
+   </g>
+   <g id="text_7">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="230.111187" y="233.097891" transform="rotate(-0 230.111187 233.097891)">13</text>
+   </g>
+   <g id="text_8">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="163.757031" y="251.097891" transform="rotate(-0 163.757031 251.097891)">0</text>
+   </g>
+   <g id="text_9">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="163.757031" y="269.097891" transform="rotate(-0 163.757031 269.097891)">0</text>
+   </g>
+   <g id="text_10">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="321.986172" y="287.097891" transform="rotate(-0 321.986172 287.097891)">31</text>
+   </g>
+   <g id="text_11">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="281.152845" y="305.097891" transform="rotate(-0 281.152845 305.097891)">23</text>
+   </g>
+   <g id="text_12">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="163.757031" y="323.097891" transform="rotate(-0 163.757031 323.097891)">0</text>
+   </g>
+  </g>
+  <g id="axes_2">
+   <g id="patch_16">
+    <path d="M 394.878516 329.76 
+L 619.2 329.76 
+L 619.2 77.76 
+L 394.878516 77.76 
+L 394.878516 329.76 
+z
+" style="fill: none"/>
+   </g>
+   <g id="patch_17">
+    <path d="M 394.878516 225.72 
+L 553.107656 225.72 
+L 553.107656 235.8 
+L 394.878516 235.8 
+z
+" clip-path="url(#pd107263705)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_18">
+    <path d="M 394.878516 279.72 
+L 452.242379 279.72 
+L 452.242379 289.8 
+L 394.878516 289.8 
+z
+" clip-path="url(#pd107263705)" style="fill: #f47230"/>
+   </g>
+   <g id="matplotlib.axis_3"/>
+   <g id="matplotlib.axis_4"/>
+   <g id="patch_19">
+    <path d="M 394.878516 329.76 
+L 394.878516 77.76 
+" style="fill: none; stroke: #c2c2c2; stroke-width: 0.75; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_13">
+    <text style="font-style: italic; font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="398.878516" y="107.098242" transform="rotate(-0 398.878516 107.098242)">sin contratos</text>
+   </g>
+   <g id="text_14">
+    <text style="font-style: italic; font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="398.878516" y="125.098242" transform="rotate(-0 398.878516 125.098242)">sin contratos</text>
+   </g>
+   <g id="text_15">
+    <text style="font-style: italic; font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="398.878516" y="143.098242" transform="rotate(-0 398.878516 143.098242)">sin contratos</text>
+   </g>
+   <g id="text_16">
+    <text style="font-style: italic; font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="398.878516" y="161.098242" transform="rotate(-0 398.878516 161.098242)">sin contratos</text>
+   </g>
+   <g id="text_17">
+    <text style="font-style: italic; font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="398.878516" y="179.098242" transform="rotate(-0 398.878516 179.098242)">sin contratos</text>
+   </g>
+   <g id="text_18">
+    <text style="font-style: italic; font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="398.878516" y="197.098242" transform="rotate(-0 398.878516 197.098242)">sin contratos</text>
+   </g>
+   <g id="text_19">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="557.107656" y="233.097891" transform="rotate(-0 557.107656 233.097891)">200.23</text>
+   </g>
+   <g id="text_20">
+    <text style="font-style: italic; font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="398.878516" y="251.098242" transform="rotate(-0 398.878516 251.098242)">sin contratos</text>
+   </g>
+   <g id="text_21">
+    <text style="font-style: italic; font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="398.878516" y="269.098242" transform="rotate(-0 398.878516 269.098242)">sin contratos</text>
+   </g>
+   <g id="text_22">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="456.242379" y="287.097891" transform="rotate(-0 456.242379 287.097891)">72.59</text>
+   </g>
+   <g id="text_23">
+    <text style="font-style: italic; font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="398.878516" y="305.098242" transform="rotate(-0 398.878516 305.098242)">suprimido</text>
+   </g>
+   <g id="text_24">
+    <text style="font-style: italic; font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="398.878516" y="323.098242" transform="rotate(-0 398.878516 323.098242)">sin contratos</text>
+   </g>
+  </g>
+  <g id="text_25">
+   <text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="18" y="23.537461" transform="rotate(-0 18 23.537461)">Consulta 5. Contratos de la APF con proveedores de la lista 69-B</text>
+  </g>
+  <g id="text_26">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="18" y="41.398242" transform="rotate(-0 18 41.398242)">Cifra nacional, solo personas morales, por situación en la lista y por la fecha del contrato frente al listado.</text>
+  </g>
+  <g id="text_27">
+   <text style="font-size: 8px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="18" y="347.678437" transform="rotate(-0 18 347.678437)">Presunto no es definitivo, y los contratos de TI y fuera de TI son conjuntos aparte: no se suman.</text>
+  </g>
+  <g id="text_28">
+   <text style="font-size: 8px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="18" y="359.358437" transform="rotate(-0 18 359.358437)">Antes y después solo describen fechas. El monto se publica con 5 o más proveedores.</text>
+  </g>
+  <g id="text_29">
+   <text style="font-size: 8px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="18" y="370.878438" transform="rotate(-0 18 370.878438)">«suprimido»: el número no se publica para que no se pueda identificar un caso. No es 0.</text>
+  </g>
+  <g id="text_30">
+   <text style="font-size: 8px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="18" y="382.238437" transform="rotate(-0 18 382.238437)">Fuente: agregados del proyecto, generados el 2026-12-18 (UTC).</text>
+  </g>
+  <g id="text_31">
+   <text style="font-weight: 700; font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="18" y="89.098242" transform="rotate(-0 18 89.098242)">Contratos de TI</text>
+  </g>
+  <g id="text_32">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="152.557031" y="107.098242" transform="rotate(-0 152.557031 107.098242)">Definitivo, antes del listado</text>
+  </g>
+  <g id="text_33">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="152.557031" y="125.278242" transform="rotate(-0 152.557031 125.278242)">Definitivo, después del listado</text>
+  </g>
+  <g id="text_34">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="152.557031" y="143.098242" transform="rotate(-0 152.557031 143.098242)">Definitivo, sin fecha</text>
+  </g>
+  <g id="text_35">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="152.557031" y="161.098242" transform="rotate(-0 152.557031 161.098242)">Presunto, antes del listado</text>
+  </g>
+  <g id="text_36">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="152.557031" y="179.278242" transform="rotate(-0 152.557031 179.278242)">Presunto, después del listado</text>
+  </g>
+  <g id="text_37">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="152.557031" y="197.098242" transform="rotate(-0 152.557031 197.098242)">Presunto, sin fecha</text>
+  </g>
+  <g id="text_38">
+   <text style="font-weight: 700; font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="18" y="215.098242" transform="rotate(-0 18 215.098242)">Contratos fuera de TI</text>
+  </g>
+  <g id="text_39">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="152.557031" y="233.098242" transform="rotate(-0 152.557031 233.098242)">Definitivo, antes del listado</text>
+  </g>
+  <g id="text_40">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="152.557031" y="251.278242" transform="rotate(-0 152.557031 251.278242)">Definitivo, después del listado</text>
+  </g>
+  <g id="text_41">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="152.557031" y="269.098242" transform="rotate(-0 152.557031 269.098242)">Definitivo, sin fecha</text>
+  </g>
+  <g id="text_42">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="152.557031" y="287.098242" transform="rotate(-0 152.557031 287.098242)">Presunto, antes del listado</text>
+  </g>
+  <g id="text_43">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="152.557031" y="305.278242" transform="rotate(-0 152.557031 305.278242)">Presunto, después del listado</text>
+  </g>
+  <g id="text_44">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="152.557031" y="323.098242" transform="rotate(-0 152.557031 323.098242)">Presunto, sin fecha</text>
+  </g>
+  <g id="text_45">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="159.757031" y="67.137891" transform="rotate(-0 159.757031 67.137891)">Contratos</text>
+  </g>
+  <g id="text_46">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="394.878516" y="67.138242" transform="rotate(-0 394.878516 67.138242)">Monto (millones de pesos)</text>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="pa44b6acd73">
+   <rect x="159.757031" y="77.76" width="224.321484" height="252"/>
+  </clipPath>
+  <clipPath id="pd107263705">
+   <rect x="394.878516" y="77.76" width="224.321484" height="252"/>
+  </clipPath>
+ </defs>
+</svg>

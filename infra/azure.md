@@ -7,7 +7,7 @@ Los comandos se corren desde la Mac (con la CLI `az`, instalada con `brew instal
 ## 1. Cuenta y suscripción
 
 - **Oferta:** Azure for Students. No pide tarjeta: verifica el estatus de estudiante con el correo del ITAM. Da US$100 de crédito por 12 meses (vence el 21-nov-2027).
-- **Cuando se acaba el crédito**, Azure deshabilita la suscripción y sus recursos; no cobra nada. Para seguir hay que pasar a pago por uso ([documentación](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/azurestudents-subscription-disabled)).
+- **Cuando se acaba el crédito**, Azure deshabilita la suscripción y sus recursos; no cobra nada. Para seguir hay que pasar a pago por uso ([documentación](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/azurestudents-subscription-disabled)). La del proyecto ya pasó: el 17-dic, `az rest` sobre la suscripción dio `quotaId` `PayAsYouGo_2014-09-01`, sin límite de gasto y habilitada. El nombre visible todavía dice «Azure for Students»; lo que cuenta es el `quotaId`.
 - **Regiones permitidas** (política "Allowed resource deployment regions" de la suscripción): `chilecentral`, `westus`, `brazilsouth`, `canadacentral` y `northcentralus`. México no está.
 - **Cuota:** 6 vCPU por región en total. Por familia, `standardBpsv2Family` tiene 10; las familias Epsv5/Epsv6 (ARM de memoria) tienen 0.
 
@@ -30,7 +30,7 @@ for p in Microsoft.Compute Microsoft.Network Microsoft.Storage; do az provider r
 
 Riesgo conocido: si la ingesta 24/7 pasa del ~40 % de CPU, se agotan los créditos de la VM *burstable* y se frena. La compuerta de la Tarea 7 mide la CPU; si falla, se recrea como `E2as_v4` (~1 h).
 
-**Costo** (precios de lista de `northcentralus`, consultados el 21-nov-2026 en `prices.azure.com`):
+**Costo** (precios de lista de `northcentralus`, consultados el 21-nov-2026 en la API pública de precios de Azure (Retail Prices API)):
 
 | Concepto | Precio | Al día |
 |---|---|---|
@@ -136,6 +136,15 @@ docker compose up -d consumidor-elephant2027h1 consumidor-parcelyard2027h1 verif
 
 En la VM nunca se corre la carpeta `pruebas/integracion` completa ni el `init_db` de la Mac (`--rf 1 --ttl 7200`).
 
+Shards 2027h2 (9-dic). Desde el 13-dic los certificados de 200 días vencen a partir del 1-jul-2027 y van a 2027h2. Ese día tenían 34,918 (Elephant) y 12,206 (ParcelYard) entradas, así que el checkpoint va desde 0 y no desde la punta:
+
+```bash
+docker compose build consumidor-elephant2027h2 consumidor-parcelyard2027h2 verificador   # la lista de logs va dentro de la imagen
+docker compose run --rm consumidor-elephant2027h2 --log elephant2027h2 --crear-checkpoint 0
+docker compose run --rm consumidor-parcelyard2027h2 --log parcelyard2027h2 --crear-checkpoint 0
+docker compose up -d consumidor-elephant2027h2 consumidor-parcelyard2027h2 verificador   # el verificador se recrea con los 4 logs
+```
+
 ### Neo4j (bajo demanda)
 
 Neo4j arranca en solo lectura salvo que `NEO4J_SOLO_LECTURA` esté definida y vacía; cambiar de modo recrea el contenedor y `/data` se conserva. Esos son los únicos dos valores válidos: el valor se pasa tal cual a `server.databases.read_only`, que es una lista de nombres de base, así que `NEO4J_SOLO_LECTURA=true` dejaría `neo4j` en escritura. Nunca se pone en el `.env`. El esquema y el fixture de los tests se aplican una vez, en escritura (hecho el 21-nov; salida en `pruebas/resultados/2026-11-21-2356Z-neo4j-esquema.txt`):
@@ -150,6 +159,22 @@ docker compose --profile analisis up -d --wait neo4j                         # d
 ```
 
 Los tests exigen la base en solo lectura y fallan antes de intentar escribir si no lo está.
+
+Carga real del grafo (Plan 3, Tarea 6). Antes, `free -m`: la columna `available` debe ser ≥ 4096. El mapa de emisores se completa con los CN nuevos (las filas que ya están, revisadas por André, se conservan tal cual) y se trae a la Mac, porque el siguiente `rsync --delete` lo borraría; la carga necesita `datos/privado/limpios/` (Tarea 4) y la base en escritura. El bloque va encadenado con `&&`: si un paso falla, no sigue (y la base no vuelve a solo lectura hasta que se revise). `--hasta` (UTC con zona) fija hasta cuándo se lee el stream; en la corrida final es la misma hora que reciben las consultas. `--desde` (UTC con zona) corta solo `senales` (no `gob_mx`, que conserva su ventana para la consulta 4) y es el `desde` del primer régimen de `analisis/regimenes.yaml` (hoy `2026-12-10T00:00Z`); así el grafo, las llaves compartidas y la consulta 1 cubren las mismas filas que el resto de las consultas:
+
+```bash
+~/.local/bin/uv run --env-file .env python -m procesamiento.emisores &&     # completa datos/estaticos/emisores.csv
+NEO4J_SOLO_LECTURA= docker compose --profile analisis up -d --wait neo4j &&  # escritura
+docker compose exec -T neo4j sh -c 'cypher-shell -u neo4j -p "${NEO4J_AUTH#neo4j/}" --format plain' < infra/neo4j/esquema.cypher &&
+~/.local/bin/uv run --env-file .env python -m procesamiento.cargar_neo4j --limpios datos/privado/limpios \
+  --reemplazar --desde 2026-12-10T00:00Z --hasta AAAA-MM-DDTHH:MMZ \
+  --reporte pruebas/resultados/AAAA-MM-DD-HHMMZ-carga-neo4j.md &&
+docker compose --profile analisis up -d --wait neo4j &&                      # de vuelta a solo lectura
+~/.local/bin/uv run --env-file .env pytest -m neo4j pruebas/integracion_neo4j -v
+docker compose --profile analisis stop neo4j
+```
+
+`cargar_neo4j` sale con 3 si la base está en solo lectura y con 2 si ya hay nodos del modelo y no se pidió `--reemplazar` (en ninguno de los dos casos escribe); con 1 si `emisores.csv` o `dependencias_gobmx.csv` no pasan su revisión, si el mapa revisado contradice los contratos o si lo creado en la base no es lo mandado. `--reemplazar` borra solo las etiquetas del modelo, en lotes de 10,000 y en transacciones implícitas; nunca el fixture `:PruebaAcceso`. El reporte lleva solo conteos de lo creado; los de `:Proveedor` y `EN_69B` pasan por la regla de celdas, y la pantalla no los suma. El nodo `(:Carga {id: "actual"})` guarda los sha256 de `exclusiones_wcc.txt`, `emisores.csv` y `dependencias_gobmx.csv`, `MAX_DOMINIOS_POR_CERT`, `MAX_DOMINIOS_POR_LLAVE`, la regla del recuento, el umbral, las opciones de D28 y D29, `VERSION_CODIGO`, `desde` y `hasta`; `test_grafo_cargado_con_la_configuracion_actual` falla si alguno cambió desde la carga, y `analisis.consultas` sale con 1 sin escribir nada si alguno no coincide con su corrida (`desde` con el del primer régimen, `hasta` con su `--hasta`).
 
 Compuerta de capacidad con `--neo4j`. El grafo sintético se carga antes y se borra al final, en escritura; la compuerta corre en solo lectura, porque `carga_wcc.cypher` solo usa `stats`, `stream` y `mutate`. Son dos bloques separados por la hora de medición; cada uno se pega por separado.
 

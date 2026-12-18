@@ -100,6 +100,30 @@ def lineas_json(capsys):
     return [json.loads(linea) for linea in capsys.readouterr().out.splitlines() if linea.startswith("{")]
 
 
+class StoreConErroresDetector(FakeStore):
+    """Un store cuyo detector falló en dos eventos del bloque."""
+
+    def write_block(self, events):
+        conteos = super().write_block(events)
+        return {**conteos, "candidatos": 0, "senales": 0, "errores_detector": 2,
+                "primer_idx_error_detector": events[0].idx, "detalle_error_detector": "KeyError: 'x'"}
+
+
+def test_worker_avisa_errores_detector(capsys):
+    store = StoreConErroresDetector((0, 256))
+    assert Worker(FakeLog(256), store).run_once() == 256
+    assert store.checkpoints["fake"] == (256, 256)  # el bloque avanza aunque el detector haya fallado
+    avisos = [x for x in lineas_json(capsys) if x["evento"] == "errores_detector"]
+    assert len(avisos) == 1 and avisos[0]["nivel"] == "WARN"
+    assert (avisos[0]["log_id"], avisos[0]["errores"], avisos[0]["primer_idx"]) == ("fake", 2, 0)
+    assert avisos[0]["detalle"] == "KeyError: 'x'"
+
+
+def test_worker_sin_errores_detector_no_avisa(capsys):
+    Worker(FakeLog(256), FakeStore((0, 256))).run_once()
+    assert not [x for x in lineas_json(capsys) if x["evento"] == "errores_detector"]
+
+
 def test_avanza_checkpoint_tras_bloque():
     store = FakeStore((0, 256))
     assert Worker(FakeLog(256), store).run_once() == 256

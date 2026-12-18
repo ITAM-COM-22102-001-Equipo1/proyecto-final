@@ -10,11 +10,14 @@ dependencies = [
     "tldextract",
     "pyyaml",
     "idna>=3.20",
+    "rapidfuzz>=3.14.7",
+    "jsonschema>=4.26.0",
+    "neo4j>=6.4.1",
 ]
 
 [dependency-groups]
 dev = [
-    "neo4j>=6.4.1",
+    "matplotlib>=3.11.2",
     "pytest",
 ]
 

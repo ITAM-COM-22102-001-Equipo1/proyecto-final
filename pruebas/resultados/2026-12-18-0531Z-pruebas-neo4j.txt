@@ -1,0 +1,47 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- /home/huella/proyecto-bdnr/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/huella/proyecto-bdnr
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collecting ... collected 37 items
+
+pruebas/integracion_neo4j/test_consultas_neo4j.py::test_wcc_gds_coincide_con_union_find[sin_tope] PASSED [  2%]
+pruebas/integracion_neo4j/test_consultas_neo4j.py::test_wcc_gds_coincide_con_union_find[tope_10] PASSED [  5%]
+pruebas/integracion_neo4j/test_consultas_neo4j.py::test_wcc_gds_coincide_con_union_find[tope_10_y_llaves_de_excluidos] PASSED [  8%]
+pruebas/integracion_neo4j/test_consultas_neo4j.py::test_tope_por_llave_no_une_mas PASSED [ 10%]
+pruebas/integracion_neo4j/test_consultas_neo4j.py::test_proyeccion_no_incluye_certs_de_gobmx PASSED [ 13%]
+pruebas/integracion_neo4j/test_consultas_neo4j.py::test_llave_compartida_no_entra_a_la_proyeccion PASSED [ 16%]
+pruebas/integracion_neo4j/test_consultas_neo4j.py::test_proyeccion_no_usa_prueba_acceso PASSED [ 18%]
+pruebas/integracion_neo4j/test_consultas_neo4j.py::test_consultas_corren_en_solo_lectura PASSED [ 21%]
+pruebas/integracion_neo4j/test_consultas_neo4j.py::test_senales_por_ca_ventanas_contiguas_suman_el_total PASSED [ 24%]
+pruebas/integracion_neo4j/test_consultas_neo4j.py::test_exclusiones_no_estan_en_senales PASSED [ 27%]
+pruebas/integracion_neo4j/test_consultas_neo4j.py::test_consulta_4_cypher_coincide_con_python PASSED [ 29%]
+pruebas/integracion_neo4j/test_consultas_neo4j.py::test_consulta_4_suma_igual_a_contratos_cargados PASSED [ 32%]
+pruebas/integracion_neo4j/test_consultas_neo4j.py::test_consulta_5_cypher_coincide_con_python PASSED [ 35%]
+pruebas/integracion_neo4j/test_consultas_neo4j.py::test_consulta_5_proveedores_en_69b_son_subconjunto_de_proveedores_con_contrato PASSED [ 37%]
+pruebas/integracion_neo4j/test_consultas_neo4j.py::test_contratos_sin_rfc_de_la_nota_son_los_del_grafo PASSED [ 40%]
+pruebas/integracion_neo4j/test_consultas_neo4j.py::test_fuera_de_ti_no_se_traslapa_con_el_grafo PASSED [ 43%]
+pruebas/integracion_neo4j/test_modelo.py::test_modelo_cargado_tiene_cada_etiqueta PASSED [ 45%]
+pruebas/integracion_neo4j/test_modelo.py::test_restricciones_del_modelo PASSED [ 48%]
+pruebas/integracion_neo4j/test_modelo.py::test_cada_imita_apunta_a_una_marca_del_catalogo PASSED [ 51%]
+pruebas/integracion_neo4j/test_modelo.py::test_ningun_proveedor_con_rfc_de_13 PASSED [ 54%]
+pruebas/integracion_neo4j/test_modelo.py::test_apice_gob_mx_no_es_dominio PASSED [ 56%]
+pruebas/integracion_neo4j/test_modelo.py::test_conteos_de_la_base_coinciden_con_el_reporte PASSED [ 59%]
+pruebas/integracion_neo4j/test_modelo.py::test_grafo_cargado_con_la_configuracion_actual PASSED [ 62%]
+pruebas/integracion_neo4j/test_modelo.py::test_ninguna_senal_antes_del_desde_de_la_carga PASSED [ 64%]
+pruebas/integracion_neo4j/test_modelo.py::test_ningun_certificado_con_senal_lleva_san_de_gobmx PASSED [ 67%]
+pruebas/integracion_neo4j/test_modelo.py::test_cada_llave_dice_si_es_compartida PASSED [ 70%]
+pruebas/integracion_neo4j/test_neo4j_acceso.py::test_sin_contrasena_rechaza PASSED [ 72%]
+pruebas/integracion_neo4j/test_neo4j_acceso.py::test_contrasena_incorrecta_rechaza PASSED [ 75%]
+pruebas/integracion_neo4j/test_neo4j_acceso.py::test_lectura_funciona PASSED [ 78%]
+pruebas/integracion_neo4j/test_neo4j_acceso.py::test_escritura_rechazada_en_solo_lectura[CREATE] PASSED [ 81%]
+pruebas/integracion_neo4j/test_neo4j_acceso.py::test_escritura_rechazada_en_solo_lectura[MERGE] PASSED [ 83%]
+pruebas/integracion_neo4j/test_neo4j_acceso.py::test_escritura_rechazada_en_solo_lectura[SET] PASSED [ 86%]
+pruebas/integracion_neo4j/test_neo4j_acceso.py::test_escritura_rechazada_en_solo_lectura[DELETE] PASSED [ 89%]
+pruebas/integracion_neo4j/test_neo4j_acceso.py::test_escritura_rechazada_en_solo_lectura[CREATE INDEX] PASSED [ 91%]
+pruebas/integracion_neo4j/test_neo4j_acceso.py::test_gds_funciona_en_solo_lectura PASSED [ 94%]
+pruebas/integracion_neo4j/test_neo4j_acceso.py::test_gds_write_rechazado PASSED [ 97%]
+pruebas/integracion_neo4j/test_neo4j_acceso.py::test_community_no_tiene_roles PASSED [100%]
+
+============================= 37 passed in 18.74s ==============================

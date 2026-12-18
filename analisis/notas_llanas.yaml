@@ -1,0 +1,50 @@
+# Capa de lenguaje llano de cada nota de método de agregados.json (Plan 3, Tarea 10, Step 5 [André]).
+# Claude escribe la capa técnica (en analisis/exportar_agregados.py) y deja aquí dos opciones llanas por nota.
+# André elige poniendo `elegida: 1` o `elegida: 2` (o corrige el texto); con `elegida: null` la nota sale solo con
+# la capa técnica. La opción elegida va antes de la capa técnica. Sin cifras: las cifras viven en la capa técnica.
+# Ninguna opción puede llevar dominios, RFC, nombres ni palabras de acusación (lo revisa pruebas/unit/test_exportar.py).
+kpis:
+  elegida: 1
+  opciones:
+    - "Cuántos nombres de sitio con señal de suplantación vimos aparecer en los registros públicos de certificados. Una señal es un indicio, no una prueba."
+    - "Es como contar letreros que se parecen al de un banco o una dependencia: los contamos, no entramos a la tienda. Los parecidos dudosos se cuentan aparte."
+validacion:
+  elegida: 1
+  opciones:
+    - "Todavía no revisamos a mano una muestra de señales, así que no sabemos qué tan seguido acierta el detector."
+    - "Falta la prueba de puntería: revisar a mano una muestra y ver cuántas señales eran de verdad suplantaciones."
+marcas_por_dia:
+  elegida: 1
+  opciones:
+    - "Cuántos sitios con señal apuntaron a cada marca, día por día. El último día todavía no termina de llegar."
+    - "Como un registro diario de letreros parecidos por marca: los días más recientes siguen llegando, así que se ven más bajos de lo que serán."
+consulta_1:
+  elegida: 1
+  opciones:
+    - "Buscamos sitios con señal que comparten piezas técnicas (el mismo certificado o la misma llave), como pistas de que alguien los montó juntos."
+    - "Es como encontrar varios letreros hechos con el mismo molde: sugiere un mismo origen, pero no lo prueba."
+consulta_2:
+  elegida: 1
+  opciones:
+    - "Cómo cambia, día por día, el número de sitios con señal por marca. Con tan pocos días todavía no se puede hablar de una tendencia."
+    - "Una semana de datos es una foto corta: sirve para ver el día a día, no para decir si algo sube o baja."
+consulta_3:
+  elegida: 1
+  opciones:
+    - "Qué autoridades certificadoras emitieron más certificados con señal, en proporción a todo lo que emiten. Emitir mucho en automático no quiere decir actuar mal."
+    - "Es como ver qué imprentas hicieron más letreros parecidos, contra todo lo que imprimen: la imprenta no revisa qué dice cada letrero."
+consulta_4:
+  elegida: 1
+  opciones:
+    - "Cuántas direcciones nuevas bajo gob.mx abrió cada dependencia federal en estas semanas, junto a lo que gastó en tecnología en cuatro años. Solo salen las dependencias cuyos dominios revisamos a mano; de las demás no sabemos cuántas abrieron."
+    - "Es como contar las ventanillas nuevas de cada oficina junto a su presupuesto de computadoras: solo contamos las oficinas cuyo edificio ya ubicamos. Abrir pocas ventanillas no es una falla."
+consulta_5:
+  elegida: 1
+  opciones:
+    - "Cuánto dinero público fue a empresas que aparecen en la lista del artículo 69-B del SAT, separado en compras de tecnología y en el resto. Aparecer como presunto no es lo mismo que aparecer como definitivo."
+    - "Es como revisar si alguna de las empresas a las que se les compró aparece en la lista del SAT, y si el contrato fue antes o después de que la listaran. La fecha solo dice cuándo, no quién se equivocó."
+estados:
+  elegida: 1
+  opciones:
+    - "A qué estado apuntan las señales, por ejemplo un sitio que imita el portal de un gobierno estatal. No dice desde dónde operan ni dónde hay víctimas."
+    - "El mapa dice a qué gobierno estatal se parece cada sitio con señal, no dónde está quien lo hizo."

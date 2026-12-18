@@ -1,0 +1,1587 @@
+{
+  "version": "3.0.0",
+  "sintetico": true,
+  "generado": "2026-12-11T18:00:00Z",
+  "fuente_commit": "0000000000000000000000000000000000000000",
+  "regimenes": [
+    {
+      "id": "r1",
+      "desde": "2026-11-23T00:00:00Z",
+      "hasta": "2026-12-09T00:00:00Z",
+      "detector_version": "0.1.0+00000000",
+      "logs": 2,
+      "niveles": [
+        "senal"
+      ],
+      "senales": 583
+    },
+    {
+      "id": "r2",
+      "desde": "2026-12-09T00:00:00Z",
+      "hasta": null,
+      "detector_version": "0.2.0+00000000",
+      "logs": 4,
+      "niveles": [
+        "senal",
+        "mencion"
+      ],
+      "senales": 881
+    }
+  ],
+  "ventana_gob_mx": {
+    "desde": "2026-11-20T00:00:00Z",
+    "hasta": "2026-12-11T18:00:00Z",
+    "zona": "UTC"
+  },
+  "fuentes": [
+    {
+      "id": "lista69b",
+      "nombre": "Listado completo del artículo 69-B del Código Fiscal de la Federación, SAT, con las fechas de publicación en el DOF (sintético)",
+      "corte": "2026-10-31",
+      "descargado": "2026-12-10T15:00:00Z",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "contratos_2023",
+      "nombre": "Contratos de la Administración Pública Federal 2023, CompraNet, datos abiertos (sintético)",
+      "corte": "2026-12-10",
+      "descargado": "2026-12-10T15:20:00Z",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "contratos_2024",
+      "nombre": "Contratos de la Administración Pública Federal 2024, CompraNet, datos abiertos (sintético)",
+      "corte": "2026-12-10",
+      "descargado": "2026-12-10T15:20:00Z",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "contratos_2025",
+      "nombre": "Contratos de la Administración Pública Federal 2025, ComprasMX, datos abiertos (sintético)",
+      "corte": "2026-12-10",
+      "descargado": "2026-12-10T15:20:00Z",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "contratos_2026",
+      "nombre": "Contratos de la Administración Pública Federal 2026, ComprasMX, datos abiertos (sintético)",
+      "corte": "2026-12-10",
+      "descargado": "2026-12-10T15:20:00Z",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ],
+  "notas": [
+    {
+      "id": "aviso",
+      "texto": "DATOS SINTÉTICOS: ninguna cifra de este archivo es real. Sirve para construir el tablero mientras llegan los datos de la VM. El tablero no publica un archivo con sintetico en true."
+    },
+    {
+      "id": "kpis",
+      "texto": "Señales: dominios distintos con nivel señal, cada uno una vez. Las menciones van aparte y no suman a las señales. Entradas, faltantes y errores de lectura son métricas de operación y no se suprimen. En el real, la nota dice qué fracción de las señales viene de la regla marca_token más un solo indicio."
+    },
+    {
+      "id": "validacion",
+      "texto": "Precisión en K de una muestra etiquetada a mano, con su intervalo de Wilson al 95 %. Sin etiquetas suficientes el bloque es null: precisión no medida."
+    },
+    {
+      "id": "marcas_por_dia",
+      "texto": "Dominios con señal por marca y por día UTC. Un dominio con dos marcas cuenta en las dos, así que las series no suman el total. detectado_en es el inicio de vigencia del certificado, no la fecha en que se vio. Ninguna serie une dos regímenes del detector. El último día está incompleto."
+    },
+    {
+      "id": "consulta_1",
+      "texto": "Candidatos a campaña: grupos de 3 o más dominios con señal que comparten certificado o llave. Las medianas solo se publican con 5 o más candidatos a campaña en la marca. Un grupo de candidatos a campaña no prueba que haya una sola persona detrás."
+    },
+    {
+      "id": "consulta_2",
+      "texto": "Dominios con señal por marca y por día UTC, dentro de cada régimen. detectado_en es el inicio de vigencia del certificado, no la fecha en que se vio. Con menos de 21 días completos en un régimen, no alcanza para hablar de tendencia. El último día sigue llenándose."
+    },
+    {
+      "id": "consulta_3",
+      "texto": "Señales por autoridad certificadora, por millón de entradas de esa autoridad en los logs leídos, en cada régimen. Las autoridades chicas se juntan en Otras."
+    },
+    {
+      "id": "consulta_4",
+      "texto": "Subdominios de gob.mx con certificado nuevo en la ventana, por dependencia de la APF con al menos un dominio revisado, junto a sus contratos de TI de 2023 a 2026; nunca como cociente. Las dependencias sin dominio revisado van juntas en un renglón con sus contratos y sin subdominios (no revisado). Sin dependencia asignada: subdominios de dominios sin revisar, sobre todo organismos municipales y estatales. El monto solo se publica con 5 o más proveedores distintos."
+    },
+    {
+      "id": "consulta_5",
+      "texto": "Gasto en contratos con proveedores (personas morales) listados en la 69-B, solo la cifra nacional, en dos conjuntos que no se traslapan: Contratos APF de TI y Contratos APF fuera de TI. Presunto no es definitivo. Antes y después describen fechas: la del contrato es la de firma o, si falta, la de inicio. Menos de 5 proveedores; no se publica el monto. La proporción del gasto en TI solo va en el conjunto de TI."
+    },
+    {
+      "id": "estados",
+      "texto": "El mapa dice a qué estado apuntan las señales, no desde dónde operan ni dónde hay víctimas. Nivel 1: la señal imita un dominio oficial estatal. Nivel 2: el nombre trae un estado junto con un servicio estatal. Las demás quedan sin estado. Fuente de la población: INEGI, Censo de Población y Vivienda 2020."
+    }
+  ],
+  "preguntas": {
+    "1": "¿Cuántos candidatos a campaña (grupos de 3 o más dominios con señal que comparten certificado o llave) hubo por marca, de qué tamaño y cuánto duraron?",
+    "2": "¿Cómo cambia, día a día y dentro de cada régimen del detector, el número de dominios con señal por marca?",
+    "3": "¿Qué autoridades certificadoras emiten más certificados con señal por millón de certificados emitidos?",
+    "4": "¿Qué dependencias tienen más subdominios gob.mx con certificado nuevo en la ventana, frente a lo que gastan en contratos de TI?",
+    "5": "¿Cuánto gasto fue a proveedores (personas morales) listados en la 69-B, por situación y por momento?"
+  },
+  "kpis": [
+    {
+      "id": "senales",
+      "nombre": "Dominios con señal (sintético)",
+      "valor": 3084,
+      "unidad": "dominios"
+    },
+    {
+      "id": "menciones",
+      "nombre": "Dominios con mención (sintético)",
+      "valor": 1520,
+      "unidad": "dominios"
+    },
+    {
+      "id": "entradas",
+      "nombre": "Entradas de CT leídas (sintético)",
+      "valor": 48213377,
+      "unidad": "entradas"
+    },
+    {
+      "id": "faltantes",
+      "nombre": "Entradas faltantes (sintético)",
+      "valor": 12,
+      "unidad": "entradas"
+    },
+    {
+      "id": "parse_errors",
+      "nombre": "Errores de lectura (sintético)",
+      "valor": 3,
+      "unidad": "errores"
+    },
+    {
+      "id": "senales_con_servicio",
+      "nombre": "Señales con servicio estatal (sintético)",
+      "valor": 36,
+      "unidad": "dominios"
+    },
+    {
+      "id": "subdominios_gobmx",
+      "nombre": "Subdominios de gob.mx con certificado nuevo (sintético)",
+      "valor": 291,
+      "unidad": "subdominios"
+    },
+    {
+      "id": "subdominios_gobmx_estatal",
+      "nombre": "Subdominios estatales gob.mx nuevos (sintético)",
+      "valor": 40,
+      "unidad": "subdominios"
+    },
+    {
+      "id": "contratos_ti",
+      "nombre": "Contratos de TI de la APF, 2023 a 2026 (sintético)",
+      "valor": 104,
+      "unidad": "contratos"
+    },
+    {
+      "id": "celdas_ocultas_pct.marcas_por_dia",
+      "nombre": "Celdas ocultas en marcas_por_dia (sintético)",
+      "valor": 28.5,
+      "unidad": "por_ciento"
+    },
+    {
+      "id": "celdas_ocultas_pct.consulta_1",
+      "nombre": "Celdas ocultas en consulta_1 (sintético)",
+      "valor": 29.4,
+      "unidad": "por_ciento"
+    },
+    {
+      "id": "celdas_ocultas_pct.consulta_2",
+      "nombre": "Celdas ocultas en consulta_2 (sintético)",
+      "valor": 28.5,
+      "unidad": "por_ciento"
+    },
+    {
+      "id": "celdas_ocultas_pct.consulta_3",
+      "nombre": "Celdas ocultas en consulta_3 (sintético)",
+      "valor": 33.3,
+      "unidad": "por_ciento"
+    },
+    {
+      "id": "celdas_ocultas_pct.consulta_4",
+      "nombre": "Celdas ocultas en consulta_4 (sintético)",
+      "valor": 41.4,
+      "unidad": "por_ciento"
+    },
+    {
+      "id": "celdas_ocultas_pct.consulta_5",
+      "nombre": "Celdas ocultas en consulta_5 (sintético)",
+      "valor": 18.2,
+      "unidad": "por_ciento"
+    },
+    {
+      "id": "celdas_ocultas_pct.estados",
+      "nombre": "Celdas ocultas en estados (sintético)",
+      "valor": 39.6,
+      "unidad": "por_ciento"
+    }
+  ],
+  "validacion": {
+    "precision_en_k": 0.82,
+    "ic95_bajo": 0.692,
+    "ic95_alto": 0.9023,
+    "k": 50,
+    "etiquetadas": 50,
+    "fecha": "2026-12-10",
+    "detector_version": "0.2.0+00000000"
+  },
+  "marcas_por_dia": {
+    "tiempos": [
+      {
+        "t": "2026-12-06",
+        "regimen": "r1",
+        "completa": true
+      },
+      {
+        "t": "2026-12-07",
+        "regimen": "r1",
+        "completa": true
+      },
+      {
+        "t": "2026-12-08",
+        "regimen": "r1",
+        "completa": true
+      },
+      {
+        "t": "2026-12-09",
+        "regimen": "r2",
+        "completa": true
+      },
+      {
+        "t": "2026-12-10",
+        "regimen": "r2",
+        "completa": true
+      },
+      {
+        "t": "2026-12-11",
+        "regimen": "r2",
+        "completa": false
+      }
+    ],
+    "series": [
+      {
+        "id": "sat",
+        "nombre": "SAT (sintético)",
+        "puntos": [
+          6,
+          40,
+          12,
+          40,
+          "<5",
+          95
+        ]
+      },
+      {
+        "id": "gobmx",
+        "nombre": "gob.mx / CURP / RENAPO (sintético)",
+        "puntos": [
+          "<5",
+          6,
+          40,
+          0,
+          "<5",
+          0
+        ]
+      },
+      {
+        "id": "programas-sociales",
+        "nombre": "Programas para el Bienestar (sintético)",
+        "puntos": [
+          "<5",
+          "<5",
+          95,
+          0,
+          "<5",
+          "<5"
+        ]
+      },
+      {
+        "id": "banco-bienestar",
+        "nombre": "Banco del Bienestar (sintético)",
+        "puntos": [
+          12,
+          95,
+          "x",
+          "<5",
+          "<5",
+          40
+        ]
+      },
+      {
+        "id": "bbva",
+        "nombre": "BBVA México (sintético)",
+        "puntos": [
+          95,
+          40,
+          40,
+          6,
+          0,
+          95
+        ]
+      },
+      {
+        "id": "banorte",
+        "nombre": "Banorte (sintético)",
+        "puntos": [
+          95,
+          "<5",
+          0,
+          "<5",
+          "<5",
+          0
+        ]
+      },
+      {
+        "id": "santander",
+        "nombre": "Santander México (sintético)",
+        "puntos": [
+          40,
+          0,
+          0,
+          0,
+          40,
+          "<5"
+        ]
+      },
+      {
+        "id": "banamex",
+        "nombre": "Banamex (sintético)",
+        "puntos": [
+          "<5",
+          12,
+          0,
+          95,
+          6,
+          12
+        ]
+      },
+      {
+        "id": "hsbc",
+        "nombre": "HSBC México (sintético)",
+        "puntos": [
+          "<5",
+          95,
+          12,
+          12,
+          6,
+          6
+        ]
+      },
+      {
+        "id": "scotiabank",
+        "nombre": "Scotiabank México (sintético)",
+        "puntos": [
+          0,
+          40,
+          12,
+          6,
+          0,
+          6
+        ]
+      },
+      {
+        "id": "banco-azteca",
+        "nombre": "Banco Azteca (sintético)",
+        "puntos": [
+          0,
+          40,
+          12,
+          12,
+          0,
+          40
+        ]
+      },
+      {
+        "id": "coppel",
+        "nombre": "Coppel / BanCoppel (sintético)",
+        "puntos": [
+          "<5",
+          0,
+          "<5",
+          "<5",
+          "<5",
+          40
+        ]
+      },
+      {
+        "id": "inbursa",
+        "nombre": "Inbursa (sintético)",
+        "puntos": [
+          95,
+          6,
+          6,
+          0,
+          0,
+          "<5"
+        ]
+      },
+      {
+        "id": "nu",
+        "nombre": "Nu México (sintético)",
+        "puntos": [
+          40,
+          95,
+          0,
+          95,
+          40,
+          6
+        ]
+      },
+      {
+        "id": "mercado-pago",
+        "nombre": "Mercado Pago / Mercado Libre (sintético)",
+        "puntos": [
+          "<5",
+          12,
+          "<5",
+          "<5",
+          "<5",
+          12
+        ]
+      },
+      {
+        "id": "banxico",
+        "nombre": "Banxico / SPEI (sintético)",
+        "puntos": [
+          95,
+          40,
+          12,
+          12,
+          40,
+          "<5"
+        ]
+      },
+      {
+        "id": "imss",
+        "nombre": "IMSS (sintético)",
+        "puntos": [
+          0,
+          12,
+          95,
+          "<5",
+          6,
+          "<5"
+        ]
+      },
+      {
+        "id": "issste",
+        "nombre": "ISSSTE (sintético)",
+        "puntos": [
+          95,
+          0,
+          6,
+          95,
+          40,
+          "<5"
+        ]
+      },
+      {
+        "id": "infonavit",
+        "nombre": "Infonavit (sintético)",
+        "puntos": [
+          "<5",
+          "<5",
+          0,
+          40,
+          0,
+          95
+        ]
+      },
+      {
+        "id": "cfe",
+        "nombre": "CFE (sintético)",
+        "puntos": [
+          "<5",
+          6,
+          "<5",
+          0,
+          95,
+          "<5"
+        ]
+      },
+      {
+        "id": "telmex",
+        "nombre": "Telmex (sintético)",
+        "puntos": [
+          0,
+          "<5",
+          6,
+          6,
+          95,
+          "<5"
+        ]
+      },
+      {
+        "id": "telcel",
+        "nombre": "Telcel (sintético)",
+        "puntos": [
+          40,
+          "<5",
+          "<5",
+          6,
+          "<5",
+          95
+        ]
+      },
+      {
+        "id": "comprasmx",
+        "nombre": "ComprasMX / CompraNet (sintético)",
+        "puntos": [
+          6,
+          40,
+          "<5",
+          95,
+          12,
+          "<5"
+        ]
+      },
+      {
+        "id": "gobierno-estatal",
+        "nombre": "Gobiernos estatales (sintético)",
+        "puntos": [
+          12,
+          95,
+          0,
+          0,
+          40,
+          40
+        ]
+      }
+    ]
+  },
+  "consulta_1": {
+    "total": 43,
+    "por_tamano": [
+      {
+        "rango": "3-4",
+        "n": 31
+      },
+      {
+        "rango": "5-9",
+        "n": "x"
+      },
+      {
+        "rango": "10-49",
+        "n": "<5"
+      },
+      {
+        "rango": "50-199",
+        "n": 0
+      },
+      {
+        "rango": "200+",
+        "n": 0
+      }
+    ],
+    "por_marca": [
+      {
+        "marca": "sat",
+        "n": 0,
+        "mediana_dominios": null,
+        "mediana_duracion_dias": null
+      },
+      {
+        "marca": "gobmx",
+        "n": "<5",
+        "mediana_dominios": null,
+        "mediana_duracion_dias": null
+      },
+      {
+        "marca": "programas-sociales",
+        "n": 0,
+        "mediana_dominios": null,
+        "mediana_duracion_dias": null
+      },
+      {
+        "marca": "banco-bienestar",
+        "n": "<5",
+        "mediana_dominios": null,
+        "mediana_duracion_dias": null
+      },
+      {
+        "marca": "bbva",
+        "n": 0,
+        "mediana_dominios": null,
+        "mediana_duracion_dias": null
+      },
+      {
+        "marca": "banorte",
+        "n": 0,
+        "mediana_dominios": null,
+        "mediana_duracion_dias": null
+      },
+      {
+        "marca": "santander",
+        "n": 14,
+        "mediana_dominios": 19.0,
+        "mediana_duracion_dias": 23.5
+      },
+      {
+        "marca": "banamex",
+        "n": 0,
+        "mediana_dominios": null,
+        "mediana_duracion_dias": null
+      },
+      {
+        "marca": "hsbc",
+        "n": 25,
+        "mediana_dominios": 13.0,
+        "mediana_duracion_dias": 37.0
+      },
+      {
+        "marca": "scotiabank",
+        "n": "<5",
+        "mediana_dominios": null,
+        "mediana_duracion_dias": null
+      },
+      {
+        "marca": "banco-azteca",
+        "n": 0,
+        "mediana_dominios": null,
+        "mediana_duracion_dias": null
+      },
+      {
+        "marca": "coppel",
+        "n": 5,
+        "mediana_dominios": 11.0,
+        "mediana_duracion_dias": 37.0
+      }
+    ],
+    "componente_mayor": 41,
+    "excluidos_por_revision": 0,
+    "revisado_a_mano": false
+  },
+  "consulta_2": {
+    "tiempos": [
+      {
+        "t": "2026-12-06",
+        "regimen": "r1",
+        "completa": true
+      },
+      {
+        "t": "2026-12-07",
+        "regimen": "r1",
+        "completa": true
+      },
+      {
+        "t": "2026-12-08",
+        "regimen": "r1",
+        "completa": true
+      },
+      {
+        "t": "2026-12-09",
+        "regimen": "r2",
+        "completa": true
+      },
+      {
+        "t": "2026-12-10",
+        "regimen": "r2",
+        "completa": true
+      },
+      {
+        "t": "2026-12-11",
+        "regimen": "r2",
+        "completa": false
+      }
+    ],
+    "series": [
+      {
+        "id": "sat",
+        "nombre": "SAT (sintético)",
+        "puntos": [
+          6,
+          40,
+          12,
+          40,
+          "<5",
+          95
+        ]
+      },
+      {
+        "id": "gobmx",
+        "nombre": "gob.mx / CURP / RENAPO (sintético)",
+        "puntos": [
+          "<5",
+          6,
+          40,
+          0,
+          "<5",
+          0
+        ]
+      },
+      {
+        "id": "programas-sociales",
+        "nombre": "Programas para el Bienestar (sintético)",
+        "puntos": [
+          "<5",
+          "<5",
+          95,
+          0,
+          "<5",
+          "<5"
+        ]
+      },
+      {
+        "id": "banco-bienestar",
+        "nombre": "Banco del Bienestar (sintético)",
+        "puntos": [
+          12,
+          95,
+          "x",
+          "<5",
+          "<5",
+          40
+        ]
+      },
+      {
+        "id": "bbva",
+        "nombre": "BBVA México (sintético)",
+        "puntos": [
+          95,
+          40,
+          40,
+          6,
+          0,
+          95
+        ]
+      },
+      {
+        "id": "banorte",
+        "nombre": "Banorte (sintético)",
+        "puntos": [
+          95,
+          "<5",
+          0,
+          "<5",
+          "<5",
+          0
+        ]
+      },
+      {
+        "id": "santander",
+        "nombre": "Santander México (sintético)",
+        "puntos": [
+          40,
+          0,
+          0,
+          0,
+          40,
+          "<5"
+        ]
+      },
+      {
+        "id": "banamex",
+        "nombre": "Banamex (sintético)",
+        "puntos": [
+          "<5",
+          12,
+          0,
+          95,
+          6,
+          12
+        ]
+      },
+      {
+        "id": "hsbc",
+        "nombre": "HSBC México (sintético)",
+        "puntos": [
+          "<5",
+          95,
+          12,
+          12,
+          6,
+          6
+        ]
+      },
+      {
+        "id": "scotiabank",
+        "nombre": "Scotiabank México (sintético)",
+        "puntos": [
+          0,
+          40,
+          12,
+          6,
+          0,
+          6
+        ]
+      },
+      {
+        "id": "banco-azteca",
+        "nombre": "Banco Azteca (sintético)",
+        "puntos": [
+          0,
+          40,
+          12,
+          12,
+          0,
+          40
+        ]
+      },
+      {
+        "id": "coppel",
+        "nombre": "Coppel / BanCoppel (sintético)",
+        "puntos": [
+          "<5",
+          0,
+          "<5",
+          "<5",
+          "<5",
+          40
+        ]
+      },
+      {
+        "id": "inbursa",
+        "nombre": "Inbursa (sintético)",
+        "puntos": [
+          95,
+          6,
+          6,
+          0,
+          0,
+          "<5"
+        ]
+      },
+      {
+        "id": "nu",
+        "nombre": "Nu México (sintético)",
+        "puntos": [
+          40,
+          95,
+          0,
+          95,
+          40,
+          6
+        ]
+      },
+      {
+        "id": "mercado-pago",
+        "nombre": "Mercado Pago / Mercado Libre (sintético)",
+        "puntos": [
+          "<5",
+          12,
+          "<5",
+          "<5",
+          "<5",
+          12
+        ]
+      },
+      {
+        "id": "banxico",
+        "nombre": "Banxico / SPEI (sintético)",
+        "puntos": [
+          95,
+          40,
+          12,
+          12,
+          40,
+          "<5"
+        ]
+      },
+      {
+        "id": "imss",
+        "nombre": "IMSS (sintético)",
+        "puntos": [
+          0,
+          12,
+          95,
+          "<5",
+          6,
+          "<5"
+        ]
+      },
+      {
+        "id": "issste",
+        "nombre": "ISSSTE (sintético)",
+        "puntos": [
+          95,
+          0,
+          6,
+          95,
+          40,
+          "<5"
+        ]
+      },
+      {
+        "id": "infonavit",
+        "nombre": "Infonavit (sintético)",
+        "puntos": [
+          "<5",
+          "<5",
+          0,
+          40,
+          0,
+          95
+        ]
+      },
+      {
+        "id": "cfe",
+        "nombre": "CFE (sintético)",
+        "puntos": [
+          "<5",
+          6,
+          "<5",
+          0,
+          95,
+          "<5"
+        ]
+      },
+      {
+        "id": "telmex",
+        "nombre": "Telmex (sintético)",
+        "puntos": [
+          0,
+          "<5",
+          6,
+          6,
+          95,
+          "<5"
+        ]
+      },
+      {
+        "id": "telcel",
+        "nombre": "Telcel (sintético)",
+        "puntos": [
+          40,
+          "<5",
+          "<5",
+          6,
+          "<5",
+          95
+        ]
+      },
+      {
+        "id": "comprasmx",
+        "nombre": "ComprasMX / CompraNet (sintético)",
+        "puntos": [
+          6,
+          40,
+          "<5",
+          95,
+          12,
+          "<5"
+        ]
+      },
+      {
+        "id": "gobierno-estatal",
+        "nombre": "Gobiernos estatales (sintético)",
+        "puntos": [
+          12,
+          95,
+          0,
+          0,
+          40,
+          40
+        ]
+      }
+    ]
+  },
+  "consulta_3": [
+    {
+      "regimen": "r1",
+      "ca": "CA de ejemplo A",
+      "senales": 420,
+      "entradas": 2503748,
+      "por_millon": 167.75
+    },
+    {
+      "regimen": "r1",
+      "ca": "CA de ejemplo B",
+      "senales": 133,
+      "entradas": 2773243,
+      "por_millon": 47.96
+    },
+    {
+      "regimen": "r1",
+      "ca": "CA de ejemplo C",
+      "senales": "<5",
+      "entradas": 11879853,
+      "por_millon": null
+    },
+    {
+      "regimen": "r1",
+      "ca": "CA de ejemplo D",
+      "senales": 18,
+      "entradas": 25926295,
+      "por_millon": 0.69
+    },
+    {
+      "regimen": "r1",
+      "ca": "CA de ejemplo E",
+      "senales": 0,
+      "entradas": 19233951,
+      "por_millon": 0.0
+    },
+    {
+      "regimen": "r1",
+      "ca": "Otras",
+      "senales": "x",
+      "entradas": 18571948,
+      "por_millon": null
+    },
+    {
+      "regimen": "r2",
+      "ca": "CA de ejemplo A",
+      "senales": 610,
+      "entradas": 16598770,
+      "por_millon": 36.75
+    },
+    {
+      "regimen": "r2",
+      "ca": "CA de ejemplo B",
+      "senales": 210,
+      "entradas": 5665634,
+      "por_millon": 37.07
+    },
+    {
+      "regimen": "r2",
+      "ca": "CA de ejemplo C",
+      "senales": 41,
+      "entradas": 2696534,
+      "por_millon": 15.2
+    },
+    {
+      "regimen": "r2",
+      "ca": "CA de ejemplo D",
+      "senales": "<5",
+      "entradas": 4591989,
+      "por_millon": null
+    },
+    {
+      "regimen": "r2",
+      "ca": "CA de ejemplo E",
+      "senales": "x",
+      "entradas": 21606323,
+      "por_millon": null
+    },
+    {
+      "regimen": "r2",
+      "ca": "Otras",
+      "senales": 11,
+      "entradas": 29735639,
+      "por_millon": 0.37
+    }
+  ],
+  "consulta_4": [
+    {
+      "dependencia": "Dependencia de ejemplo 1",
+      "siglas": "EJ1",
+      "subdominios": 55,
+      "contratos_ti": 40,
+      "proveedores_ti": "<5",
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "Dependencia de ejemplo 2",
+      "siglas": "EJ2",
+      "subdominios": "<5",
+      "contratos_ti": "<5",
+      "proveedores_ti": "<5",
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "Dependencia de ejemplo 3",
+      "siglas": "EJ3",
+      "subdominios": 30,
+      "contratos_ti": 21,
+      "proveedores_ti": "<5",
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "Dependencia de ejemplo 4",
+      "siglas": "EJ4",
+      "subdominios": 14,
+      "contratos_ti": 8,
+      "proveedores_ti": 8,
+      "monto_ti_mxn": 20000005.0
+    },
+    {
+      "dependencia": "Dependencia de ejemplo 5",
+      "siglas": "EJ5",
+      "subdominios": 0,
+      "contratos_ti": 0,
+      "proveedores_ti": 0,
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "Dependencia de ejemplo 6",
+      "siglas": "EJ6",
+      "subdominios": "x",
+      "contratos_ti": "<5",
+      "proveedores_ti": "<5",
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "Dependencias sin dominio revisado",
+      "siglas": null,
+      "subdominios": null,
+      "contratos_ti": 29,
+      "proveedores_ti": 18,
+      "monto_ti_mxn": 112000028.0
+    },
+    {
+      "dependencia": "Sin dependencia asignada",
+      "siglas": null,
+      "subdominios": 184,
+      "contratos_ti": 0,
+      "proveedores_ti": 0,
+      "monto_ti_mxn": null
+    }
+  ],
+  "consulta_5": [
+    {
+      "dependencia": "Nacional",
+      "conjunto": "ti",
+      "situacion": "definitivo",
+      "momento": "despues",
+      "contratos": 0,
+      "proveedores": 0,
+      "monto_mxn": null,
+      "proporcion_gasto_ti": null
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "ti",
+      "situacion": "definitivo",
+      "momento": "antes",
+      "contratos": 22,
+      "proveedores": 13,
+      "monto_mxn": 27000000.5,
+      "proporcion_gasto_ti": 0.0168
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "ti",
+      "situacion": "definitivo",
+      "momento": "sin_fecha",
+      "contratos": 0,
+      "proveedores": 0,
+      "monto_mxn": null,
+      "proporcion_gasto_ti": null
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "ti",
+      "situacion": "presunto",
+      "momento": "despues",
+      "contratos": "<5",
+      "proveedores": "<5",
+      "monto_mxn": null,
+      "proporcion_gasto_ti": null
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "ti",
+      "situacion": "presunto",
+      "momento": "antes",
+      "contratos": 9,
+      "proveedores": 6,
+      "monto_mxn": 5000000.0,
+      "proporcion_gasto_ti": 0.0031
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "ti",
+      "situacion": "presunto",
+      "momento": "sin_fecha",
+      "contratos": 0,
+      "proveedores": 0,
+      "monto_mxn": null,
+      "proporcion_gasto_ti": null
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "fuera_ti",
+      "situacion": "definitivo",
+      "momento": "despues",
+      "contratos": 0,
+      "proveedores": 0,
+      "monto_mxn": null,
+      "proporcion_gasto_ti": null
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "fuera_ti",
+      "situacion": "definitivo",
+      "momento": "antes",
+      "contratos": 14,
+      "proveedores": 7,
+      "monto_mxn": 9000000.0,
+      "proporcion_gasto_ti": null
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "fuera_ti",
+      "situacion": "definitivo",
+      "momento": "sin_fecha",
+      "contratos": 0,
+      "proveedores": 0,
+      "monto_mxn": null,
+      "proporcion_gasto_ti": null
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "fuera_ti",
+      "situacion": "presunto",
+      "momento": "despues",
+      "contratos": 11,
+      "proveedores": "<5",
+      "monto_mxn": null,
+      "proporcion_gasto_ti": null
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "fuera_ti",
+      "situacion": "presunto",
+      "momento": "antes",
+      "contratos": 30,
+      "proveedores": 12,
+      "monto_mxn": 15000000.0,
+      "proporcion_gasto_ti": null
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "fuera_ti",
+      "situacion": "presunto",
+      "momento": "sin_fecha",
+      "contratos": 0,
+      "proveedores": 0,
+      "monto_mxn": null,
+      "proporcion_gasto_ti": null
+    }
+  ],
+  "estados": {
+    "fuente_poblacion": "INEGI, Censo de Población y Vivienda 2020",
+    "filas": [
+      {
+        "cve": "01",
+        "nombre": "Aguascalientes (sintético)",
+        "nivel1": 7,
+        "nivel2": 60,
+        "total": 67,
+        "por_100k": 0.78
+      },
+      {
+        "cve": "02",
+        "nombre": "Baja California (sintético)",
+        "nivel1": 0,
+        "nivel2": "<5",
+        "total": "<5",
+        "por_100k": null
+      },
+      {
+        "cve": "03",
+        "nombre": "Baja California Sur (sintético)",
+        "nivel1": "<5",
+        "nivel2": "x",
+        "total": 15,
+        "por_100k": 0.59
+      },
+      {
+        "cve": "04",
+        "nombre": "Campeche (sintético)",
+        "nivel1": "x",
+        "nivel2": "<5",
+        "total": 10,
+        "por_100k": 0.09
+      },
+      {
+        "cve": "05",
+        "nombre": "Coahuila (sintético)",
+        "nivel1": "x",
+        "nivel2": "<5",
+        "total": 9,
+        "por_100k": 0.11
+      },
+      {
+        "cve": "06",
+        "nombre": "Colima (sintético)",
+        "nivel1": "<5",
+        "nivel2": 0,
+        "total": "<5",
+        "por_100k": null
+      },
+      {
+        "cve": "07",
+        "nombre": "Chiapas (sintético)",
+        "nivel1": 0,
+        "nivel2": 9,
+        "total": 9,
+        "por_100k": 0.05
+      },
+      {
+        "cve": "08",
+        "nombre": "Chihuahua (sintético)",
+        "nivel1": "<5",
+        "nivel2": "<5",
+        "total": "<5",
+        "por_100k": null
+      },
+      {
+        "cve": "09",
+        "nombre": "Ciudad de México (sintético)",
+        "nivel1": "<5",
+        "nivel2": "x",
+        "total": 62,
+        "por_100k": 0.39
+      },
+      {
+        "cve": "10",
+        "nombre": "Durango (sintético)",
+        "nivel1": 0,
+        "nivel2": 35,
+        "total": 35,
+        "por_100k": 0.34
+      },
+      {
+        "cve": "11",
+        "nombre": "Guanajuato (sintético)",
+        "nivel1": "<5",
+        "nivel2": "x",
+        "total": 22,
+        "por_100k": 0.28
+      },
+      {
+        "cve": "12",
+        "nombre": "Guerrero (sintético)",
+        "nivel1": "<5",
+        "nivel2": "x",
+        "total": 36,
+        "por_100k": 0.59
+      },
+      {
+        "cve": "13",
+        "nombre": "Hidalgo (sintético)",
+        "nivel1": 12,
+        "nivel2": 0,
+        "total": 12,
+        "por_100k": 0.18
+      },
+      {
+        "cve": "14",
+        "nombre": "Jalisco (sintético)",
+        "nivel1": 8,
+        "nivel2": 35,
+        "total": 43,
+        "por_100k": 0.4
+      },
+      {
+        "cve": "15",
+        "nombre": "Estado de México (sintético)",
+        "nivel1": 0,
+        "nivel2": 9,
+        "total": 9,
+        "por_100k": 0.06
+      },
+      {
+        "cve": "16",
+        "nombre": "Michoacán (sintético)",
+        "nivel1": 0,
+        "nivel2": 60,
+        "total": 60,
+        "por_100k": 1.16
+      },
+      {
+        "cve": "17",
+        "nombre": "Morelos (sintético)",
+        "nivel1": 8,
+        "nivel2": 20,
+        "total": 28,
+        "por_100k": 1.16
+      },
+      {
+        "cve": "18",
+        "nombre": "Nayarit (sintético)",
+        "nivel1": "<5",
+        "nivel2": "<5",
+        "total": "<5",
+        "por_100k": null
+      },
+      {
+        "cve": "19",
+        "nombre": "Nuevo León (sintético)",
+        "nivel1": 12,
+        "nivel2": 0,
+        "total": 12,
+        "por_100k": 0.16
+      },
+      {
+        "cve": "20",
+        "nombre": "Oaxaca (sintético)",
+        "nivel1": "<5",
+        "nivel2": "x",
+        "total": 37,
+        "por_100k": 0.49
+      },
+      {
+        "cve": "21",
+        "nombre": "Puebla (sintético)",
+        "nivel1": "<5",
+        "nivel2": "x",
+        "total": 11,
+        "por_100k": 0.3
+      },
+      {
+        "cve": "22",
+        "nombre": "Querétaro (sintético)",
+        "nivel1": 0,
+        "nivel2": "<5",
+        "total": "<5",
+        "por_100k": null
+      },
+      {
+        "cve": "23",
+        "nombre": "Quintana Roo (sintético)",
+        "nivel1": 0,
+        "nivel2": 60,
+        "total": 60,
+        "por_100k": 1.16
+      },
+      {
+        "cve": "24",
+        "nombre": "San Luis Potosí (sintético)",
+        "nivel1": 0,
+        "nivel2": 60,
+        "total": 60,
+        "por_100k": 2.28
+      },
+      {
+        "cve": "25",
+        "nombre": "Sinaloa (sintético)",
+        "nivel1": 7,
+        "nivel2": 0,
+        "total": 7,
+        "por_100k": 0.04
+      },
+      {
+        "cve": "26",
+        "nombre": "Sonora (sintético)",
+        "nivel1": "<5",
+        "nivel2": 0,
+        "total": "<5",
+        "por_100k": null
+      },
+      {
+        "cve": "27",
+        "nombre": "Tabasco (sintético)",
+        "nivel1": 0,
+        "nivel2": 9,
+        "total": 9,
+        "por_100k": 0.14
+      },
+      {
+        "cve": "28",
+        "nombre": "Tamaulipas (sintético)",
+        "nivel1": "<5",
+        "nivel2": "x",
+        "total": 64,
+        "por_100k": 0.4
+      },
+      {
+        "cve": "29",
+        "nombre": "Tlaxcala (sintético)",
+        "nivel1": 0,
+        "nivel2": 9,
+        "total": 9,
+        "por_100k": 0.28
+      },
+      {
+        "cve": "30",
+        "nombre": "Veracruz (sintético)",
+        "nivel1": 0,
+        "nivel2": "<5",
+        "total": "<5",
+        "por_100k": null
+      },
+      {
+        "cve": "31",
+        "nombre": "Yucatán (sintético)",
+        "nivel1": 0,
+        "nivel2": "<5",
+        "total": "<5",
+        "por_100k": null
+      },
+      {
+        "cve": "32",
+        "nombre": "Zacatecas (sintético)",
+        "nivel1": "<5",
+        "nivel2": "x",
+        "total": 63,
+        "por_100k": 0.52
+      }
+    ],
+    "sin_estado": 2310,
+    "por_servicio": [
+      {
+        "servicio": "predial",
+        "n": 7
+      },
+      {
+        "servicio": "tenencia",
+        "n": "<5"
+      },
+      {
+        "servicio": "placas",
+        "n": 0
+      },
+      {
+        "servicio": "licencia",
+        "n": "<5"
+      },
+      {
+        "servicio": "agua",
+        "n": 7
+      },
+      {
+        "servicio": "refrendo",
+        "n": 7
+      },
+      {
+        "servicio": "multas",
+        "n": 11
+      }
+    ],
+    "gobmx_estatal": [
+      {
+        "cve": "01",
+        "n": 6
+      },
+      {
+        "cve": "02",
+        "n": "<5"
+      },
+      {
+        "cve": "03",
+        "n": "<5"
+      },
+      {
+        "cve": "04",
+        "n": 0
+      },
+      {
+        "cve": "05",
+        "n": 6
+      },
+      {
+        "cve": "06",
+        "n": "<5"
+      },
+      {
+        "cve": "07",
+        "n": 6
+      },
+      {
+        "cve": "08",
+        "n": 9
+      },
+      {
+        "cve": "09",
+        "n": "<5"
+      },
+      {
+        "cve": "10",
+        "n": "<5"
+      }
+    ]
+  }
+}

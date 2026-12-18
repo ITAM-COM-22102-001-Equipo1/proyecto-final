@@ -2,7 +2,7 @@
 
 Proyecto final de Bases de Datos No Relacionales (ITAM, COM-22102-001, otoño 2026). Equipo de 3 personas. Repo: `ITAM-COM-22102-001-Equipo1/proyecto-final`.
 
-Estado: **aprobado por André el 15 de noviembre de 2026**, con la opción A de memoria (sección 5.8) y los ajustes de la revisión externa de arquitectura y de la lectura de trabajos previos (`docs/investigacion/`). **Actualizado el 22-nov:** la VM es de Azure for Students, porque Oracle rechazó la tarjeta de André el 18-nov (secciones 2, 3, 5.2, 5.8 y 6). Todo lo que dice **(propuesta)** es una decisión de Claude que el equipo puede corregir. Lo demás viene del brief del equipo o de la conversación.
+Estado: **aprobado por André el 15 de noviembre de 2026**, con la opción A de memoria (sección 5.8) y los ajustes de la revisión externa de arquitectura y de la lectura de trabajos previos (`docs/investigacion/`). **Actualizado el 22-nov:** la VM es de Azure for Students, porque Oracle rechazó la tarjeta de André el 18-nov (secciones 2, 3, 5.2, 5.8 y 6). **Actualizado el 15-dic:** las fuentes estáticas y sus direcciones, el modelo del grafo y la estructura del repo (secciones 5.4, 5.6b y 5.9 y Anexo B); lo demás conserva el texto original. Todo lo que dice **(propuesta)** es una decisión de Claude que el equipo puede corregir. Lo demás viene del brief del equipo o de la conversación.
 
 ---
 
@@ -234,19 +234,21 @@ El nombre de dominio se trata como **texto no estructurado**. Se separa en etiqu
 **Jobs por lote (Python).** El verificador de `conteos_bucket` corre de forma continua (sección 5.2). Los de limpieza, cruce y carga a Neo4j corren una vez al día o a demanda **(propuesta)**. Son:
 1. **Limpieza:** quitar duplicados por `tbs_sha256`, normalizar a minúsculas y a punycode, validar tipos y fechas, descartar `parse_error` del análisis (contándolos aparte) y verificar que no haya huecos de índice.
 2. **Cruce con datasets estáticos:**
-   - Lista 69-B: CSV en Windows-1252 con 2 líneas de preámbulo.
-   - Contratos de CompraNet 2023–2025: descarga directa, CSV de 73 columnas en cp1252, con columnas duplicadas que hay que renombrar.
-   - ComprasMX 2026: descarga manual desde el portal.
-   - Mapa de dependencias a dominios `gob.mx`: CSV curado a mano.
-   - Los CSV grandes no se versionan; un script los descarga y verifica su hash.
+   - Lista 69-B: CSV en Windows-1252 con 2 líneas de preámbulo; 15,126 filas con corte al 31 de octubre de 2026.
+   - Contratos 2023–2026 (CompraNet 2023 y 2024, ComprasMX 2025 y 2026): descarga directa de los cuatro archivos, CSV de 73 columnas en cp1252, con 2 nombres de columna repetidos que hay que renombrar. Las direcciones están en el Anexo B.
+   - Población por entidad: `datos/estaticos/poblacion_censo2020.csv`, transcrita del Censo 2020 del INEGI.
+   - Mapa de dependencias a dominios `gob.mx`: `datos/estaticos/dependencias_gobmx.csv`, revisado a mano.
+   - Los CSV grandes no se versionan; `procesamiento/descargas.py` los baja y `datos/estaticos/descargas.json` guarda su hash.
 3. **Carga a Neo4j y análisis.** Ciclo: Neo4j en modo escritura → cargar el grafo → reiniciar con `server.databases.read_only=neo4j` → el analista consulta. GDS usa los modos `stream` y `mutate`, que trabajan sobre el grafo en memoria.
 
-**Modelo del grafo (propuesta)**
-- `(:Dominio)-[:EN_CERT]->(:Certificado)-[:EMITIDO_POR]->(:CA)`
-- `(:Dominio)-[:IMITA {score}]->(:Marca)`
-- `(:Dependencia)-[:OPERA]->(:Dominio)` para `*.gob.mx`
-- `(:Proveedor {rfc})-[:GANO]->(:Contrato {importe, partida, fecha})-[:DE]->(:Dependencia)`
-- `(:Proveedor)-[:EN_69B {situacion}]->(:Lista69B)`
+**Modelo del grafo** (el que carga `procesamiento/cargar_neo4j.py`; sus restricciones están en `infra/neo4j/esquema.cypher`)
+- `(:Dominio {nombre, senal, gob_mx})-[:EN_CERT]->(:Certificado {tbs_sha256, …})-[:EMITIDO_POR]->(:CA {nombre})`
+- `(:Certificado)-[:USA_LLAVE]->(:Llave {spki_sha256, compartida})`. Con `compartida = true` la llave no une dominios: aparece en más de 10 dominios con señal.
+- `(:Dominio)-[:IMITA {score, …}]->(:Marca {nombre})`
+- `(:Dependencia {clave, …})-[:OPERA]->(:Dominio)` para `*.gob.mx`, solo con filas revisadas a mano
+- `(:Proveedor {rfc, situacion_69b, fecha_lista})-[:GANO]->(:Contrato {id, …})-[:DE]->(:Dependencia)`. El proveedor no lleva nombre.
+- `(:Proveedor)-[:EN_69B {situacion, …}]->(:Lista69B {corte})`
+- `(:Carga {id: "actual", …})`, sin relaciones: con qué archivos, reglas y ventana se cargó el grafo
 
 **Campañas:** WCC sobre la proyección de dominios que comparten certificado (aparecen juntos como SANs) o llave pública (`spki_sha256`). Louvain queda fuera.
 - **Exclusión obligatoria:** las aristas no pueden venir de certificados de plataformas de *hosting* gratuito o CDN (misma lista de la sección 5.3). Nowak et al. (2026) mostraron que sin esto se forma un grupo gigante de miles de dominios sin relación.
@@ -311,7 +313,7 @@ Muestra a qué estado **apuntan** las señales, no desde dónde operan. Nunca se
 - **Nivel 2, textual:** el nombre trae un token de estado (`cdmx`, `edomex`, `jalisco`…) junto con un servicio estatal (`predial`, `tenencia`, `placas`, `licencia`, `agua`).
 - **Nivel 3, nacional:** todo lo demás. No se atribuye a ningún estado.
 
-El mapa usa solo los niveles 1 y 2, dice qué nivel es cada cifra, se normaliza por población (Censo 2020) y siempre muestra cuántas señales quedaron sin estado. Si el nivel 1 resulta casi vacío, se presenta por servicio y no por estado. Se dibuja con MapLibre en el tablero de Datos México. Aquí solo se produce el JSON.
+El mapa usa solo los niveles 1 y 2, dice qué nivel es cada cifra, se normaliza por población (Censo 2020, en `datos/estaticos/poblacion_censo2020.csv`) y siempre muestra cuántas señales quedaron sin estado. Si el nivel 1 resulta casi vacío, se presenta por servicio y no por estado. Se dibuja con MapLibre en el tablero de Datos México. Aquí solo se produce el JSON.
 
 ### 5.7 Publicación
 
@@ -343,17 +345,23 @@ El mapa usa solo los niveles 1 y 2, dice qué nivel es cada cifra, se normaliza 
 - Python 3.12 con `uv` y `pyproject.toml` **(propuesta)**.
 - Dependencias: `cryptography`, `cassandra-driver` (o `scylla-driver` si el primero falla en arm64), `neo4j`, `httpx`, `tldextract`, `pyyaml`, `pytest` y una librería de confusables Unicode.
 
-### 5.9 Estructura del repo (propuesta)
+### 5.9 Estructura del repo
 
 ```
-infra/            compose.yml, compose.dev.yml, cassandra/Dockerfile, cql/NNN_*.cql (migraciones), init_db.py, generar_env.sh, neo4j/neo4j.conf, azure.md
-ingesta/          logs.py, parser.py, dominios.py, store.py, conexion.py, consumidor.py, verificador.py, config.yaml
-deteccion/        tokens.py, score.py
-procesamiento/    descargas.py, limpieza.py, cargar_neo4j.py
-analisis/         consultas.cypher, consultas.cql, exportar_agregados.py
-pruebas/          unit/, carga/, recuperacion/, resultados/
-datos/estaticos/  marcas.yaml, dependencias_gobmx.csv, psl.dat
-docs/             diagramas, CAP, ética, specs/
+infra/            compose.yml, compose.dev.yml, cassandra/ y consumidor/ (Dockerfile), cql/001_ingesta.cql y 002_senales.cql,
+                  init_db.py, generar_env.sh, demo_sharding.py, neo4j/ (Dockerfile y *.cypher), azure.md
+ingesta/          logs.py, parser.py, modelo.py, dominios.py, store.py, conexion.py, consumidor.py, verificador.py, config.yaml
+deteccion/        tokens.py, catalogo.py, detector.py, tasa_base.py, validacion.py, feeds.py, extraer_oficiales.py
+procesamiento/    descargas.py, limpieza.py, estaticos.py, emisores.py, semilla_dependencias.py, senales.py, campanas.py,
+                  cargar_neo4j.py
+analisis/         preguntas.yaml, regimenes.yaml, consultas.cypher, consultas.cql, consultas.py, estados.py, supresion.py,
+                  contrato.py, exportar_agregados.py, fugas.py, trazabilidad.py, graficas.py, y los YAML de revisión
+publico/          CONTRATO.md, agregados.schema.json, agregados.ejemplo.json
+pruebas/          unit/, integracion/, integracion_neo4j/, carga/, recuperacion/, fixtures/, resultados/
+datos/estaticos/  FUENTES.md, descargas.json, marcas.yaml, reglas.yaml, estados.yaml, contratos_ti.yaml, plataformas.txt,
+                  exclusiones_wcc.txt, oficiales_gobierno.txt, dependencias_gobmx.csv, emisores.csv,
+                  poblacion_censo2020.csv, psl.dat, confusables.txt
+docs/             arquitectura.md, investigacion/, prompts/, revision/, superpowers/ (specs/ y plans/)
 README.md         etapas 1–5
 ```
 
@@ -432,9 +440,10 @@ Dominios oficiales **inexistentes** (verlos en CT es una señal fuerte): `becasb
 
 - **Lista de logs CT:** https://www.gstatic.com/ct/log_list/v3/log_list.json
 - **static-ct-api:** https://c2sp.org/static-ct-api
-- **SAT 69-B:** https://wu1agsprosta001.blob.core.windows.net/agsc-publicaciones/Datos_abiertos/Documents_AGAFF/Listado_completo_69-B.csv. Es CSV en Windows-1252 con 2 líneas de preámbulo; son 15,013 filas con corte al 30 de septiembre de 2026.
-- **CompraNet:** `https://upcp-compranet.buengobierno.gob.mx/cnetassets/datos_abiertos_contratos_expedientes/Contratos_CompraNet{2023,2024,2025}.csv`
-- **ComprasMX 2026:** descarga manual desde https://comprasmx.buengobierno.gob.mx/datos-abiertos
+- **SAT 69-B:** https://wu1agsprosta001.blob.core.windows.net/agsc-publicaciones/Datos_abiertos/Documents_AGAFF/Listado_completo_69-B.csv. Es CSV en Windows-1252 con 2 líneas de preámbulo; son 15,126 filas con corte al 31 de octubre de 2026 (descarga del 10-dic).
+- **Contratos 2023–2026, por enlace directo:** `https://upcp-cnetservicios.buengobierno.gob.mx/norah/documentos/recursos/lck/expedientes/obtener/` + `Contratos_CompraNet_2023.csv`, `Contratos_CompraNet_2024.csv`, `Contratos_ComprasMX_2025.csv` y `Contratos_ComprasMX_2026.csv`. La página oficial es https://comprasmx.buengobierno.gob.mx/datos-abiertos
+- **Población:** INEGI, Censo 2020, https://www.inegi.org.mx/contenidos/programas/ccpv/2020/tabulados/cpv2020_b_eum_01_poblacion.xlsx. Las 32 entidades están transcritas en `datos/estaticos/poblacion_censo2020.csv`.
+- **Detalle de cada descarga** (fecha, licencia y hash): `datos/estaticos/FUENTES.md` y `datos/estaticos/descargas.json`.
 - **Feeds de validación:**
   - OpenPhish: https://openphish.com/feed.txt (uso no comercial).
   - PhishTank: `data.phishtank.com/data/online-valid.csv`.

@@ -1,0 +1,18 @@
+# Inicio real de los buckets que tardaron más de 24 h en llenarse (D48, aprobada por André el 15-dic).
+#
+# `entradas` caduca a las 24 h y el verificador cuenta un bucket cuando ya está completo. Si tardó días en llenarse,
+# solo encuentra lo del último día: su `ts_min` es la entrada más vieja que queda, no la primera, y lo que caducó sale
+# como «faltantes» aunque sí se leyó. Con el inicio real, `cobertura` aplica la regla de siempre (`desde <= ts_min`)
+# y deja fuera el bucket que empezó antes de la ventana.
+#
+# Un bucket entra aquí solo con evidencia: `inicio` es el timestamp de su primera entrada en el log oficial de CT, y
+# los registros del consumidor muestran que se leyó completo. Esto no esconde faltantes de un bucket que empezó dentro
+# de la ventana: ese se sigue contando.
+#
+# Revisión del 15-dic-2026 (se releyó la entrada 0 de cada log oficial; los consumidores leyeron del índice 0 al 65,535
+# sin huecos desde el 9-dic hacia las 17:45Z):
+# - elephant2027h2: las entradas desde el 10-dic 00:00Z empiezan en el índice 34,933.
+# - parcelyard2027h2: empiezan en el índice 12,229.
+inicios:
+  - {log: elephant2027h2, bucket: 0, inicio: "2025-02-27T11:37:46Z"}
+  - {log: parcelyard2027h2, bucket: 0, inicio: "2026-04-09T22:57:39Z"}

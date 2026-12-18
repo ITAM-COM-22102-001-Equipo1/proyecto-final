@@ -1,0 +1,242 @@
+# Catálogo de marcas del detector de suplantación (Plan 2).
+#
+# Propuesta de Claude (2-dic-2026) a partir del Anexo A del spec (15-nov) y del reporte B (25-nov), corregida por
+# André en la Tarea 5 (D23, 7-dic) con la tasa base del 4-dic y su revisión de 625 filas: efirma, imss, curp y
+# renapo pasan a `cortos` (como subcadena atrapaban «firma», «claims», «muslims»); fuera supernet y netcash;
+# entran los sitios oficiales de los mismos grupos en otros países (resueltos por DNS el 7-dic); engaño en inglés.
+# El 9-dic, `copper` a `no_confundir` de coppel: era la mayoría de los typos de coppel en la muestra privada.
+#
+# Cómo se lee cada marca:
+#   oficiales: dominios de la marca. Ellos y sus subdominios nunca generan señal.
+#   nombres:   palabras de identidad que cuentan dentro de una etiqueta (también sin guiones). Mínimo 4 letras.
+#   cortos:    palabras de identidad que solo cuentan como token completo Y con una palabra de `contexto`
+#              en el mismo dominio. Aquí van las de menos de 4 letras y las que chocan como subcadena
+#              (`meli` en `camelia`, `bienestar` en un spa, `azteca` en un restaurante).
+#   contexto:  palabras que activan a los cortos, en el mismo SAN. Solo suman si además están en `engano`.
+#              Sin etiquetas de infraestructura (`mx`, `app`, `login`): `mx.sat-algo.com` es un servidor de correo.
+#   no_confundir: palabras comunes a 1-2 ediciones de un oficial que no cuentan como typo de esa marca.
+#              Solo apagan distancia_edicion para esa marca; opcional.
+# Una palabra de identidad pertenece a una sola marca (el cargador lo valida).
+
+sufijos_oficiales: [gob.mx]          # todo *.gob.mx lo controla el gobierno: nunca genera señal
+marca_estructura_gob: gobmx          # marca de la regla estructura_gob (gob-mx, gobmx, .gob.mx. incrustado)
+marca_estatal: gobierno-estatal      # marca de la regla servicio_estatal (token de estado + servicio)
+
+marcas:
+  - id: sat
+    nombre: SAT
+    sector: gobierno
+    oficiales: [sat.gob.mx]
+    nombres: []
+    cortos: [sat, efirma]                               # efirma como subcadena atrapa «firma» (empresa en DE, DK, TR)
+    contexto: [gob, cfdi, factura, facturas, rfc, devolucion, buzon, tributario, constancia, impuestos, declaracion]
+
+  - id: gobmx
+    nombre: gob.mx / CURP / RENAPO
+    sector: gobierno
+    oficiales: [gob.mx, curp.gob.mx, consultas.curp.gob.mx, renapo.gob.mx]
+    nombres: []
+    cortos: [curp, renapo]                              # como subcadena chocan dentro de otras palabras
+    contexto: [gob, consulta, consultas, tramite, tramites, acta, nacimiento, registro, identidad, poblacion,
+               descarga, descargar, imprimir]
+
+  - id: programas-sociales
+    nombre: Programas para el Bienestar
+    sector: gobierno
+    oficiales: [bienestar.gob.mx, programasparaelbienestar.gob.mx, becasbenitojuarez.gob.mx]  # becasbenitojuarez existe (reporte B, 25-nov)
+    nombres: [programasparaelbienestar, becasbenitojuarez]
+    cortos: [bienestar]                                 # propuesta: como subcadena atrapa spas y clínicas
+    contexto: [gob, pension, pensiones, beca, becas, apoyo, apoyos, programa, programas, adultos, mayores, registro, pago, tarjeta]
+
+  - id: banco-bienestar
+    nombre: Banco del Bienestar
+    sector: banca
+    oficiales: [bancodelbienestar.fin.mx]
+    nombres: [bancodelbienestar, bancobienestar]
+    cortos: []
+    contexto: []
+
+  - id: bbva
+    nombre: BBVA México
+    sector: banca
+    oficiales: [bbva.mx, bbva.com.mx, bbvanet.com.mx, bbva.com, bbva.es]
+    nombres: [bbva, bancomer]                           # sin netcash: atrapa páginas «...netcash» ajenas
+    cortos: []
+    contexto: []
+
+  - id: banorte
+    nombre: Banorte
+    sector: banca
+    oficiales: [banorte.com]
+    nombres: [banorte]
+    cortos: [bxi]
+    contexto: [banco, token]
+
+  - id: santander
+    nombre: Santander México
+    sector: banca
+    oficiales: [santander.com.mx, santander.com, santander.pt, santander.co.uk, santander.cl, santander.com.br,
+                santander.com.ar, santanderbank.com, bancosantander.es]
+    nombres: [santander]                                # sin supernet: atrapa proveedores de internet
+    cortos: []
+    contexto: []
+
+  - id: banamex
+    nombre: Banamex
+    sector: banca
+    oficiales: [banamex.com, citibanamex.com]
+    nombres: [banamex, citibanamex, bancanet]
+    cortos: []
+    contexto: []
+
+  - id: hsbc
+    nombre: HSBC México
+    sector: banca
+    oficiales: [hsbc.com.mx, hsbc.com, hsbc.co.uk]
+    nombres: [hsbc]
+    cortos: []
+    contexto: []
+
+  - id: scotiabank
+    nombre: Scotiabank México
+    sector: banca
+    oficiales: [scotiabank.com.mx, scotiabank.com, scotiabank.cl, scotiabank.com.pe]
+    nombres: [scotiabank]
+    cortos: [scotia]                                    # propuesta: como subcadena atrapa Nova Scotia
+    contexto: [banco, bank, mexico, cuenta]
+
+  - id: banco-azteca
+    nombre: Banco Azteca
+    sector: banca
+    oficiales: [bancoazteca.com.mx]
+    nombres: [bancoazteca, guardadito]
+    cortos: [azteca]                                    # propuesta: como subcadena atrapa negocios y restaurantes
+    contexto: [banco, tarjeta, credito, prestamo, cuenta]
+
+  - id: coppel
+    nombre: Coppel / BanCoppel
+    sector: banca
+    oficiales: [coppel.com, bancoppel.com]
+    nombres: [coppel, bancoppel]
+    cortos: []
+    contexto: []
+    no_confundir: [copper]                              # cobre en inglés: 22 de 37 typos de coppel (muestra del 8-dic)
+
+  - id: inbursa
+    nombre: Inbursa
+    sector: banca
+    oficiales: [inbursa.com]
+    nombres: [inbursa]
+    cortos: []
+    contexto: []
+
+  - id: nu
+    nombre: Nu México
+    sector: banca
+    oficiales: [nu.com.mx]
+    nombres: [nubank]
+    cortos: [nu]
+    contexto: [mexico, tarjeta, cuenta, banco, credito]
+
+  - id: mercado-pago
+    nombre: Mercado Pago / Mercado Libre
+    sector: pagos
+    oficiales: [mercadopago.com.mx, mercadolibre.com.mx, mercadolibre.com, mercadolibre.com.ar, mercadolibre.cl,
+                mercadolibre.com.co, mercadolibre.com.pe, mercadolibre.com.uy, mercadolibre.com.ec,
+                mercadolivre.com.br, mercadopago.com, mercadopago.com.ar, mercadopago.com.br, mercadopago.cl,
+                mercadopago.com.co, mercadopago.com.pe, mercadopago.com.uy]
+    nombres: [mercadopago, mercadolibre]
+    cortos: [meli]                                      # propuesta: como subcadena choca (camelia, melissa)
+    contexto: [envio, pago, compra, cuenta]
+
+  - id: banxico
+    nombre: Banxico / SPEI
+    sector: pagos
+    oficiales: [banxico.org.mx, spei.org.mx]
+    nombres: [banxico]
+    cortos: [spei]                                      # propuesta; `cep` se quitó: es el código postal de Brasil
+    contexto: [transferencia, transferencias, pago, banco, consulta]
+
+  - id: imss
+    nombre: IMSS
+    sector: gobierno
+    oficiales: [imss.gob.mx]
+    nombres: []
+    cortos: [imss]                                      # como subcadena atrapa «claims», «muslims», «kimss»
+    contexto: [gob, seguro, social, nss, afiliacion, semanas, cotizadas, incapacidad, pension, pensiones, clinica,
+               umf, cita, citas]
+
+  - id: issste
+    nombre: ISSSTE
+    sector: gobierno
+    oficiales: [issste.gob.mx]
+    nombres: [issste]
+    cortos: []
+    contexto: []
+
+  - id: infonavit
+    nombre: Infonavit
+    sector: gobierno
+    oficiales: [infonavit.org.mx]
+    nombres: [infonavit]
+    cortos: []
+    contexto: []
+
+  - id: cfe
+    nombre: CFE
+    sector: servicios
+    oficiales: [cfe.mx, cfe.gob.mx]
+    nombres: []
+    cortos: [cfe]
+    contexto: [recibo, adeudo, corte, luz, pago, factura, gob]
+
+  - id: telmex
+    nombre: Telmex
+    sector: servicios
+    oficiales: [telmex.com]
+    nombres: [telmex]
+    cortos: []
+    contexto: []
+
+  - id: telcel
+    nombre: Telcel
+    sector: servicios
+    oficiales: [telcel.com]
+    nombres: [telcel]
+    cortos: []
+    contexto: []
+
+  - id: comprasmx
+    nombre: ComprasMX / CompraNet
+    sector: gobierno
+    oficiales: [comprasmx.buengobierno.gob.mx, buengobierno.gob.mx]
+    nombres: [comprasmx, compranet]
+    cortos: []
+    contexto: []
+
+  - id: gobierno-estatal
+    nombre: Gobiernos estatales
+    sector: gobierno
+    oficiales: []                                       # los de cada estado viven en estados.yaml
+    nombres: []
+    cortos: []
+    contexto: []
+
+# Nombres oficiales que NO existen (NXDOMAIN verificado): verlos como etiqueta bajo otro sufijo es una señal fuerte.
+# Un certificado para el nombre exacto bajo gob.mx solo lo saca el gobierno; la regla mira la etiqueta en otros dominios.
+inexistentes:
+  - {etiqueta: pensionbienestar, marca: programas-sociales, verificado: 2026-11-25}
+  - {etiqueta: mibienestar, marca: programas-sociales, verificado: 2026-11-25}
+
+# Palabras de engaño: +1 cada una (hasta engano_max de reglas.yaml). En español (alertas de SAT, Banxico y CONDUSEF)
+# y, desde 0.2.0, en inglés: los kits globales y las herramientas de CT usan estas (phishing_catcher, Akamai).
+engano: [login, acceso, verifica, verificar, verificacion, valida, validar, validacion, actualiza, actualizar,
+         seguridad, cita, citas, devolucion, reembolso, pago, pagos, bloqueo, desbloqueo, aclaracion, aclaraciones,
+         soporte, alerta, aviso, cancelacion, premio, token, oficial,
+         online, access, alert, verify, update, confirm, activate, secure, support, official, pin]
+
+# TLD abusados (+1, nunca basta solo): los 20 de mayor «TLD Phishing Score» (dominios de phishing por cada 10,000
+# delegados) de Interisle, Cybercrime Information Center, 1-may-2025 a 30-abr-2026 (leído el 7-dic-2026). Por
+# tasa, no por conteo: por conteo encabeza .com. Ver FUENTES.md. Es una foto: se revisa con cada edición.
+tlds_abusados: [xin, win, icu, garden, cfd, pro, help, mom, rest, mobi, qpon, live, ink, best, lat, cyou, top, wang,
+                life, homes]

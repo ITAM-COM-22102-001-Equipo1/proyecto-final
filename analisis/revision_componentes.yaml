@@ -1,0 +1,5 @@
+# Veredictos de André sobre los componentes con más de 200 dominios con señal (D32; Plan 3, Tarea 7, Step 6).
+# Una entrada por tamaño revisado: {tamano_revisado: <dominios con señal>, veredicto: candidata | artefacto,
+# nota: <sin dominios, RFC ni nombres>}. Un componente `artefacto` sale de los conteos de la consulta 1 y se cuenta
+# en `excluidos_por_revision`. Lista vacía: nadie ha revisado nada todavía.
+[]

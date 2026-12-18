@@ -28,8 +28,11 @@ RESTRICCIONES = {
     "ca_nombre": (["CA"], ["nombre"]),
     "marca_nombre": (["Marca"], ["nombre"]),
     "dependencia_clave": (["Dependencia"], ["clave"]),
-    "proveedor_rfc": (["Proveedor"], ["rfc"]),
+    "proveedor_rfc": (["Proveedor"], ["rfc"]),  # D39 (a), decidida por André el 13-dic
     "contrato_id": (["Contrato"], ["id"]),
+    "llave_spki": (["Llave"], ["spki_sha256"]),
+    "lista69b_corte": (["Lista69B"], ["corte"]),
+    "carga_id": (["Carga"], ["id"]),
 }
 
 ESCRITURAS = {
