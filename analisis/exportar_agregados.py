@@ -603,8 +603,9 @@ def _notas(r: Resultados, doc: dict, info: dict) -> dict[str, str]:
         "consulta_3": ("Certificados con señal por autoridad certificadora y por millón de entradas de esa autoridad "
                        f"en los logs leídos, en cada régimen ({_periodo(r)}). La tasa es aproximada: el numerador "
                        "sale del grafo y el denominador de Cassandra, leídos en momentos un poco distintos, y el "
-                       "denominador cuenta solo precertificados (por CA, las entradas precert del operador de log "
-                       "donde tiene más, sumando los tramos de vencimiento de ese operador). La tasa sale null con "
+                       "denominador aproxima los certificados distintos de la autoridad (el conteo mayor entre los "
+                       "dos operadores de log y entre precertificados y certificados finales, sumando los tramos de "
+                       "vencimiento), así que el orden entre tasas parecidas no es firme. La tasa sale null con "
                        "menos de 100 mil entradas o si su conteo está oculto. Las autoridades con menos de 5 "
                        "certificados con señal se juntan en Otras; sin_mapa son emisores que todavía no tienen nombre "
                        f"público. Ojo: {FRASE_Q3}."),

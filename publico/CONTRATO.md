@@ -31,7 +31,7 @@ Este archivo describe el JSON público del proyecto. El esquema formal es `agreg
 |---|---|---|
 | conteo | `0`, entero ≥ 5, `"<5"`, `"x"` | Casos (dominios, subdominios, contratos, proveedores, candidatos a campaña). Ningún conteo de casos usa otro tipo. |
 | `"<5"` | texto | Hubo de 1 a 4 casos. |
-| `"x"` | texto | Hubo 5 o más, pero se oculta para que no se despeje otra celda restando. |
+| `"x"` | texto | Se oculta para que no se despeje otra celda restando. Casi siempre es 5 o más; un total oculto puede ser menor (ver reglas). |
 | número o `null` | real ≥ 0 o `null` | Tasa, mediana o monto. `null` = no se publica (ver reglas). |
 | entero | entero ≥ 0 | Métrica de operación (entradas leídas, faltantes, errores). No es un caso y no se suprime. |
 

@@ -499,7 +499,8 @@ def test_regimen_abierto_no_se_consulta():
 
 # --- consulta 3 -------------------------------------------------------------------------------------------------
 
-def test_combinar_q3_precert_del_log_mayor():
+def test_combinar_q3_toma_el_conteo_mayor_sin_sumar_operadores_ni_tipos():
+    """El mismo certificado puede estar en los dos operadores, como precertificado y como final: nada de eso se suma."""
     cob = Cobertura(2, 131072, 0, 0, Counter({("L1", "CA Uno", "precert"): 1_000_000,
                                               ("L2", "CA Uno", "precert"): 400_000,
                                               ("L1", "CA Uno", "x509"): 600_000}))
@@ -524,11 +525,21 @@ def test_combinar_q3_suma_tramos_por_operador_y_toma_el_mayor():
                                          ("elephant2027h2", "CA A", "precert"): 250_000,
                                          ("parcelyard2027h2", "CA A", "precert"): 260_000,
                                          ("elephant2027h1", "CA B", "precert"): 560_000,
-                                         ("elephant2027h2", "CA B", "x509"): 900_000}))
+                                         ("elephant2027h2", "CA B", "x509"): 90_000}))
     filas = {f.ca: f for f in combinar_q3({"CA A": 56, "CA B": 56}, cob, "r1")}
     assert filas["CA A"].entradas == 550_000 and filas["CA B"].entradas == 560_000
     assert filas["CA A"].por_millon == round(56 / 550_000 * 1_000_000, 2) and filas["CA B"].por_millon == 100.0
     assert filas["CA A"].por_millon / filas["CA B"].por_millon == pytest.approx(560 / 550, rel=1e-3)
+
+
+def test_combinar_q3_cuenta_los_finales_si_son_mas():
+    """Let's Encrypt manda casi todo como certificado final: con solo sus precertificados la tasa salía unas cinco
+    veces más alta (medido el 15-dic, traslape-operadores). Los finales también suman sus tramos."""
+    cob = Cobertura(4, 0, 0, 0, Counter({("elephant2027h1", "CA A", "precert"): 900_000,
+                                         ("elephant2027h1", "CA A", "x509"): 4_100_000,
+                                         ("parcelyard2027h1", "CA A", "x509"): 4_000_000,
+                                         ("parcelyard2027h2", "CA A", "x509"): 1_000_000}))
+    assert combinar_q3({"CA A": 100}, cob, "r1") == [FilaCA("r1", "CA A", 100, 5_000_000, 20.0)]
 
 
 def test_combinar_q3_suma_organizaciones_con_el_mismo_nombre():

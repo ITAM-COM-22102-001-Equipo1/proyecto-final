@@ -567,8 +567,8 @@ Lectura del 15 de noviembre de 2026 para la sección de trabajos relacionados de
 
 - Cruce de CompraNet con las EFOS definitivas.
 - **Revisión manual de expedientes:**
-  - Se corrigieron el orden de gobierno, fechas y nombres de proveedor faltantes (por ejemplo, 28 contratos con RFC IGO101119FU5 que no tenían nombre).
-  - **Se eliminaron coincidencias falsas** donde el contrato lo firmó otra empresa con nombre parecido y otro RFC. Ejemplos: Port & Luev (DCP180227I7) contra Portluev (DCP171026C30), Hinfra contra Infra, y Gluck.
+  - Se corrigieron el orden de gobierno, fechas y nombres de proveedor faltantes (ejemplos en la fuente).
+  - **Se eliminaron coincidencias falsas** donde el contrato lo firmó otra empresa con nombre parecido y otro RFC (ejemplos en la fuente).
 - **Variables creadas:**
   - Sexenio según `fecha_inicio_contrato`.
   - `fecha_rfc_qel`, la fecha de constitución leída del RFC.

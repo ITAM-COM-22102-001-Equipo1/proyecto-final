@@ -14,8 +14,8 @@
   (`procesamiento.campanas.aplicar_recuento`) antes de `separar`, del mapa y de `marcas_por_dia`, y la consulta 2
   lo aplica con el mismo conjunto de llaves a lo que lee. Lo rebajado (por llave compartida o porque el certificado
   trae un SAN de gob.mx, «probablemente oficial») cuenta como mención.
-- Consulta 3 (Neo4j + Cassandra): certificados con señal por CA frente a las entradas `precert` de esa CA (por
-  operador de log, sumando sus tramos de vencimiento; se toma el operador con más).
+- Consulta 3 (Neo4j + Cassandra): certificados con señal por CA frente a las entradas de esa CA (por operador de
+  log y por tipo, `precert` o final, sumando sus tramos de vencimiento; se toma el conteo mayor, `combinar_q3`).
 - Consulta 4 (Neo4j): por dependencia APF, subdominios gob.mx con certificado nuevo en la ventana de gob_mx
   (--desde-gobmx → --hasta) junto a sus contratos de TI de 2023 a 2026 (`FilaQ4`). Los dominios sin fila revisada
   (D31) van a «Sin dependencia asignada»; los estatales, a la capa gobmx_estatal del mapa.
@@ -82,7 +82,7 @@ BASE = "neo4j"
 
 _LIMITES = ((3, 4), (5, 9), (10, 49), (50, 199), (UMBRAL_REVISION, None))
 VEREDICTOS = frozenset({"candidata", "artefacto"})
-MIN_ENTRADAS_Q3 = 100_000  # con menos entradas `precert` en el denominador, `por_millon` es None
+MIN_ENTRADAS_Q3 = 100_000  # con menos entradas en el denominador, `por_millon` es None
 _ID = re.compile(r"[a-z0-9][a-z0-9_.:-]*")  # el patrón `id` del esquema de agregados.json
 _ENCABEZADO = re.compile(r"(?://|--)\s*([a-z0-9_]+):\s*")
 _TRAMO = re.compile(r"(?P<operador>.+?)(?P<tramo>\d{4}(?:h[12])?)")  # elephant2027h1 → elephant, 2027h1
@@ -501,20 +501,21 @@ def operador_y_tramo(log_id: str) -> tuple[str, str]:
 
 def combinar_q3(senales_por_ca: dict[str, int], cob: Cobertura, regimen: str,
                 nombres: dict[str, str] | None = None) -> list[FilaCA]:
-    """Numerador (certificados con señal de cada CA, por su nombre público) frente al denominador: las entradas
-    `precert` de esa CA por operador de log, sumando sus tramos de vencimiento, en el operador donde tiene más. Los
-    tramos (2027h1, 2027h2) de un operador guardan certificados distintos (cada uno va al tramo de su vencimiento),
-    así que se suman; dos operadores reciben casi los mismos certificados, así que se toma el mayor (aproxima
-    certificados distintos). `nombres` lleva la organización de `conteos_bucket` a su nombre público; varias
-    organizaciones con el mismo nombre se suman antes del máximo. Sin `nombres`, la organización es el nombre.
+    """Numerador (certificados con señal de cada CA, por su nombre público) frente al denominador, que aproxima los
+    certificados distintos de esa CA: se cuenta por operador de log y por tipo (`precert` o final), y se toma el
+    conteo mayor. Los tramos (2027h1, 2027h2) de un operador guardan certificados distintos (cada uno va al tramo de
+    su vencimiento), así que se suman; dos operadores, o el precert y su final, son en buena parte el mismo
+    certificado, así que no. Solo con precerts, una CA que manda casi todo como final (Let's Encrypt) salía con una
+    tasa unas cinco veces más alta (medido en pruebas/resultados/*-traslape-operadores.md). `nombres` lleva la
+    organización de `conteos_bucket` a su nombre público; varias organizaciones con el mismo nombre se suman antes
+    del máximo. Sin `nombres`, la organización es el nombre.
     `por_millon` es None con menos de `MIN_ENTRADAS_Q3` entradas."""
-    por_operador: Counter = Counter()
+    conteos: Counter = Counter()
     for (log, organizacion, tipo), n in cob.por_emisor_log.items():
-        if tipo == "precert":
-            nombre = nombres.get(organizacion, organizacion) if nombres is not None else organizacion
-            por_operador[(nombre, operador_y_tramo(log)[0])] += n
+        nombre = nombres.get(organizacion, organizacion) if nombres is not None else organizacion
+        conteos[(nombre, operador_y_tramo(log)[0], tipo)] += n
     maximo: dict[str, int] = {}
-    for (nombre, _), n in por_operador.items():
+    for (nombre, _, _), n in conteos.items():
         maximo[nombre] = max(maximo.get(nombre, 0), n)
     filas = []
     for ca, n in senales_por_ca.items():
