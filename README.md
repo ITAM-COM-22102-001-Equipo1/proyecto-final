@@ -378,10 +378,7 @@ Cómo reproducir el análisis está en la [sección 5.6](#56-cómo-reproducirlo)
 
 ## Etapa 3. Ingesta
 
-<!-- REVISAR ANTES DEL COMMIT: 10 correcciones de redacción de esta etapa esperan la decisión de André. La 2 y la 5 ya
-están aplicadas. Lista en pendientes-miercoles.md, sección 1. Borrar este comentario al decidir. -->
-
-La capa de ingesta copia a Cassandra cada entrada nueva de cuatro logs de CT. Anota hasta dónde va, se recupera sola cuando algo falla y cuenta aparte si faltó algo. Cassandra es la fuente operacional de verdad: lo que entró en las últimas 24 horas se consulta ahí, entrada por entrada, y el grafo y los agregados salen de ahí.
+La capa de ingesta copia a Cassandra cada entrada nueva de cuatro logs de CT. Anota hasta dónde va, se recupera sola cuando algo falla y cuenta aparte si faltó algo. Cassandra es la fuente operacional de verdad: lo que entró en las últimas 24 horas se consulta ahí, entrada por entrada, y de ahí salen las señales y los certificados de `gob.mx` que usan el grafo y los agregados.
 
 | Qué pide la etapa | Con qué lo demostramos | Evidencia |
 |---|---|---|
@@ -435,11 +432,11 @@ Por la misma razón, el consumidor nunca salta un índice, y sin checkpoint no a
 | Un nodo de Cassandra cae | Las otras dos réplicas bastan para leer y escribir |
 | El log no crece en 30 minutos, o el checkpoint no avanza en 15 minutos con entradas pendientes | Aviso `log_congelado` o `worker_atascado` |
 
-Esto ya pasó con fallas reales. En las 24 horas que se revisaron el 10-dic, `elephant2027h1` dio 91 errores transitorios (82 veces HTTP 503, 8 lecturas vencidas y 1 desconexión) y 3 veces HTTP 409. `parcelyard2027h1` dio 1 error transitorio. Los consumidores siguieron, con 0 reinicios, y el verificador no encontró faltantes ([revisión de 24 horas](pruebas/resultados/2026-12-10-senales-24h.md)).
+Esto ya pasó con fallas reales. En las 24 horas que se revisaron el 10-dic, `elephant2027h1` dio 91 errores transitorios (82 veces HTTP 503, 8 lecturas vencidas y 1 desconexión) y 3 veces HTTP 409. `parcelyard2027h1` dio 1 error transitorio. Los consumidores siguieron, con 0 reinicios, y el verificador encontró 0 faltantes en los 554 buckets que revisó ([revisión de 24 horas](pruebas/resultados/2026-12-10-senales-24h.md)).
 
 ### 3.3 Cómo sabemos que no falta nada
 
-El consumidor no se califica a sí mismo. Otro proceso, el verificador ([`verificador.py`](ingesta/verificador.py)), lee lo que quedó en `entradas` y lo compara con los índices que el log ya entregó. Lo que cuenta lo escribe en `conteos_bucket`, una tabla que no caduca.
+El consumidor no se califica a sí mismo. Otro proceso, el verificador ([`verificador.py`](ingesta/verificador.py)), lee lo que quedó en `entradas` y lo compara con los índices que el consumidor ya dio por confirmados. Lo que cuenta lo escribe en `conteos_bucket`, una tabla que no caduca.
 
 Cada log se parte en *buckets*, grupos de 65,536 índices seguidos. Cuando el consumidor ya pasó de un bucket completo, el verificador cuenta cuántos de esos índices están en `entradas` y cuántos faltan.
 
@@ -470,7 +467,7 @@ SELECT * FROM ct.entradas WHERE log_id = ? AND bucket = ? AND idx = ?;
 SELECT * FROM ct.checkpoints WHERE log_id = ?;
 ```
 
-Se midieron el 10-dic a las 05:24 UTC, con los cuatro consumidores trabajando ([resultado](pruebas/resultados/2026-12-10-0524Z-latencia-puntual.md), [script](pruebas/carga/latencia_puntual.py)). Tiempos en milisegundos:
+Se midieron el 10-dic a las 05:24 UTC, con los cuatro consumidores prendidos; los dos de 2027h2 casi no recibían entradas ([resultado](pruebas/resultados/2026-12-10-0524Z-latencia-puntual.md), [script](pruebas/carga/latencia_puntual.py)). Tiempos en milisegundos:
 
 | Consulta | Lecturas | Con resultado | p50 | p95 | p99 | Máximo |
 |---|---|---|---|---|---|---|
@@ -478,7 +475,7 @@ Se midieron el 10-dic a las 05:24 UTC, con los cuatro consumidores trabajando ([
 | `entradas` | 1,000 | 1,000 | 2.59 | 8.69 | 14.12 | 45.34 |
 | `checkpoints` | 1,000 | 1,000 | 1.82 | 9.20 | 13.07 | 23.47 |
 
-Son lecturas una tras otra, como `analista` y con `LOCAL_QUORUM`. En `por_dominio` se preguntó por 176 dominios oficiales, y 748 de las 1,000 lecturas no trajeron filas porque ese dominio no tuvo certificados en las últimas 24 horas. Leer una partición vacía cuesta menos, así que esa mediana es optimista. El dominio más cargado se midió aparte: su primera página de 100 filas tardó 6.9 ms de mediana en 15 lecturas ([partición caliente, 22-nov](pruebas/resultados/2026-11-22-1816Z-particion-por-dominio.md)). No se midieron lecturas simultáneas.
+Son lecturas una tras otra, como `analista` y con `LOCAL_QUORUM`. En `por_dominio` se preguntó por 176 dominios oficiales, y 748 de las 1,000 lecturas no trajeron filas porque no había guardado ningún certificado de ese dominio en las últimas 24 horas. Leer una partición vacía cuesta menos, así que esa mediana es optimista. El dominio más cargado se midió aparte: su primera página de 100 filas tardó 6.9 ms de mediana en 15 lecturas ([partición caliente, 22-nov](pruebas/resultados/2026-11-22-1816Z-particion-por-dominio.md)). No se midieron lecturas simultáneas.
 
 ### 3.5 Cuánto volumen aguanta
 
@@ -495,29 +492,13 @@ Son lecturas una tras otra, como `analista` y con `LOCAL_QUORUM`. En `por_domini
 | Tiempo que `parcelyard2027h1` pasó poniéndose al día | 19.8 % | 31.0 % |
 | Veredicto | aprobada ([resumen](pruebas/resultados/2026-11-21-2146Z-capacidad-resumen.md)) | aprobada ([resumen](pruebas/resultados/2026-12-09-1643Z-capacidad-detector.md)) |
 
-El resto del tiempo el consumidor espera entradas nuevas. El límite para aprobar era 50 %: cerca de 100 % querría decir que ya no alcanza al log.
+El resto del tiempo el consumidor espera entradas nuevas. El límite para aprobar era 50 %: cerca de 100 % querría decir que va al límite o que se atrasa. Las dos corridas difieren en el detector y en Neo4j, así que la diferencia no se puede atribuir solo al detector.
 
-<!-- MIE-CARGA-MAXIMA: resultado de pruebas/carga/carga_maxima.py. Al llenarlo, quitar también los tres textos que dicen
-que no se ha medido (tabla del inicio de esta etapa, párrafo que sigue y lista de la sección 3.8).
-
-**La carga máxima.** Un consumidor extra arrancó 3,000,000 de entradas atrás de la punta de Elephant y escribió sin pausa hasta alcanzarla, en un keyspace aparte, con los cuatro consumidores reales trabajando.
-
-| Medida | Resultado |
-|---|---|
-| Fecha y duración | |
-| Entradas escritas | |
-| Entradas por segundo, sostenidas | |
-| Faltantes del consumidor de prueba | |
-| Faltantes de la ingesta real mientras tanto, según su verificador | |
-| CPU de la VM, mediana y máximo | |
-| Errores y reintentos | |
--->
-
-El techo de escritura no está medido. Lo más alto que se ha visto con tráfico real son 48,243 entradas en 60 segundos entre los dos consumidores, unas 804 por segundo. Es el minuto más cargado del 21-nov, antes de poner el detector, calculado con los avances de `next_index` en [`capacidad-bloques.csv`](pruebas/resultados/2026-11-21-2146Z-capacidad-bloques.csv). Es un piso, no un techo.
+El techo de escritura no está medido. Lo más alto que se ha visto con tráfico real son 48,243 entradas en 60 segundos entre los dos consumidores, unas 804 por segundo. Es el minuto más cargado de la hora medida el 21-nov, antes de poner el detector, calculado con los avances de `next_index` en [`capacidad-bloques.csv`](pruebas/resultados/2026-11-21-2146Z-capacidad-bloques.csv). Es un piso, no un techo.
 
 ### 3.6 El detector corre dentro de la ingesta
 
-El detector vive en el mismo proceso que el consumidor. Así no hace falta otro programa que relea todo, y las señales se guardan con la misma garantía que el resto del bloque. También tiene que ser ahí por tiempo: a las 24 horas la entrada original ya no está.
+El detector vive en el mismo proceso que el consumidor. Así no hace falta otro programa que relea todo, y las señales se guardan con la misma garantía que el resto del bloque. También evita correr contra el reloj: a las 24 horas la entrada original ya no está.
 
 - **Cuesta poco.** Con las reglas 0.2.0, las que corren hoy, tardó 95.9 µs por evento sobre 3,604,480 eventos reales ([medición](pruebas/resultados/2026-12-08-0017Z-tasa-base-reglas-020.md)). Con las primeras, las 0.1.0, fueron unos 88 µs en la VM, cerca del 4 % de un núcleo al ritmo real ([estimación](pruebas/resultados/2026-12-04-0129Z-capacidad-tasa-base.md)). En la Mac, también con las 0.1.0, fueron 53.9 µs en promedio y 163.2 µs en el p95 ([medición](pruebas/resultados/2026-12-02-costo-detector.md)).
 - **No detiene la ingesta.** En las 24 horas que se revisaron el 10-dic procesó unos 151 mil bloques con 0 errores ([revisión](pruebas/resultados/2026-12-10-senales-24h.md)).
@@ -552,7 +533,7 @@ Una señal dice que un nombre se parece al de una marca. No dice qué hay en el 
 | `elephant2027h1` | producción, 22-nov | sí | [37,489](pruebas/resultados/2026-11-22-1732Z-caos-elephant2027h1.md) | 0 |
 | `parcelyard2027h1` | producción, 22-nov | sí | [52,224](pruebas/resultados/2026-11-22-1736Z-caos-parcelyard2027h1.md) | 0 |
 
-En las dos corridas de producción quedó comprobado que el proceso murió a mitad de un bloque. Las de desarrollo no revisaban ese punto.
+En las dos corridas de producción quedó comprobado que el proceso murió a mitad de un bloque. Las de desarrollo usaron una versión anterior del script, que no revisaba ese punto.
 
 **Matar un nodo de Cassandra.** Con la ingesta real corriendo, se mató `cassandra-2` con SIGKILL y se dejó caído 10.3 minutos ([reporte](pruebas/resultados/2026-11-22-0335Z-caida-nodo.md), [script](pruebas/recuperacion/caida_nodo.py)).
 
@@ -564,13 +545,13 @@ En las dos corridas de producción quedó comprobado que el proceso murió a mit
 | Escrituras que los otros nodos le guardaron (*hints*) | 115.2 y 36.5 MiB en el pico |
 | Cuándo terminaron de entregárselas | 881 segundos después del SIGKILL; el nodo ya estaba sano a los 657 |
 | Índices de `entradas` leídos en las 3 réplicas | 655,360 de 655,360 |
-| Faltantes según el verificador | 0 |
+| Faltantes según el verificador (solo en `entradas`; las demás tablas no se compararon) | 0 |
 
 Aquí el nodo lo volvió a prender el script, porque la prueba era tenerlo caído un rato. Lo automático fue lo demás: la ingesta siguió y el nodo recibió lo que se perdió.
 
 ### 3.8 Qué caduca, qué no se probó y cómo repetirlo
 
-**Lo crudo dura 24 horas.** `entradas` y `por_dominio` tienen un TTL de 24 horas: Cassandra borra sola cada fila al cumplirlas. Los logs entregan más de 40 millones de entradas al día (472.5 por segundo durante 86,400 segundos), y guardar todo no cabe en el plan de una sola VM. Lo que el análisis necesita por más tiempo va a tablas sin TTL: `senales`, `llaves_senal`, `gob_mx` y `conteos_bucket`. Esto tiene tres consecuencias:
+**Lo crudo dura 24 horas.** `entradas` y `por_dominio` tienen un TTL de 24 horas: al cumplirlas, Cassandra deja de devolver la fila, y borra los archivos unas horas después. Los logs entregan más de 40 millones de entradas al día (472.5 por segundo durante 86,400 segundos). Con tres copias y unas 28 horas de retención se estimaron de 40 a 55 GB ([diseño, sección 5.2](docs/superpowers/specs/2026-11-15-huella-digital-design.md#52-ingesta-cassandra-509-ap)), y el disco de la VM es de 256 GB ([costos de la VM](infra/azure.md)). Lo que el análisis necesita por más tiempo va a tablas sin TTL: `senales`, `llaves_senal`, `gob_mx` y `conteos_bucket`. Esto tiene tres consecuencias:
 
 - Las consultas por dominio y por índice solo alcanzan el último día.
 - Lo que no se extrajo a tiempo hay que releerlo del log. ParcelYard se puede releer; Elephant, en la práctica, solo hasta unos 5 días atrás ([diseño, sección 5.2](docs/superpowers/specs/2026-11-15-huella-digital-design.md#52-ingesta-cassandra-509-ap)).

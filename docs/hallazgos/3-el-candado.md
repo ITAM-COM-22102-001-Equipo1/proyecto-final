@@ -40,7 +40,7 @@ No te fíes del candado: lee la dirección completa.
 | SSL | 28 | 1,463,369 | 19.13 |
 | ZeroSSL | 21 | 2,106,572 | 9.97 |
 | Otras | 10 | 256,461 | no se publica |
-| sin_mapa | 40 | 0 | no se publica |
+| Sin nombre público | 40 | 0 | no se publica |
 
 Van en orden alfabético. «Otras» junta las autoridades con menos de 5 certificados con señal.
 
