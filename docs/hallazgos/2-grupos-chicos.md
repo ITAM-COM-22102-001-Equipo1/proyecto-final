@@ -1,10 +1,8 @@
-# Con nuestras reglas encontramos 5 grupos de nombres parecidos que comparten piezas técnicas
-
-> **Cifras preliminares.** Vienen de una corrida de ensayo, generada el 15 de diciembre de 2026 a las 07:11 UTC. Se van a reemplazar con las de la corrida final, del 16 de diciembre de 2026.
+# Con nuestras reglas encontramos 7 grupos de nombres parecidos que comparten piezas técnicas
 
 ## En corto
 
-Buscamos grupos de 3 o más nombres parecidos que compartieran piezas técnicas, como el mismo certificado o la misma llave digital, porque eso puede ser pista de un origen común. Salieron 5, de 3 o 4 nombres cada uno. Los pares no entran en esa cuenta. Nuestras reglas también dejan fuera las piezas que comparten muchos nombres, así que un grupo muy grande, unido por una sola pieza, no se vería aquí. El dato le sirve a quien atiende reportes: le dice qué nombres conviene revisar juntos.
+Buscamos grupos de 3 o más nombres parecidos que compartieran piezas técnicas, como el mismo certificado o la misma llave digital, porque eso puede ser pista de un origen común. Salieron 7, de 3 o 4 nombres cada uno. Los pares no entran en esa cuenta. Nuestras reglas también dejan fuera las piezas que comparten muchos nombres, así que un grupo muy grande, unido por una sola pieza, no se vería aquí. El dato le sirve a quien atiende reportes: le dice qué nombres conviene revisar juntos.
 
 ## Qué significa
 
@@ -21,7 +19,7 @@ Esto es para los equipos que reciben reportes en un banco o una plataforma de pa
 - **Que los demás nombres no tengan relación entre sí.** Puede haber pares, que no contamos, o lazos que nuestras reglas no ven.
 - **Qué marca tiene más grupos ni cuánto duran.** Cada marca tiene menos de 5 grupos; con tan pocos, dar el detalle podría señalar a alguien.
 
-**Límites de estos datos.** Son cinco días y cuatro libros del registro, no todos los que existen. Nunca entramos a los sitios, no hemos medido qué tan seguido acertamos, y la fecha es el día en que la anotación empieza a valer, no el día en que nació el sitio.
+**Límites de estos datos.** Son ocho días y cuatro libros del registro, no todos los que existen. Nunca entramos a los sitios, no hemos medido qué tan seguido acertamos, y la fecha es el día en que la anotación empieza a valer, no el día en que nació el sitio.
 
 ## Análisis técnico
 
@@ -33,40 +31,45 @@ Esto es para los equipos que reciben reportes en un banco o una plataforma de pa
 
 | Tamaño del grupo | Candidatos a campaña |
 |---|---|
-| 3 a 4 dominios | 5 |
+| 3 a 4 dominios | 7 |
 | 5 a 9 | 0 |
 | 10 a 49 | 0 |
 | 50 a 199 | 0 |
 | 200 o más | 0 |
-| **Total** | **5** |
+| **Total** | **7** |
 
 | Marca | Candidatos a campaña | Tamaño mediano | Duración mediana |
 |---|---|---|---|
+| Banamex | menos de 5 | no se publica | no se publica |
+| Banorte | menos de 5 | no se publica | no se publica |
 | BBVA México | menos de 5 | no se publica | no se publica |
 | Coppel / BanCoppel | menos de 5 | no se publica | no se publica |
 | gob.mx / CURP / RENAPO | menos de 5 | no se publica | no se publica |
 | Mercado Pago / Mercado Libre | menos de 5 | no se publica | no se publica |
 | Santander México | menos de 5 | no se publica | no se publica |
+| Scotiabank México | menos de 5 | no se publica | no se publica |
+| Telmex | menos de 5 | no se publica | no se publica |
 
-Las marcas van en orden alfabético. Un grupo puede contar en dos marcas, así que la columna no se suma.
+Las marcas van en orden alfabético. Un grupo cuenta en cada marca que imitan sus dominios, así que la columna no se suma.
 
 **Lectura.**
 
 - **No hay ningún grupo de 5 dominios o más**. Una parte puede deberse a los topes.
-- **Telmex no aparece en la lista**, aunque tuvo el día más alto de todas las series: 71 dominios el 13 de diciembre. Con estas reglas, ese pico no formó ningún grupo de 3 o más dominios; puede haber pares o lazos que los topes dejan fuera. Tampoco aparece Banorte, que tuvo 37 el 12.
-- **Lo que más se repetía eran unas cuantas llaves muy compartidas.** Las 2,625 filas que bajaron a mención colgaban de menos de 5 llaves. Las apartamos porque lo más común es que sean de un servicio con muchos clientes, pero no lo comprobamos.
+- **Hay más marcas con grupos que grupos.** Los 7 grupos tocan las marcas de la tabla, así que varios mezclan nombres parecidos a más de una marca. Eso puede ser pista de alguien que prueba varias marcas a la vez, o de nombres genéricos que se parecen a varias por casualidad.
+- **Telmex aparece en la lista,** y comparte el día más alto de todas las series: 71 dominios el 13 de diciembre. Pero Telmex tiene menos de 5 grupos, de 3 a 4 dominios cada uno, así que la mayoría de los nombres de ese pico no quedó en ningún grupo. También aparece Banorte, que tuvo 37 el 12.
+- **Lo que más se repetía eran unas cuantas llaves muy compartidas.** Las 4,096 filas que bajaron a mención colgaban de menos de 5 llaves. Las apartamos porque lo más común es que sean de un servicio con muchos clientes, pero no lo comprobamos.
 
 **Explicación alterna más fuerte.** Los grupos pueden salir chicos porque nuestras reglas cortan los grandes. Un operador que usara una sola llave en muchos sitios pasaría el tope y quedaría fuera. Y quien automatiza suele generar una llave por certificado, lo que borra el lazo. En sentido contrario, dos clientes de un proveedor chico, por debajo del tope, pueden quedar unidos sin conocerse.
 
-**Incertidumbre.** Con 5 casos, uno más o uno menos cambia la historia. La duración no puede pasar de los cinco días leídos y no se publica. Se leyeron cuatro logs, la precisión de las señales no está medida y no se visitó ningún sitio. La fecha es el inicio de vigencia del certificado, no el día en que nació el sitio. No hizo falta revisión a mano, porque ningún grupo pasó de 200 dominios.
+**Incertidumbre.** Con 7 casos, uno más o uno menos cambia la historia. La duración no puede pasar de los ocho días leídos y no se publica. Se leyeron cuatro logs, la precisión de las señales no está medida y no se visitó ningún sitio. La fecha es el inicio de vigencia del certificado, no el día en que nació el sitio. No hizo falta revisión a mano, porque ningún grupo pasó de 200 dominios.
 
 ## Interpretación
 
 El objetivo era saber si los dominios con señal se agrupan. Con certificado y llave como únicos lazos, y con nuestros topes, hallamos pocos grupos de 3 o más. No sabemos cuánto se debe a los topes.
 
-- **Para el equipo de respuesta de un banco o una plataforma de pagos:** agrupar puede ahorrar trabajo. Señala 3 o 4 nombres que conviene revisar juntos, y la revisión dirá si de verdad son un solo caso. Cinco días no bastan para decidir si hace falta una herramienta de redes.
+- **Para el equipo de respuesta de un banco o una plataforma de pagos:** agrupar puede ahorrar trabajo. Señala 3 o 4 nombres que conviene revisar juntos, y la revisión dirá si de verdad son un solo caso. Ocho días no bastan para decidir si hace falta una herramienta de redes.
 - **Para quien diseñe la siguiente versión del método:** hacen falta más lazos, como las fechas, el proveedor o el patrón del nombre, y medir cuánto cambia el resultado al mover el tope de 10.
-- **Para el proyecto:** Neo4j contesta la pregunta, y la respuesta es que, con estas reglas y en cinco días, vimos pocos lazos.
+- **Para el proyecto:** Neo4j contesta la pregunta, y la respuesta es que, con estas reglas y en ocho días, vimos pocos lazos.
 
 ## De dónde sale
 

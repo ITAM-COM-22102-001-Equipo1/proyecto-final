@@ -1,16 +1,14 @@
 # El candado del navegador no dice de quién es un sitio
 
-> **Cifras preliminares.** Vienen de una corrida de ensayo, generada el 15 de diciembre de 2026 a las 07:11 UTC. Se van a reemplazar con las de la corrida final, del 16 de diciembre de 2026.
-
 ## En corto
 
-El candado quiere decir que nadie puede leer en el camino lo que escribes (la conexión va cifrada). No quiere decir que el sitio sea de quien aparenta ser. Cada candado queda anotado en un registro público, y de ahí sacamos los 1,126 nombres parecidos. Como un sitio puede sacar varios candados, contamos 1,881 para esos nombres. Let's Encrypt, un emisor gratuito y automático que también usan muchísimos sitios legítimos, dio 1,315 de ellos. Emitir mucho y en automático no quiere decir actuar mal.
+El candado quiere decir que nadie puede leer en el camino lo que escribes (la conexión va cifrada). No quiere decir que el sitio sea de quien aparenta ser. Cada candado queda anotado en un registro público, y de ahí sacamos los 1,692 nombres parecidos. Como un sitio puede sacar varios candados, contamos 2,938 para esos nombres. Let's Encrypt, un emisor gratuito y automático que también usan muchísimos sitios legítimos, dio 2,025 de ellos. Emitir mucho y en automático no quiere decir actuar mal.
 
 ## Qué significa
 
 El candado lo da una empresa, que aquí llamamos emisor. Hay varias: unas cobran y otras lo dan gratis, con una máquina. Para el candado más común basta demostrar que controlas la dirección; revisar lo que pondrás en el sitio no es parte de ese trámite.
 
-Un emisor que da muchos candados junta muchas anotaciones de todo tipo, y entre ellas puede haber nombres parecidos. Let's Encrypt es el que más anotaciones tiene en lo que leímos, y por eso también es el que más nombres parecidos junta. Visto por cada millón de anotaciones suyas, deja de destacar: son 27.74, cerca de los 24.24 de DigiCert y por debajo de los 37.75 de Sectigo, que además es un número muy movedizo porque sale de pocos casos. También ojo con la cuenta: un mismo sitio puede sacar varios candados en pocos días, y cada uno cuenta.
+Un emisor que da muchos candados junta muchas anotaciones de todo tipo, y entre ellas puede haber nombres parecidos. Let's Encrypt es el que más anotaciones tiene en lo que leímos, y por eso también es el que más nombres parecidos junta. Visto por cada millón de anotaciones suyas, deja de destacar: son 26.94, prácticamente lo mismo que los 26.69 de Sectigo, un número muy movedizo porque sale de pocos casos, y que los 25.04 de DigiCert. Con diferencias tan chicas y una cuenta aproximada, no se puede decir cuál va primero. También ojo con la cuenta: un mismo sitio puede sacar varios candados en pocos días, y cada uno cuenta.
 
 No te fíes del candado: lee la dirección completa.
 
@@ -20,7 +18,7 @@ No te fíes del candado: lee la dirección completa.
 - **Nada malo de un sitio por tener ese candado.** Casi cualquier sitio chico y honesto puede tener el mismo.
 - **Cómo se comportan estos emisores en todo el mundo.** Solo vemos lo que quedó anotado en los libros que leímos.
 
-**Límites de estos datos.** Son cinco días y cuatro libros del registro, no todos los que existen. Nunca entramos a los sitios, no hemos medido qué tan seguido acertamos, y la fecha es el día en que la anotación empieza a valer, no el día en que nació el sitio.
+**Límites de estos datos.** Son ocho días y cuatro libros del registro, no todos los que existen. Nunca entramos a los sitios, no hemos medido qué tan seguido acertamos, y la fecha es el día en que la anotación empieza a valer, no el día en que nació el sitio.
 
 ## Análisis técnico
 
@@ -28,29 +26,30 @@ No te fíes del candado: lee la dirección completa.
 
 **Pregunta.** ¿Qué autoridades certificadoras (CA) emiten más certificados con señal por millón de certificados emitidos?
 
-**Método.** Arriba de la división va cuántos certificados distintos con señal dio cada CA, en los cuatro logs. Abajo va una aproximación de cuántos certificados distintos suyos leímos. El mismo certificado puede estar anotado con dos operadores de logs, y dos veces con cada uno: como precertificado (la versión que se registra antes de emitirlo) y como certificado final. Por eso no sumamos esos conteos: tomamos el mayor. La tasa no se publica con menos de 100 mil entradas. La unidad es el certificado, no el dominio: por eso el total es 1,881, aunque los dominios con señal sean 1,126.
+**Método.** Arriba de la división va cuántos certificados distintos con señal dio cada CA, en los cuatro logs. Abajo va una aproximación de cuántos certificados distintos suyos leímos. El mismo certificado puede estar anotado con dos operadores de logs, y dos veces con cada uno: como precertificado (la versión que se registra antes de emitirlo) y como certificado final. Por eso no sumamos esos conteos: tomamos el mayor. La tasa no se publica con menos de 100 mil entradas. La unidad es el certificado, no el dominio: por eso el total es 2,938, aunque los dominios con señal sean 1,692.
 
 | Autoridad | Certificados con señal | Entradas en el denominador | Por millón |
 |---|---|---|---|
-| Amazon | 12 | 4,879,245 | 2.46 |
-| DigiCert | 36 | 1,485,329 | 24.24 |
-| GoDaddy | 34 | 4,754,402 | 7.15 |
-| Google Trust Services | 413 | 24,241,380 | 17.04 |
-| Let's Encrypt | 1,315 | 47,407,525 | 27.74 |
-| Microsoft | 13 | 1,199,351 | 10.84 |
-| Sectigo | 16 | 423,808 | 37.75 |
-| SSL | 18 | 907,671 | 19.83 |
-| ZeroSSL | 15 | 1,051,940 | 14.26 |
-| Otras | 9 | 84,616 | no se publica |
+| Amazon | 23 | 9,119,856 | 2.52 |
+| DigiCert | 47 | 1,877,224 | 25.04 |
+| GoDaddy | 54 | 8,039,320 | 6.72 |
+| Google Trust Services | 650 | 39,184,643 | 16.59 |
+| Let's Encrypt | 2,025 | 75,168,390 | 26.94 |
+| Microsoft | 21 | 1,914,336 | 10.97 |
+| Sectigo | 19 | 711,906 | 26.69 |
+| SSL | 28 | 1,463,369 | 19.13 |
+| ZeroSSL | 21 | 2,106,572 | 9.97 |
+| Otras | 10 | 256,461 | no se publica |
+| sin_mapa | 40 | 0 | no se publica |
 
 Van en orden alfabético. «Otras» junta las autoridades con menos de 5 certificados con señal.
 
 **Lectura.**
 
-- **El primer lugar de Let's Encrypt es sobre todo volumen.** Tiene el conteo más alto y también el denominador más grande (47,407,525). Su tasa, 27.74 por cada millón, no es la más alta entre las publicadas.
-- **El volumen no lo explica todo.** Google Trust Services tiene el segundo denominador (24,241,380) y su tasa es de 17.04. La diferencia con Let's Encrypt puede venir de cómo emite cada una, de quiénes son sus clientes y de cómo contamos (ver abajo); no habla de su conducta.
-- **La tasa más baja entre las publicadas es la de Amazon:** 2.46, con 12 certificados con señal.
-- **El orden entre tasas parecidas no es un hallazgo.** Sectigo aparece en primer lugar entre las tasas publicadas, con 37.75, pero esa tasa sale de 16 certificados.
+- **El primer lugar de Let's Encrypt es sobre todo volumen.** Tiene el conteo más alto y también el denominador más grande (75,168,390). Su tasa, 26.94 por cada millón, queda empatada en la práctica con las de Sectigo y DigiCert.
+- **El volumen no lo explica todo.** Google Trust Services tiene el segundo denominador (39,184,643) y su tasa es de 16.59. La diferencia con Let's Encrypt puede venir de cómo emite cada una, de quiénes son sus clientes y de cómo contamos (ver abajo); no habla de su conducta.
+- **La tasa más baja entre las publicadas es la de Amazon:** 2.52, con 23 certificados con señal.
+- **El orden entre tasas parecidas no es un hallazgo.** Las tres tasas más altas, de Let's Encrypt, Sectigo (26.69) y DigiCert, están a menos de dos puntos entre sí, y la de Sectigo sale de solo 19 certificados.
 
 **Explicación alterna más fuerte.** La tasa puede reflejar cómo se emite y cómo contamos, y no a quién prefieren quienes imitan marcas.
 
@@ -58,14 +57,14 @@ Van en orden alfabético. «Otras» junta las autoridades con menos de 5 certifi
 2. El denominador es una aproximación. En una muestra corta del 15 de diciembre contamos los certificados distintos de cada CA. El de Let's Encrypt quedó casi exacto; el de otras se quedó corto, y sus tasas salen algo altas (la de DigiCert es la que más), y el de GoDaddy se pasó. Esa misma muestra nos hizo corregir la regla: antes contábamos solo precertificados, y Let's Encrypt manda casi todo como certificado final, así que su tasa salía unas cinco veces más alta.
 3. Quien emite para sitios chicos ve más nombres raros que quien emite para grandes empresas.
 
-**Incertidumbre.** Amazon, Microsoft, ZeroSSL, Sectigo y SSL tienen menos de 20 certificados con señal cada una: unos cuantos más cambian su lugar. Let's Encrypt y Google Trust Services tienen conteos más grandes, pero no sabemos de cuántos dominios salen, así que tampoco ahí podemos decir cuánto pesa el azar. Los sesgos de arriba no se corrigen con más datos. No damos margen de error porque los certificados de un mismo dominio no son casos independientes. Son cinco días y cuatro logs, la precisión de las señales no está medida y nunca entramos a ningún sitio. La fecha es el inicio de vigencia del certificado, no el día en que nació el sitio.
+**Incertidumbre.** Amazon, Microsoft, ZeroSSL, Sectigo y SSL tienen menos de 30 certificados con señal cada una: unos cuantos más cambian su lugar. Let's Encrypt y Google Trust Services tienen conteos más grandes, pero no sabemos de cuántos dominios salen, así que tampoco ahí podemos decir cuánto pesa el azar. Los sesgos de arriba no se corrigen con más datos. No damos margen de error porque los certificados de un mismo dominio no son casos independientes. Son ocho días y cuatro logs, la precisión de las señales no está medida y nunca entramos a ningún sitio. La fecha es el inicio de vigencia del certificado, no el día en que nació el sitio.
 
 ## Interpretación
 
-La tabla no sirve para calificar a ninguna autoridad. Que el candado no diga de quién es un sitio no lo demostramos nosotros: así funciona la validación más común, que solo comprueba quién controla la dirección. Nuestros datos ponen el ejemplo: 1,126 nombres parecidos a los de marcas conocidas tienen certificado, y no sabemos cuántos son legítimos.
+La tabla no sirve para calificar a ninguna autoridad. Que el candado no diga de quién es un sitio no lo demostramos nosotros: así funciona la validación más común, que solo comprueba quién controla la dirección. Nuestros datos ponen el ejemplo: 1,692 nombres parecidos a los de marcas conocidas tienen certificado, y no sabemos cuántos son legítimos.
 
 - **Para quien enseña seguridad digital:** conviene dejar de enseñar «busca el candado» como prueba de autenticidad. Lo que hay que revisar es la dirección completa.
-- **Para el equipo de protección de marca:** el emisor no sirve para decidir qué revisar primero. 1,315 de los 1,881 certificados con señal son de un solo emisor, pero varios pueden ser del mismo sitio.
+- **Para el equipo de protección de marca:** el emisor no sirve para decidir qué revisar primero. 2,025 de los 2,938 certificados con señal son de un solo emisor, pero varios pueden ser del mismo sitio.
 - **Para el equipo de seguridad de una empresa:** no conviene bloquear por autoridad. Bloquear Let's Encrypt dejaría fuera una parte enorme de la web legítima.
 - **Para nuestro método:** el emisor no debe sumar puntos en el detector. Quien tiene más certificados con señal también atiende a muchísimos sitios legítimos.
 

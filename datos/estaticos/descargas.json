@@ -62,5 +62,117 @@
     "bytes": 51192,
     "sha256": "5d2faacbca9ff4f55ff719952b8b84decdd6214a15cf26f2db1339fb6dc55f96",
     "fecha": "2026-12-10T05:26:24+00:00"
+  },
+  {
+    "nombre": "69b",
+    "url": "https://wu1agsprosta001.blob.core.windows.net/agsc-publicaciones/Datos_abiertos/Documents_AGAFF/Listado_completo_69-B.csv",
+    "archivo": "2026-12-15-Listado_completo_69-B.csv",
+    "bytes": 4903313,
+    "sha256": "475c99628d90183f76575e0c9c31f198420f570359a1b1df871d465054da1eae",
+    "fecha": "2026-12-15T05:46:33+00:00"
+  },
+  {
+    "nombre": "contratos_2023",
+    "url": "https://upcp-cnetservicios.buengobierno.gob.mx/norah/documentos/recursos/lck/expedientes/obtener/Contratos_CompraNet_2023.csv",
+    "archivo": "2026-12-15-Contratos_CompraNet_2023.csv",
+    "bytes": 185813175,
+    "sha256": "c4b76ef938efaf2f1cbb8b02b36ad4c09946e91561ace85f1c8968ae1e434f58",
+    "fecha": "2026-12-15T05:46:34+00:00"
+  },
+  {
+    "nombre": "contratos_2024",
+    "url": "https://upcp-cnetservicios.buengobierno.gob.mx/norah/documentos/recursos/lck/expedientes/obtener/Contratos_CompraNet_2024.csv",
+    "archivo": "2026-12-15-Contratos_CompraNet_2024.csv",
+    "bytes": 170535953,
+    "sha256": "ce45664579afbe26c3252997727534f0f652d1b39a19e35c2c5be3e07badc32d",
+    "fecha": "2026-12-15T05:46:36+00:00"
+  },
+  {
+    "nombre": "contratos_2025",
+    "url": "https://upcp-cnetservicios.buengobierno.gob.mx/norah/documentos/recursos/lck/expedientes/obtener/Contratos_ComprasMX_2025.csv",
+    "archivo": "2026-12-15-Contratos_ComprasMX_2025.csv",
+    "bytes": 158075153,
+    "sha256": "be2b830a5034eded6e67dc18c98a148b7743fb8b9ff7b4d92947816050cfb83b",
+    "fecha": "2026-12-15T05:46:39+00:00"
+  },
+  {
+    "nombre": "contratos_2026",
+    "url": "https://upcp-cnetservicios.buengobierno.gob.mx/norah/documentos/recursos/lck/expedientes/obtener/Contratos_ComprasMX_2026.csv",
+    "archivo": "2026-12-15-Contratos_ComprasMX_2026.csv",
+    "bytes": 117217396,
+    "sha256": "3b65596fe26441a88971779b70497ae76b48c58f74bff7492d74f3513c0c9215",
+    "fecha": "2026-12-15T05:46:40+00:00"
+  },
+  {
+    "nombre": "censo2020",
+    "url": "https://www.inegi.org.mx/contenidos/programas/ccpv/2020/tabulados/cpv2020_b_eum_01_poblacion.xlsx",
+    "archivo": "2026-12-15-cpv2020_b_eum_01_poblacion.xlsx",
+    "bytes": 495180,
+    "sha256": "387965e04fa3aa0494fdd35a6e6fd16f2da02f35a87289955f2f9df8a6c5f39d",
+    "fecha": "2026-12-15T05:46:42+00:00"
+  },
+  {
+    "nombre": "directorio_gobmx",
+    "url": "https://www.gob.mx/gobierno/js/chunk-59fc6dff.58d4e2bb.js",
+    "archivo": "2026-12-15-chunk-59fc6dff.58d4e2bb.js",
+    "bytes": 51192,
+    "sha256": "5d2faacbca9ff4f55ff719952b8b84decdd6214a15cf26f2db1339fb6dc55f96",
+    "fecha": "2026-12-15T05:46:42+00:00"
+  },
+  {
+    "nombre": "69b",
+    "url": "https://wu1agsprosta001.blob.core.windows.net/agsc-publicaciones/Datos_abiertos/Documents_AGAFF/Listado_completo_69-B.csv",
+    "archivo": "2026-12-18-Listado_completo_69-B.csv",
+    "bytes": 4969663,
+    "sha256": "2ed165b27392200ae60cb14d1e478a08c56aa83b30d006d5d9fb4b5b83028831",
+    "fecha": "2026-12-18T05:29:45+00:00"
+  },
+  {
+    "nombre": "contratos_2023",
+    "url": "https://upcp-cnetservicios.buengobierno.gob.mx/norah/documentos/recursos/lck/expedientes/obtener/Contratos_CompraNet_2023.csv",
+    "archivo": "2026-12-18-Contratos_CompraNet_2023.csv",
+    "bytes": 185818380,
+    "sha256": "a3f053523a223278bce0742b1ac4083d1a16e565b0d0b4001988aaa89bcb7dbb",
+    "fecha": "2026-12-18T05:29:46+00:00"
+  },
+  {
+    "nombre": "contratos_2024",
+    "url": "https://upcp-cnetservicios.buengobierno.gob.mx/norah/documentos/recursos/lck/expedientes/obtener/Contratos_CompraNet_2024.csv",
+    "archivo": "2026-12-18-Contratos_CompraNet_2024.csv",
+    "bytes": 170539591,
+    "sha256": "d88d66785ae51680e88544178bef22c61c9a9d0e96696449e0cd8675d1353551",
+    "fecha": "2026-12-18T05:29:49+00:00"
+  },
+  {
+    "nombre": "contratos_2025",
+    "url": "https://upcp-cnetservicios.buengobierno.gob.mx/norah/documentos/recursos/lck/expedientes/obtener/Contratos_ComprasMX_2025.csv",
+    "archivo": "2026-12-18-Contratos_ComprasMX_2025.csv",
+    "bytes": 158102714,
+    "sha256": "d1a3f870e87f11809a90c358c50282896d7560f259806607b0c085c840cefc9f",
+    "fecha": "2026-12-18T05:29:50+00:00"
+  },
+  {
+    "nombre": "contratos_2026",
+    "url": "https://upcp-cnetservicios.buengobierno.gob.mx/norah/documentos/recursos/lck/expedientes/obtener/Contratos_ComprasMX_2026.csv",
+    "archivo": "2026-12-18-Contratos_ComprasMX_2026.csv",
+    "bytes": 118533648,
+    "sha256": "fc7fe8630054194a83b50daa59b887dc9e41363e82c46234ad7a38a75ca68e60",
+    "fecha": "2026-12-18T05:29:52+00:00"
+  },
+  {
+    "nombre": "censo2020",
+    "url": "https://www.inegi.org.mx/contenidos/programas/ccpv/2020/tabulados/cpv2020_b_eum_01_poblacion.xlsx",
+    "archivo": "2026-12-18-cpv2020_b_eum_01_poblacion.xlsx",
+    "bytes": 495180,
+    "sha256": "387965e04fa3aa0494fdd35a6e6fd16f2da02f35a87289955f2f9df8a6c5f39d",
+    "fecha": "2026-12-18T05:29:53+00:00"
+  },
+  {
+    "nombre": "directorio_gobmx",
+    "url": "https://www.gob.mx/gobierno/js/chunk-59fc6dff.58d4e2bb.js",
+    "archivo": "2026-12-18-chunk-59fc6dff.58d4e2bb.js",
+    "bytes": 51192,
+    "sha256": "5d2faacbca9ff4f55ff719952b8b84decdd6214a15cf26f2db1339fb6dc55f96",
+    "fecha": "2026-12-18T05:29:54+00:00"
   }
 ]

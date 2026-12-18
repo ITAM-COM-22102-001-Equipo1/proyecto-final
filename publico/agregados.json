@@ -1,0 +1,1927 @@
+{
+  "version": "3.0.0",
+  "sintetico": false,
+  "generado": "2026-12-18T05:34:35Z",
+  "fuente_commit": "c2ae808060ef0e0ed68a9a432c2f3100ec1832f4",
+  "regimenes": [
+    {
+      "id": "r1",
+      "desde": "2026-12-10T00:00:00Z",
+      "hasta": null,
+      "detector_version": "0.2.0+efb62258",
+      "logs": 4,
+      "niveles": [
+        "mencion",
+        "senal"
+      ],
+      "senales": 2938
+    }
+  ],
+  "ventana_gob_mx": {
+    "desde": "2026-11-21T00:00:00Z",
+    "hasta": "2026-12-18T00:00:00Z",
+    "zona": "UTC"
+  },
+  "fuentes": [
+    {
+      "id": "lista69b",
+      "nombre": "Listado completo del artículo 69-B del Código Fiscal de la Federación, SAT, con las fechas de publicación en el DOF",
+      "corte": "2026-11-30",
+      "descargado": "2026-12-18T05:29:45Z",
+      "sha256": "2ed165b27392200ae60cb14d1e478a08c56aa83b30d006d5d9fb4b5b83028831"
+    },
+    {
+      "id": "contratos_2023",
+      "nombre": "Contratos de la Administración Pública Federal 2023, CompraNet, datos abiertos",
+      "corte": "2026-12-18",
+      "descargado": "2026-12-18T05:29:46Z",
+      "sha256": "a3f053523a223278bce0742b1ac4083d1a16e565b0d0b4001988aaa89bcb7dbb"
+    },
+    {
+      "id": "contratos_2024",
+      "nombre": "Contratos de la Administración Pública Federal 2024, CompraNet, datos abiertos",
+      "corte": "2026-12-18",
+      "descargado": "2026-12-18T05:29:49Z",
+      "sha256": "d88d66785ae51680e88544178bef22c61c9a9d0e96696449e0cd8675d1353551"
+    },
+    {
+      "id": "contratos_2025",
+      "nombre": "Contratos de la Administración Pública Federal 2025, ComprasMX, datos abiertos",
+      "corte": "2026-12-18",
+      "descargado": "2026-12-18T05:29:50Z",
+      "sha256": "d1a3f870e87f11809a90c358c50282896d7560f259806607b0c085c840cefc9f"
+    },
+    {
+      "id": "contratos_2026",
+      "nombre": "Contratos de la Administración Pública Federal 2026, ComprasMX, datos abiertos",
+      "corte": "2026-12-18",
+      "descargado": "2026-12-18T05:29:52Z",
+      "sha256": "fc7fe8630054194a83b50daa59b887dc9e41363e82c46234ad7a38a75ca68e60"
+    }
+  ],
+  "notas": [
+    {
+      "id": "kpis",
+      "texto": "Cuántos nombres de sitio con señal de suplantación vimos aparecer en los registros públicos de certificados. Una señal es un indicio, no una prueba. Señales: 1692 dominios distintos con nivel señal, cada uno una vez (es el total del mapa). Se leyeron 12308 filas de señales (r1 del 2026-12-10 al 2026-12-18 00:00:00 UTC). Recuento: de 7113 filas que el detector marcó con nivel señal, 4096 se contaron como mención porque llegaban al umbral solo por una llave usada por más de 10 dominios con señal (llaves así: <5; son infraestructura compartida, como un hosting), y 11 porque su certificado también trae un nombre real bajo gob.mx (probablemente oficial). Ninguna de ellas entra al grafo ni a los conteos de señales. Las menciones van aparte y no suman a las señales. Entradas, faltantes y errores de lectura son métricas de operación y no se suprimen. Qué fracción de las señales viene de la regla marca_token con un solo indicio no se midió en esta corrida."
+    },
+    {
+      "id": "validacion",
+      "texto": "Todavía no revisamos a mano una muestra de señales, así que no sabemos qué tan seguido acierta el detector. Precisión no medida: todavía no hay una muestra de señales etiquetada a mano. Cuando la haya, este bloque dará la precisión en K con su intervalo de Wilson al 95 %."
+    },
+    {
+      "id": "marcas_por_dia",
+      "texto": "Cuántos sitios con señal apuntaron a cada marca, día por día. El último día todavía no termina de llegar. Dominios con señal por marca y por día UTC, dentro de cada régimen del detector (r1 del 2026-12-10 al 2026-12-18 00:00:00 UTC): 8 días, 8 completos. Un dominio con dos marcas cuenta en las dos, así que las series no suman el total y este bloque no publica total. detectado_en es el inicio de vigencia del certificado, no la fecha en que se vio. Ninguna serie une dos regímenes del detector. Las marcas con menos de 5 dominios en más de la mitad de los días van juntas en Otras marcas. El último día sigue llenándose: entre el inicio de vigencia de un certificado y su registro en el log pasan horas (el 90 % llega en 4 a 17 horas y el 3.4 % tarda más de 24 horas), así que los últimos días cuentan de menos."
+    },
+    {
+      "id": "consulta_1",
+      "texto": "Buscamos sitios con señal que comparten piezas técnicas (el mismo certificado o la misma llave), como pistas de que alguien los montó juntos. Candidatos a campaña: grupos de 3 o más dominios con señal que comparten certificado o llave. La unidad de tamaño es el dominio con señal: los demás nombres del mismo certificado unen pero no cuentan. Una llave usada por más de 10 dominios con señal no une (es infraestructura compartida, no un operador), y un certificado con más de 10 dominios distintos tampoco. Recuento: de 7113 filas que el detector marcó con nivel señal, 4096 se contaron como mención porque llegaban al umbral solo por una llave usada por más de 10 dominios con señal (llaves así: <5; son infraestructura compartida, como un hosting), y 11 porque su certificado también trae un nombre real bajo gob.mx (probablemente oficial). Ninguna de ellas entra al grafo ni a los conteos de señales. Ningún grupo pasó de 200 dominios con señal, así que no hizo falta revisión a mano. Las medianas solo se publican con 5 o más candidatos a campaña en la marca. Un grupo de candidatos a campaña no prueba que haya una sola persona detrás."
+    },
+    {
+      "id": "consulta_2",
+      "texto": "Cómo cambia, día por día, el número de sitios con señal por marca. Con tan pocos días todavía no se puede hablar de una tendencia. Dominios con señal por marca y por día UTC, dentro de cada régimen del detector (r1 del 2026-12-10 al 2026-12-18 00:00:00 UTC): 8 días, 8 completos. Un dominio con dos marcas cuenta en las dos, así que las series no suman el total y este bloque no publica total. detectado_en es el inicio de vigencia del certificado, no la fecha en que se vio. Ninguna serie une dos regímenes del detector. Las marcas con menos de 5 dominios en más de la mitad de los días van juntas en Otras marcas. El último día sigue llenándose: entre el inicio de vigencia de un certificado y su registro en el log pasan horas (el 90 % llega en 4 a 17 horas y el 3.4 % tarda más de 24 horas), así que los últimos días cuentan de menos. Sale de Cassandra y cuenta lo mismo que marcas_por_dia. Con 8 días completos en el régimen no alcanza para hablar de tendencia."
+    },
+    {
+      "id": "consulta_3",
+      "texto": "Qué autoridades certificadoras emitieron más certificados con señal, en proporción a todo lo que emiten. Emitir mucho en automático no quiere decir actuar mal. Certificados con señal por autoridad certificadora y por millón de entradas de esa autoridad en los logs leídos, en cada régimen (r1 del 2026-12-10 al 2026-12-18 00:00:00 UTC). La tasa es aproximada: el numerador sale del grafo y el denominador de Cassandra, leídos en momentos un poco distintos, y el denominador aproxima los certificados distintos de la autoridad (el conteo mayor entre los dos operadores de log y entre precertificados y certificados finales, sumando los tramos de vencimiento), así que el orden entre tasas parecidas no es firme. La tasa sale null con menos de 100 mil entradas o si su conteo está oculto. Las autoridades con menos de 5 certificados con señal se juntan en Otras; sin_mapa son emisores que todavía no tienen nombre público. Ojo: la tasa refleja el volumen de emisión automática de cada CA, no su conducta; una CA no revisa el contenido del sitio."
+    },
+    {
+      "id": "consulta_4",
+      "texto": "Cuántas direcciones nuevas bajo gob.mx abrió cada dependencia federal en estas semanas, junto a lo que gastó en tecnología en cuatro años. Solo salen las dependencias cuyos dominios revisamos a mano; de las demás no sabemos cuántas abrieron. Subdominios de gob.mx con certificado nuevo en la ventana (del 2026-11-21 al 2026-12-18), por dependencia de la APF, junto a sus contratos de TI de 2023 a 2026. Las dos cifras van juntas, nunca como cociente: la ventana es de semanas y el gasto, de cuatro años. La tabla trae solo las 71 dependencias de la APF con al menos un dominio revisado: el equipo revisó a mano 103 filas del catálogo de dominios de gob.mx (de la APF y de los gobiernos estatales). Sus subdominios son los de sus dominios revisados, sin el comodín y cada uno una vez. Las dependencias fuera de la tabla no tienen dominio revisado: sus contratos de TI van juntos en Dependencias sin dominio revisado (166 dependencias), con los subdominios en blanco (no revisado), porque nadie buscó sus dominios y un 0 diría que no crearon ninguno. Sin dependencia asignada son los subdominios de dominios de gob.mx sin fila revisada: sobre todo organismos municipales y estatales, y dependencias federales sin revisar; no lleva contratos. Los subdominios de los gobiernos estatales van en la capa aparte del mapa. Proveedores: personas morales distintas (un contrato de persona física no tiene proveedor). El monto, en pesos, solo se publica con 5 o más proveedores con contratos en pesos; los contratos en otra moneda se cuentan pero no se suman. No tener subdominios propios no indica ninguna irregularidad."
+    },
+    {
+      "id": "consulta_5",
+      "texto": "Cuánto dinero público fue a empresas que aparecen en la lista del artículo 69-B del SAT, separado en compras de tecnología y en el resto. Aparecer como presunto no es lo mismo que aparecer como definitivo. Gasto en contratos de la APF de 2023 a 2026 con proveedores (personas morales) que aparecen en el listado del artículo 69-B del Código Fiscal de la Federación, solo la cifra nacional, en dos conjuntos que no se traslapan: Contratos APF de TI y Contratos APF fuera de TI. En el conjunto de TI no hubo ningún contrato con un proveedor definitivo o presunto del listado: es un resultado nulo, y se publica como tal. Definitivo: el proveedor tiene una publicación como definitivo y ninguna como desvirtuado ni como sentencia favorable; los que tienen Desvirtuado o Sentencia Favorable no cuentan. Presunto va aparte: presunto no es definitivo. Antes y después comparan la fecha del contrato (la de firma o, si falta, la de inicio) con la del listado (para el definitivo, su publicación en el DOF o, si falta, en la página del SAT; para el presunto, la de la presunción): describen fechas, nada más, y el listado puede estar impugnado. Sin fecha: el proveedor no tiene fecha de listado. El cruce es solo por RFC exacto y cubre solo personas morales: 410 contratos de TI no llevan RFC ni nombre (persona física o RFC no válido) y no se cruzan. Proveedores: personas morales distintas en cada renglón. El monto, en pesos, sale solo con 5 o más proveedores con contratos en pesos; si no, menos de 5 proveedores; no se publica el monto. La proporción del gasto en TI (el monto entre todo el gasto en TI de la APF en esos años) solo va en el conjunto de TI y sale en blanco si el monto no se publica."
+    },
+    {
+      "id": "estados",
+      "texto": "A qué estado apuntan las señales, por ejemplo un sitio que imita el portal de un gobierno estatal. No dice desde dónde operan ni dónde hay víctimas. El mapa dice a qué estado apuntan las señales, no desde dónde operan ni dónde hay víctimas. Nivel 1: la señal imita un dominio oficial estatal. Nivel 2: el nombre trae un estado junto con un servicio estatal. Las demás (x) quedan sin estado. Cada dominio cuenta una vez. Junto al mapa va el desglose por servicio estatal, que se lee aunque el nivel 1 salga casi vacío. Los subdominios nuevos de gobiernos estatales en gob.mx van en una capa aparte (ventana del 2026-11-21 al 2026-12-18): no son señales y no se suman al mapa. Tasa por 100 mil habitantes; fuente de la población: INEGI, Censo de Población y Vivienda 2020."
+    }
+  ],
+  "preguntas": {
+    "1": "¿Cuántos candidatos a campaña (grupos de 3 o más dominios con señal que comparten certificado o llave) hubo por marca, de qué tamaño y cuánto duraron?",
+    "2": "¿Cómo cambia, día a día y dentro de cada régimen del detector, el número de dominios con señal por marca?",
+    "3": "¿Qué autoridades certificadoras emiten más certificados con señal por millón de certificados emitidos?",
+    "4": "¿Qué dependencias tienen más subdominios gob.mx con certificado nuevo en la ventana, frente a lo que gastan en contratos de TI?",
+    "5": "¿Cuánto gasto fue a proveedores (personas morales) listados en la 69-B, por situación y por momento?"
+  },
+  "kpis": [
+    {
+      "id": "senales",
+      "nombre": "Dominios con señal",
+      "valor": 1692,
+      "unidad": "dominios"
+    },
+    {
+      "id": "menciones",
+      "nombre": "Dominios con mención",
+      "valor": 5802,
+      "unidad": "dominios"
+    },
+    {
+      "id": "entradas",
+      "nombre": "Entradas de CT leídas",
+      "valor": 292225024,
+      "unidad": "entradas"
+    },
+    {
+      "id": "faltantes",
+      "nombre": "Entradas faltantes",
+      "valor": 0,
+      "unidad": "entradas"
+    },
+    {
+      "id": "parse_errors",
+      "nombre": "Errores de lectura",
+      "valor": 0,
+      "unidad": "errores"
+    },
+    {
+      "id": "senales_con_servicio",
+      "nombre": "Señales con servicio estatal",
+      "valor": 0,
+      "unidad": "dominios"
+    },
+    {
+      "id": "subdominios_gobmx_estatal",
+      "nombre": "Subdominios estatales de gob.mx nuevos",
+      "valor": 956,
+      "unidad": "subdominios"
+    },
+    {
+      "id": "subdominios_gobmx",
+      "nombre": "Subdominios de gob.mx con certificado nuevo",
+      "valor": 10593,
+      "unidad": "subdominios"
+    },
+    {
+      "id": "contratos_ti",
+      "nombre": "Contratos de TI de la APF, 2023 a 2026",
+      "valor": 5857,
+      "unidad": "contratos"
+    },
+    {
+      "id": "celdas_ocultas_pct.marcas_por_dia",
+      "nombre": "Celdas ocultas en marcas_por_dia",
+      "valor": 10.4,
+      "unidad": "por_ciento"
+    },
+    {
+      "id": "celdas_ocultas_pct.consulta_1",
+      "nombre": "Celdas ocultas en consulta_1",
+      "valor": 80.0,
+      "unidad": "por_ciento"
+    },
+    {
+      "id": "celdas_ocultas_pct.consulta_2",
+      "nombre": "Celdas ocultas en consulta_2",
+      "valor": 10.4,
+      "unidad": "por_ciento"
+    },
+    {
+      "id": "celdas_ocultas_pct.consulta_3",
+      "nombre": "Celdas ocultas en consulta_3",
+      "valor": 9.1,
+      "unidad": "por_ciento"
+    },
+    {
+      "id": "celdas_ocultas_pct.estados",
+      "nombre": "Celdas ocultas en estados",
+      "valor": 9.5,
+      "unidad": "por_ciento"
+    },
+    {
+      "id": "celdas_ocultas_pct.consulta_4",
+      "nombre": "Celdas ocultas en consulta_4",
+      "valor": 29.0,
+      "unidad": "por_ciento"
+    },
+    {
+      "id": "celdas_ocultas_pct.consulta_5",
+      "nombre": "Celdas ocultas en consulta_5",
+      "valor": 7.4,
+      "unidad": "por_ciento"
+    }
+  ],
+  "validacion": null,
+  "marcas_por_dia": {
+    "tiempos": [
+      {
+        "t": "2026-12-10",
+        "regimen": "r1",
+        "completa": true
+      },
+      {
+        "t": "2026-12-11",
+        "regimen": "r1",
+        "completa": true
+      },
+      {
+        "t": "2026-12-12",
+        "regimen": "r1",
+        "completa": true
+      },
+      {
+        "t": "2026-12-13",
+        "regimen": "r1",
+        "completa": true
+      },
+      {
+        "t": "2026-12-14",
+        "regimen": "r1",
+        "completa": true
+      },
+      {
+        "t": "2026-12-15",
+        "regimen": "r1",
+        "completa": true
+      },
+      {
+        "t": "2026-12-16",
+        "regimen": "r1",
+        "completa": true
+      },
+      {
+        "t": "2026-12-17",
+        "regimen": "r1",
+        "completa": true
+      }
+    ],
+    "series": [
+      {
+        "id": "gobmx",
+        "nombre": "gob.mx / CURP / RENAPO",
+        "puntos": [
+          37,
+          35,
+          34,
+          12,
+          17,
+          18,
+          25,
+          23
+        ]
+      },
+      {
+        "id": "bbva",
+        "nombre": "BBVA México",
+        "puntos": [
+          17,
+          25,
+          43,
+          14,
+          17,
+          8,
+          15,
+          17
+        ]
+      },
+      {
+        "id": "banorte",
+        "nombre": "Banorte",
+        "puntos": [
+          8,
+          12,
+          37,
+          5,
+          "<5",
+          15,
+          7,
+          8
+        ]
+      },
+      {
+        "id": "santander",
+        "nombre": "Santander México",
+        "puntos": [
+          49,
+          40,
+          32,
+          19,
+          20,
+          22,
+          11,
+          38
+        ]
+      },
+      {
+        "id": "banamex",
+        "nombre": "Banamex",
+        "puntos": [
+          5,
+          "<5",
+          "<5",
+          "<5",
+          "<5",
+          5,
+          33,
+          14
+        ]
+      },
+      {
+        "id": "hsbc",
+        "nombre": "HSBC México",
+        "puntos": [
+          6,
+          8,
+          "<5",
+          "<5",
+          8,
+          10,
+          5,
+          "<5"
+        ]
+      },
+      {
+        "id": "scotiabank",
+        "nombre": "Scotiabank México",
+        "puntos": [
+          11,
+          5,
+          8,
+          "<5",
+          10,
+          "<5",
+          8,
+          16
+        ]
+      },
+      {
+        "id": "coppel",
+        "nombre": "Coppel / BanCoppel",
+        "puntos": [
+          44,
+          51,
+          48,
+          43,
+          47,
+          47,
+          52,
+          71
+        ]
+      },
+      {
+        "id": "mercado-pago",
+        "nombre": "Mercado Pago / Mercado Libre",
+        "puntos": [
+          36,
+          30,
+          13,
+          19,
+          23,
+          23,
+          23,
+          27
+        ]
+      },
+      {
+        "id": "telmex",
+        "nombre": "Telmex",
+        "puntos": [
+          35,
+          47,
+          28,
+          71,
+          31,
+          38,
+          38,
+          25
+        ]
+      },
+      {
+        "id": "telcel",
+        "nombre": "Telcel",
+        "puntos": [
+          16,
+          22,
+          33,
+          15,
+          18,
+          17,
+          22,
+          26
+        ]
+      },
+      {
+        "id": "otras",
+        "nombre": "Otras marcas",
+        "puntos": [
+          14,
+          12,
+          18,
+          15,
+          10,
+          15,
+          9,
+          21
+        ]
+      }
+    ]
+  },
+  "consulta_1": {
+    "total": 7,
+    "por_tamano": [
+      {
+        "rango": "3-4",
+        "n": 7
+      },
+      {
+        "rango": "5-9",
+        "n": 0
+      },
+      {
+        "rango": "10-49",
+        "n": 0
+      },
+      {
+        "rango": "50-199",
+        "n": 0
+      },
+      {
+        "rango": "200+",
+        "n": 0
+      }
+    ],
+    "por_marca": [
+      {
+        "marca": "banamex",
+        "n": "<5",
+        "mediana_dominios": null,
+        "mediana_duracion_dias": null
+      },
+      {
+        "marca": "banorte",
+        "n": "<5",
+        "mediana_dominios": null,
+        "mediana_duracion_dias": null
+      },
+      {
+        "marca": "bbva",
+        "n": "<5",
+        "mediana_dominios": null,
+        "mediana_duracion_dias": null
+      },
+      {
+        "marca": "coppel",
+        "n": "<5",
+        "mediana_dominios": null,
+        "mediana_duracion_dias": null
+      },
+      {
+        "marca": "gobmx",
+        "n": "<5",
+        "mediana_dominios": null,
+        "mediana_duracion_dias": null
+      },
+      {
+        "marca": "mercado-pago",
+        "n": "<5",
+        "mediana_dominios": null,
+        "mediana_duracion_dias": null
+      },
+      {
+        "marca": "santander",
+        "n": "<5",
+        "mediana_dominios": null,
+        "mediana_duracion_dias": null
+      },
+      {
+        "marca": "scotiabank",
+        "n": "<5",
+        "mediana_dominios": null,
+        "mediana_duracion_dias": null
+      },
+      {
+        "marca": "telmex",
+        "n": "<5",
+        "mediana_dominios": null,
+        "mediana_duracion_dias": null
+      }
+    ],
+    "componente_mayor": "<5",
+    "excluidos_por_revision": 0,
+    "revisado_a_mano": false
+  },
+  "consulta_2": {
+    "tiempos": [
+      {
+        "t": "2026-12-10",
+        "regimen": "r1",
+        "completa": true
+      },
+      {
+        "t": "2026-12-11",
+        "regimen": "r1",
+        "completa": true
+      },
+      {
+        "t": "2026-12-12",
+        "regimen": "r1",
+        "completa": true
+      },
+      {
+        "t": "2026-12-13",
+        "regimen": "r1",
+        "completa": true
+      },
+      {
+        "t": "2026-12-14",
+        "regimen": "r1",
+        "completa": true
+      },
+      {
+        "t": "2026-12-15",
+        "regimen": "r1",
+        "completa": true
+      },
+      {
+        "t": "2026-12-16",
+        "regimen": "r1",
+        "completa": true
+      },
+      {
+        "t": "2026-12-17",
+        "regimen": "r1",
+        "completa": true
+      }
+    ],
+    "series": [
+      {
+        "id": "gobmx",
+        "nombre": "gob.mx / CURP / RENAPO",
+        "puntos": [
+          37,
+          35,
+          34,
+          12,
+          17,
+          18,
+          25,
+          23
+        ]
+      },
+      {
+        "id": "bbva",
+        "nombre": "BBVA México",
+        "puntos": [
+          17,
+          25,
+          43,
+          14,
+          17,
+          8,
+          15,
+          17
+        ]
+      },
+      {
+        "id": "banorte",
+        "nombre": "Banorte",
+        "puntos": [
+          8,
+          12,
+          37,
+          5,
+          "<5",
+          15,
+          7,
+          8
+        ]
+      },
+      {
+        "id": "santander",
+        "nombre": "Santander México",
+        "puntos": [
+          49,
+          40,
+          32,
+          19,
+          20,
+          22,
+          11,
+          38
+        ]
+      },
+      {
+        "id": "banamex",
+        "nombre": "Banamex",
+        "puntos": [
+          5,
+          "<5",
+          "<5",
+          "<5",
+          "<5",
+          5,
+          33,
+          14
+        ]
+      },
+      {
+        "id": "hsbc",
+        "nombre": "HSBC México",
+        "puntos": [
+          6,
+          8,
+          "<5",
+          "<5",
+          8,
+          10,
+          5,
+          "<5"
+        ]
+      },
+      {
+        "id": "scotiabank",
+        "nombre": "Scotiabank México",
+        "puntos": [
+          11,
+          5,
+          8,
+          "<5",
+          10,
+          "<5",
+          8,
+          16
+        ]
+      },
+      {
+        "id": "coppel",
+        "nombre": "Coppel / BanCoppel",
+        "puntos": [
+          44,
+          51,
+          48,
+          43,
+          47,
+          47,
+          52,
+          71
+        ]
+      },
+      {
+        "id": "mercado-pago",
+        "nombre": "Mercado Pago / Mercado Libre",
+        "puntos": [
+          36,
+          30,
+          13,
+          19,
+          23,
+          23,
+          23,
+          27
+        ]
+      },
+      {
+        "id": "telmex",
+        "nombre": "Telmex",
+        "puntos": [
+          35,
+          47,
+          28,
+          71,
+          31,
+          38,
+          38,
+          25
+        ]
+      },
+      {
+        "id": "telcel",
+        "nombre": "Telcel",
+        "puntos": [
+          16,
+          22,
+          33,
+          15,
+          18,
+          17,
+          22,
+          26
+        ]
+      },
+      {
+        "id": "otras",
+        "nombre": "Otras marcas",
+        "puntos": [
+          14,
+          12,
+          18,
+          15,
+          10,
+          15,
+          9,
+          21
+        ]
+      }
+    ]
+  },
+  "consulta_3": [
+    {
+      "regimen": "r1",
+      "ca": "Amazon",
+      "senales": 23,
+      "entradas": 9119856,
+      "por_millon": 2.52
+    },
+    {
+      "regimen": "r1",
+      "ca": "DigiCert",
+      "senales": 47,
+      "entradas": 1877224,
+      "por_millon": 25.04
+    },
+    {
+      "regimen": "r1",
+      "ca": "GoDaddy",
+      "senales": 54,
+      "entradas": 8039320,
+      "por_millon": 6.72
+    },
+    {
+      "regimen": "r1",
+      "ca": "Google Trust Services",
+      "senales": 650,
+      "entradas": 39184643,
+      "por_millon": 16.59
+    },
+    {
+      "regimen": "r1",
+      "ca": "Let's Encrypt",
+      "senales": 2025,
+      "entradas": 75168390,
+      "por_millon": 26.94
+    },
+    {
+      "regimen": "r1",
+      "ca": "Microsoft",
+      "senales": 21,
+      "entradas": 1914336,
+      "por_millon": 10.97
+    },
+    {
+      "regimen": "r1",
+      "ca": "Sectigo",
+      "senales": 19,
+      "entradas": 711906,
+      "por_millon": 26.69
+    },
+    {
+      "regimen": "r1",
+      "ca": "SSL",
+      "senales": 28,
+      "entradas": 1463369,
+      "por_millon": 19.13
+    },
+    {
+      "regimen": "r1",
+      "ca": "ZeroSSL",
+      "senales": 21,
+      "entradas": 2106572,
+      "por_millon": 9.97
+    },
+    {
+      "regimen": "r1",
+      "ca": "Otras",
+      "senales": 10,
+      "entradas": 256461,
+      "por_millon": null
+    },
+    {
+      "regimen": "r1",
+      "ca": "sin_mapa",
+      "senales": 40,
+      "entradas": 0,
+      "por_millon": null
+    }
+  ],
+  "consulta_4": [
+    {
+      "dependencia": "AEROLÍNEA DEL ESTADO MEXICANO, S.A. DE C.V.",
+      "siglas": "AEM",
+      "subdominios": 0,
+      "contratos_ti": 8,
+      "proveedores_ti": 7,
+      "monto_ti_mxn": 55737040.95
+    },
+    {
+      "dependencia": "AGENCIA DE TRANSFORMACIÓN DIGITAL Y TELECOMUNICACIONES",
+      "siglas": "ATDT",
+      "subdominios": 453,
+      "contratos_ti": "<5",
+      "proveedores_ti": "<5",
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "AGENCIA FEDERAL DE AVIACION CIVIL",
+      "siglas": "AFAC",
+      "subdominios": "<5",
+      "contratos_ti": "<5",
+      "proveedores_ti": 0,
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "AGENCIA NACIONAL DE ADUANAS DE MÉXICO",
+      "siglas": "ANAM",
+      "subdominios": "<5",
+      "contratos_ti": 5,
+      "proveedores_ti": "<5",
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "AGENCIA NACIONAL DE SEGURIDAD INDUSTRIAL Y DE PROTECCION AL MEDIO AMBIENTE DEL SECTOR HIDROCARBUROS",
+      "siglas": "ASEA",
+      "subdominios": 12,
+      "contratos_ti": 13,
+      "proveedores_ti": 7,
+      "monto_ti_mxn": 5167531.07
+    },
+    {
+      "dependencia": "AGROASEMEX, S.A.",
+      "siglas": "AGROASEMEX",
+      "subdominios": "<5",
+      "contratos_ti": 52,
+      "proveedores_ti": 23,
+      "monto_ti_mxn": 48771239.3
+    },
+    {
+      "dependencia": "ARCHIVO GENERAL DE LA NACION",
+      "siglas": "AGN",
+      "subdominios": 11,
+      "contratos_ti": "<5",
+      "proveedores_ti": "<5",
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "AUTORIDAD EDUCATIVA FEDERAL EN LA CIUDAD DE MÉXICO",
+      "siglas": "AEFCM",
+      "subdominios": "<5",
+      "contratos_ti": 6,
+      "proveedores_ti": 5,
+      "monto_ti_mxn": 651713462.19
+    },
+    {
+      "dependencia": "BANCO NACIONAL DE COMERCIO EXTERIOR, S.N.C.",
+      "siglas": "BANCOMEXT",
+      "subdominios": "<5",
+      "contratos_ti": 57,
+      "proveedores_ti": 32,
+      "monto_ti_mxn": 327533984.57
+    },
+    {
+      "dependencia": "BANCO NACIONAL DE OBRAS Y SERVICIOS PUBLICOS, S.N.C.",
+      "siglas": "BANOBRAS",
+      "subdominios": "<5",
+      "contratos_ti": 36,
+      "proveedores_ti": 23,
+      "monto_ti_mxn": 1325844695.36
+    },
+    {
+      "dependencia": "CAMINOS Y PUENTES FEDERALES DE INGRESOS Y SERVICIOS CONEXOS",
+      "siglas": "CAPUFE",
+      "subdominios": "<5",
+      "contratos_ti": 54,
+      "proveedores_ti": 20,
+      "monto_ti_mxn": 207064745.7
+    },
+    {
+      "dependencia": "CENTRO NACIONAL DE CONTROL DE ENERGÍA",
+      "siglas": "CENACE",
+      "subdominios": 7,
+      "contratos_ti": 82,
+      "proveedores_ti": 30,
+      "monto_ti_mxn": 831707869.24
+    },
+    {
+      "dependencia": "CENTROS DE INTEGRACIÓN JUVENIL, A.C.",
+      "siglas": "CIJ",
+      "subdominios": 12,
+      "contratos_ti": 20,
+      "proveedores_ti": 7,
+      "monto_ti_mxn": 5046714.97
+    },
+    {
+      "dependencia": "COMISION EJECUTIVA DE ATENCION A VICTIMAS",
+      "siglas": "CEAV",
+      "subdominios": "<5",
+      "contratos_ti": 20,
+      "proveedores_ti": 7,
+      "monto_ti_mxn": 84291061.67
+    },
+    {
+      "dependencia": "COMISIÓN FEDERAL PARA LA PROTECCIÓN CONTRA RIESGOS SANITARIOS",
+      "siglas": "COFEPRIS",
+      "subdominios": "<5",
+      "contratos_ti": "<5",
+      "proveedores_ti": "<5",
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "COMISIÓN NACIONAL ANTIMONOPOLIO",
+      "siglas": "CNA",
+      "subdominios": "<5",
+      "contratos_ti": 42,
+      "proveedores_ti": 17,
+      "monto_ti_mxn": 25760116.73
+    },
+    {
+      "dependencia": "COMISION NACIONAL DE CULTURA FISICA Y DEPORTE",
+      "siglas": "CONADE",
+      "subdominios": "<5",
+      "contratos_ti": 11,
+      "proveedores_ti": 7,
+      "monto_ti_mxn": 784841584.78
+    },
+    {
+      "dependencia": "COMISION NACIONAL DE LIBROS DE TEXTO GRATUITOS",
+      "siglas": "CONALITEG",
+      "subdominios": "<5",
+      "contratos_ti": 33,
+      "proveedores_ti": 20,
+      "monto_ti_mxn": 26532950.87
+    },
+    {
+      "dependencia": "COMISION NACIONAL DE SEGUROS Y FIANZAS",
+      "siglas": "CNSF",
+      "subdominios": "<5",
+      "contratos_ti": 56,
+      "proveedores_ti": 23,
+      "monto_ti_mxn": 127602621.29
+    },
+    {
+      "dependencia": "COMISION NACIONAL DE VIVIENDA",
+      "siglas": "CONAVI",
+      "subdominios": "<5",
+      "contratos_ti": 6,
+      "proveedores_ti": "<5",
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "COMISION NACIONAL DEL AGUA",
+      "siglas": "CONAGUA",
+      "subdominios": 7,
+      "contratos_ti": 25,
+      "proveedores_ti": 14,
+      "monto_ti_mxn": 803484644.23
+    },
+    {
+      "dependencia": "COMISION NACIONAL DEL SISTEMA DE AHORRO PARA EL RETIRO",
+      "siglas": "CONSAR",
+      "subdominios": "<5",
+      "contratos_ti": 57,
+      "proveedores_ti": 24,
+      "monto_ti_mxn": 212263273.7
+    },
+    {
+      "dependencia": "COMISION NACIONAL PARA LA MEJORA CONTINUA DE LA EDUCACION",
+      "siglas": "MEJOREDU",
+      "subdominios": "<5",
+      "contratos_ti": 15,
+      "proveedores_ti": 11,
+      "monto_ti_mxn": 14038033.33
+    },
+    {
+      "dependencia": "COMISION NACIONAL PARA LA PROTECCION Y DEFENSA DE LOS USUARIOS DE SERVICIOS FINANCIEROS",
+      "siglas": "CONDUSEF",
+      "subdominios": "<5",
+      "contratos_ti": 31,
+      "proveedores_ti": 16,
+      "monto_ti_mxn": 81247940.06
+    },
+    {
+      "dependencia": "COMPAÑÍA OPERADORA DEL CENTRO CULTURAL Y TURISTICO DE TIJUANA, S.A. DE C.V.",
+      "siglas": "CECUT",
+      "subdominios": 31,
+      "contratos_ti": 21,
+      "proveedores_ti": "<5",
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "CONSEJERIA JURIDICA DEL EJECUTIVO FEDERAL",
+      "siglas": "CJEF",
+      "subdominios": 7,
+      "contratos_ti": 8,
+      "proveedores_ti": "<5",
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "FIDEICOMISO DE LOS SISTEMAS NORMALIZADO DE COMPETENCIA LABORAL Y DE CERTIFICACION DE COMPETENCIA LABORAL",
+      "siglas": "CONOCER",
+      "subdominios": "<5",
+      "contratos_ti": 25,
+      "proveedores_ti": 12,
+      "monto_ti_mxn": 42028506.58
+    },
+    {
+      "dependencia": "FIDEICOMISO FONDO NACIONAL DE FOMENTO EJIDAL",
+      "siglas": "FIFONAFE",
+      "subdominios": "<5",
+      "contratos_ti": 7,
+      "proveedores_ti": 5,
+      "monto_ti_mxn": 3599150.0
+    },
+    {
+      "dependencia": "FINANCIERA NACIONAL DE DESARROLLO AGROPECUARIO, RURAL, FORESTAL Y PESQUERO",
+      "siglas": "FND",
+      "subdominios": "<5",
+      "contratos_ti": "<5",
+      "proveedores_ti": "<5",
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "FONDO DE GARANTIA Y FOMENTO PARA LA AGRICULTURA, GANADERIA Y AVICULTURA",
+      "siglas": "FIRA",
+      "subdominios": "<5",
+      "contratos_ti": 54,
+      "proveedores_ti": 26,
+      "monto_ti_mxn": 445681450.21
+    },
+    {
+      "dependencia": "FONDO NACIONAL DE FOMENTO AL TURISMO",
+      "siglas": "FONATUR",
+      "subdominios": 6,
+      "contratos_ti": 9,
+      "proveedores_ti": 5,
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "HOSPITAL GENERAL DE MÉXICO \"DR. EDUARDO LICEAGA\"",
+      "siglas": "HGM",
+      "subdominios": 5,
+      "contratos_ti": 8,
+      "proveedores_ti": "<5",
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "IMPRESORA Y ENCUADERNADORA PROGRESO, S.A. DE C.V.",
+      "siglas": "IEPSA",
+      "subdominios": 10,
+      "contratos_ti": 14,
+      "proveedores_ti": 9,
+      "monto_ti_mxn": 9748774.87
+    },
+    {
+      "dependencia": "INSTITUTO DE SEGURIDAD Y SERVICIOS SOCIALES DE LOS TRABAJADORES DEL ESTADO",
+      "siglas": "ISSSTE",
+      "subdominios": "<5",
+      "contratos_ti": 92,
+      "proveedores_ti": 44,
+      "monto_ti_mxn": 4326582410.8
+    },
+    {
+      "dependencia": "INSTITUTO MEXICANO DE CINEMATOGRAFIA",
+      "siglas": "IMCINE",
+      "subdominios": 9,
+      "contratos_ti": 17,
+      "proveedores_ti": 10,
+      "monto_ti_mxn": 13220315.94
+    },
+    {
+      "dependencia": "INSTITUTO MEXICANO DE LA PROPIEDAD INDUSTRIAL",
+      "siglas": "IMPI",
+      "subdominios": "<5",
+      "contratos_ti": 55,
+      "proveedores_ti": 24,
+      "monto_ti_mxn": 315124450.6
+    },
+    {
+      "dependencia": "INSTITUTO MEXICANO DEL SEGURO SOCIAL",
+      "siglas": "IMSS",
+      "subdominios": "<5",
+      "contratos_ti": 196,
+      "proveedores_ti": 68,
+      "monto_ti_mxn": 7953776779.71
+    },
+    {
+      "dependencia": "INSTITUTO NACIONAL DE ANTROPOLOGIA E HISTORIA",
+      "siglas": "INAH",
+      "subdominios": 79,
+      "contratos_ti": 7,
+      "proveedores_ti": 6,
+      "monto_ti_mxn": 32604277.63
+    },
+    {
+      "dependencia": "INSTITUTO NACIONAL DE BELLAS ARTES Y LITERATURA",
+      "siglas": "INBAL",
+      "subdominios": 189,
+      "contratos_ti": 29,
+      "proveedores_ti": 6,
+      "monto_ti_mxn": 39377616.2
+    },
+    {
+      "dependencia": "INSTITUTO NACIONAL DE CANCEROLOGÍA",
+      "siglas": "INCAN",
+      "subdominios": "<5",
+      "contratos_ti": 12,
+      "proveedores_ti": "<5",
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "INSTITUTO NACIONAL DE ENFERMEDADES RESPIRATORIAS ISMAEL COSÍO VILLEGAS",
+      "siglas": "INER",
+      "subdominios": "<5",
+      "contratos_ti": 17,
+      "proveedores_ti": 11,
+      "monto_ti_mxn": 11433065.95
+    },
+    {
+      "dependencia": "INSTITUTO NACIONAL DE INVESTIGACIONES FORESTALES, AGRICOLAS Y PECUARIAS",
+      "siglas": "INIFAP",
+      "subdominios": 17,
+      "contratos_ti": 16,
+      "proveedores_ti": 9,
+      "monto_ti_mxn": 66975089.11
+    },
+    {
+      "dependencia": "INSTITUTO NACIONAL DE INVESTIGACIONES NUCLEARES",
+      "siglas": "ININ",
+      "subdominios": "<5",
+      "contratos_ti": "<5",
+      "proveedores_ti": "<5",
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "INSTITUTO NACIONAL DE LA ECONOMIA SOCIAL",
+      "siglas": "INAES",
+      "subdominios": "<5",
+      "contratos_ti": 7,
+      "proveedores_ti": "<5",
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "INSTITUTO NACIONAL DE LENGUAS INDIGENAS",
+      "siglas": "INALI",
+      "subdominios": 5,
+      "contratos_ti": 13,
+      "proveedores_ti": 10,
+      "monto_ti_mxn": 8218161.23
+    },
+    {
+      "dependencia": "INSTITUTO NACIONAL DE MIGRACION",
+      "siglas": "INM",
+      "subdominios": "<5",
+      "contratos_ti": 8,
+      "proveedores_ti": 5,
+      "monto_ti_mxn": 743979052.98
+    },
+    {
+      "dependencia": "INSTITUTO NACIONAL DE PSIQUIATRÍA RAMÓN DE LA FUENTE MUÑIZ",
+      "siglas": "INPSIQ",
+      "subdominios": 15,
+      "contratos_ti": 53,
+      "proveedores_ti": 15,
+      "monto_ti_mxn": 33536729.98
+    },
+    {
+      "dependencia": "INSTITUTO NACIONAL DE REHABILITACIÓN LUIS GUILLERMO IBARRA IBARRA",
+      "siglas": "INR",
+      "subdominios": "<5",
+      "contratos_ti": 9,
+      "proveedores_ti": 5,
+      "monto_ti_mxn": 14682493.46
+    },
+    {
+      "dependencia": "INSTITUTO NACIONAL PARA LA EDUCACION DE LOS ADULTOS",
+      "siglas": "INEA",
+      "subdominios": "<5",
+      "contratos_ti": 13,
+      "proveedores_ti": 8,
+      "monto_ti_mxn": 10309212.73
+    },
+    {
+      "dependencia": "LABORATORIOS DE BIOLÓGICOS Y REACTIVOS DE MÉXICO, S.A. DE C.V.",
+      "siglas": "BIRMEX",
+      "subdominios": 9,
+      "contratos_ti": 9,
+      "proveedores_ti": 7,
+      "monto_ti_mxn": 72160114.66
+    },
+    {
+      "dependencia": "NACIONAL FINANCIERA, S.N.C.",
+      "siglas": "NAFIN",
+      "subdominios": 5,
+      "contratos_ti": 102,
+      "proveedores_ti": 40,
+      "monto_ti_mxn": 411212258.91
+    },
+    {
+      "dependencia": "OFICINA DE LA PRESIDENCIA DE LA REPUBLICA",
+      "siglas": "PR",
+      "subdominios": 18,
+      "contratos_ti": 9,
+      "proveedores_ti": 5,
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "ORGANISMO PROMOTOR DE INVERSIONES EN TELECOMUNICACIONES (SICT)",
+      "siglas": "PROMTEL",
+      "subdominios": "<5",
+      "contratos_ti": 8,
+      "proveedores_ti": "<5",
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "PROCURADURIA AGRARIA",
+      "siglas": "PA",
+      "subdominios": 5,
+      "contratos_ti": 15,
+      "proveedores_ti": 8,
+      "monto_ti_mxn": 23441553.06
+    },
+    {
+      "dependencia": "PROCURADURIA FEDERAL DE PROTECCION AL AMBIENTE",
+      "siglas": "PROFEPA",
+      "subdominios": "<5",
+      "contratos_ti": 7,
+      "proveedores_ti": 5,
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "REGISTRO AGRARIO NACIONAL",
+      "siglas": "RAN",
+      "subdominios": 5,
+      "contratos_ti": 5,
+      "proveedores_ti": "<5",
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "SECRETARIA DE BIENESTAR",
+      "siglas": "BIENESTAR",
+      "subdominios": "<5",
+      "contratos_ti": 9,
+      "proveedores_ti": "<5",
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "SECRETARIA DE CULTURA",
+      "siglas": "CULTURA",
+      "subdominios": 34,
+      "contratos_ti": 17,
+      "proveedores_ti": 11,
+      "monto_ti_mxn": 128988075.5
+    },
+    {
+      "dependencia": "SECRETARIA DE EDUCACION PUBLICA",
+      "siglas": "SEP",
+      "subdominios": 46,
+      "contratos_ti": 27,
+      "proveedores_ti": 18,
+      "monto_ti_mxn": 1014982927.21
+    },
+    {
+      "dependencia": "SECRETARIA DE HACIENDA Y CREDITO PUBLICO",
+      "siglas": "SHCP",
+      "subdominios": 42,
+      "contratos_ti": 20,
+      "proveedores_ti": 11,
+      "monto_ti_mxn": 257526245.5
+    },
+    {
+      "dependencia": "SECRETARÍA DE LAS MUJERES (MUJERES)",
+      "siglas": "SEMUJERES",
+      "subdominios": 51,
+      "contratos_ti": 21,
+      "proveedores_ti": 12,
+      "monto_ti_mxn": 27257372.23
+    },
+    {
+      "dependencia": "SECRETARIA DE MARINA",
+      "siglas": "SEMAR",
+      "subdominios": "<5",
+      "contratos_ti": 189,
+      "proveedores_ti": 48,
+      "monto_ti_mxn": 377732586.86
+    },
+    {
+      "dependencia": "SECRETARIA DE MEDIO AMBIENTE Y RECURSOS NATURALES",
+      "siglas": "SEMARNAT",
+      "subdominios": "<5",
+      "contratos_ti": 29,
+      "proveedores_ti": 18,
+      "monto_ti_mxn": 98481312.49
+    },
+    {
+      "dependencia": "SECRETARIA DE SEGURIDAD Y PROTECCION CIUDADANA",
+      "siglas": "SSPC",
+      "subdominios": "<5",
+      "contratos_ti": 20,
+      "proveedores_ti": 12,
+      "monto_ti_mxn": 208952300.9
+    },
+    {
+      "dependencia": "SECRETARIA DE TURISMO",
+      "siglas": "SECTUR",
+      "subdominios": "<5",
+      "contratos_ti": 20,
+      "proveedores_ti": 12,
+      "monto_ti_mxn": 58309885.29
+    },
+    {
+      "dependencia": "SECRETARIA DEL TRABAJO Y PREVISION SOCIAL",
+      "siglas": "STPS",
+      "subdominios": "<5",
+      "contratos_ti": 12,
+      "proveedores_ti": 5,
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "SERVICIO DE ADMINISTRACION TRIBUTARIA",
+      "siglas": "SAT",
+      "subdominios": 38,
+      "contratos_ti": 13,
+      "proveedores_ti": 6,
+      "monto_ti_mxn": 2427731902.79
+    },
+    {
+      "dependencia": "SERVICIO DE PROTECCION FEDERAL",
+      "siglas": "SPF",
+      "subdominios": "<5",
+      "contratos_ti": 14,
+      "proveedores_ti": 5,
+      "monto_ti_mxn": null
+    },
+    {
+      "dependencia": "SERVICIOS DE SALUD DEL INSTITUTO MEXICANO DEL SEGURO SOCIAL PARA EL BIENESTAR (IMSS-BIENESTAR)",
+      "siglas": "IMSS-BIENESTAR",
+      "subdominios": "<5",
+      "contratos_ti": 47,
+      "proveedores_ti": 20,
+      "monto_ti_mxn": 640529133.13
+    },
+    {
+      "dependencia": "SISTEMA PUBLICO DE RADIODIFUSION DEL ESTADO MEXICANO",
+      "siglas": "SPR",
+      "subdominios": "<5",
+      "contratos_ti": 31,
+      "proveedores_ti": 15,
+      "monto_ti_mxn": 38806881.55
+    },
+    {
+      "dependencia": "TRIBUNAL FEDERAL DE JUSTICIA ADMINISTRATIVA",
+      "siglas": "TFJA",
+      "subdominios": 98,
+      "contratos_ti": 58,
+      "proveedores_ti": 25,
+      "monto_ti_mxn": 127663920.96
+    },
+    {
+      "dependencia": "Dependencias sin dominio revisado",
+      "siglas": null,
+      "subdominios": null,
+      "contratos_ti": 3840,
+      "proveedores_ti": 852,
+      "monto_ti_mxn": 24790460266.13
+    },
+    {
+      "dependencia": "Sin dependencia asignada",
+      "siglas": null,
+      "subdominios": 9283,
+      "contratos_ti": 0,
+      "proveedores_ti": 0,
+      "monto_ti_mxn": null
+    }
+  ],
+  "consulta_5": [
+    {
+      "dependencia": "Nacional",
+      "conjunto": "ti",
+      "situacion": "definitivo",
+      "momento": "despues",
+      "contratos": 0,
+      "proveedores": 0,
+      "monto_mxn": null,
+      "proporcion_gasto_ti": null
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "ti",
+      "situacion": "definitivo",
+      "momento": "antes",
+      "contratos": 0,
+      "proveedores": 0,
+      "monto_mxn": null,
+      "proporcion_gasto_ti": null
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "ti",
+      "situacion": "definitivo",
+      "momento": "sin_fecha",
+      "contratos": 0,
+      "proveedores": 0,
+      "monto_mxn": null,
+      "proporcion_gasto_ti": null
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "ti",
+      "situacion": "presunto",
+      "momento": "despues",
+      "contratos": 0,
+      "proveedores": 0,
+      "monto_mxn": null,
+      "proporcion_gasto_ti": null
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "ti",
+      "situacion": "presunto",
+      "momento": "antes",
+      "contratos": 0,
+      "proveedores": 0,
+      "monto_mxn": null,
+      "proporcion_gasto_ti": null
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "ti",
+      "situacion": "presunto",
+      "momento": "sin_fecha",
+      "contratos": 0,
+      "proveedores": 0,
+      "monto_mxn": null,
+      "proporcion_gasto_ti": null
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "fuera_ti",
+      "situacion": "definitivo",
+      "momento": "despues",
+      "contratos": 0,
+      "proveedores": 0,
+      "monto_mxn": null,
+      "proporcion_gasto_ti": null
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "fuera_ti",
+      "situacion": "definitivo",
+      "momento": "antes",
+      "contratos": 13,
+      "proveedores": 9,
+      "monto_mxn": 200230526.18,
+      "proporcion_gasto_ti": null
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "fuera_ti",
+      "situacion": "definitivo",
+      "momento": "sin_fecha",
+      "contratos": 0,
+      "proveedores": 0,
+      "monto_mxn": null,
+      "proporcion_gasto_ti": null
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "fuera_ti",
+      "situacion": "presunto",
+      "momento": "despues",
+      "contratos": 23,
+      "proveedores": "<5",
+      "monto_mxn": null,
+      "proporcion_gasto_ti": null
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "fuera_ti",
+      "situacion": "presunto",
+      "momento": "antes",
+      "contratos": 31,
+      "proveedores": 13,
+      "monto_mxn": 72590905.62,
+      "proporcion_gasto_ti": null
+    },
+    {
+      "dependencia": "Nacional",
+      "conjunto": "fuera_ti",
+      "situacion": "presunto",
+      "momento": "sin_fecha",
+      "contratos": 0,
+      "proveedores": 0,
+      "monto_mxn": null,
+      "proporcion_gasto_ti": null
+    }
+  ],
+  "estados": {
+    "fuente_poblacion": "INEGI, Censo de Población y Vivienda 2020",
+    "filas": [
+      {
+        "cve": "01",
+        "nombre": "Aguascalientes",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "02",
+        "nombre": "Baja California",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "03",
+        "nombre": "Baja California Sur",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "04",
+        "nombre": "Campeche",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "05",
+        "nombre": "Coahuila",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "06",
+        "nombre": "Colima",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "07",
+        "nombre": "Chiapas",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "08",
+        "nombre": "Chihuahua",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "09",
+        "nombre": "Ciudad de México",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "10",
+        "nombre": "Durango",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "11",
+        "nombre": "Guanajuato",
+        "nivel1": "x",
+        "nivel2": 0,
+        "total": "x",
+        "por_100k": null
+      },
+      {
+        "cve": "12",
+        "nombre": "Guerrero",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "13",
+        "nombre": "Hidalgo",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "14",
+        "nombre": "Jalisco",
+        "nivel1": "<5",
+        "nivel2": 0,
+        "total": "<5",
+        "por_100k": null
+      },
+      {
+        "cve": "15",
+        "nombre": "Estado de México",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "16",
+        "nombre": "Michoacán",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "17",
+        "nombre": "Morelos",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "18",
+        "nombre": "Nayarit",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "19",
+        "nombre": "Nuevo León",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "20",
+        "nombre": "Oaxaca",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "21",
+        "nombre": "Puebla",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "22",
+        "nombre": "Querétaro",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "23",
+        "nombre": "Quintana Roo",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "24",
+        "nombre": "San Luis Potosí",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "25",
+        "nombre": "Sinaloa",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "26",
+        "nombre": "Sonora",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "27",
+        "nombre": "Tabasco",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "28",
+        "nombre": "Tamaulipas",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "29",
+        "nombre": "Tlaxcala",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "30",
+        "nombre": "Veracruz",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "31",
+        "nombre": "Yucatán",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      },
+      {
+        "cve": "32",
+        "nombre": "Zacatecas",
+        "nivel1": 0,
+        "nivel2": 0,
+        "total": 0,
+        "por_100k": 0.0
+      }
+    ],
+    "sin_estado": "x",
+    "por_servicio": [
+      {
+        "servicio": "predial",
+        "n": 0
+      },
+      {
+        "servicio": "tenencia",
+        "n": 0
+      },
+      {
+        "servicio": "placas",
+        "n": 0
+      },
+      {
+        "servicio": "licencia",
+        "n": 0
+      },
+      {
+        "servicio": "agua",
+        "n": 0
+      },
+      {
+        "servicio": "refrendo",
+        "n": 0
+      },
+      {
+        "servicio": "multas",
+        "n": 0
+      }
+    ],
+    "gobmx_estatal": [
+      {
+        "cve": "01",
+        "n": "<5"
+      },
+      {
+        "cve": "02",
+        "n": 5
+      },
+      {
+        "cve": "03",
+        "n": "<5"
+      },
+      {
+        "cve": "04",
+        "n": 31
+      },
+      {
+        "cve": "05",
+        "n": 7
+      },
+      {
+        "cve": "06",
+        "n": 22
+      },
+      {
+        "cve": "07",
+        "n": 197
+      },
+      {
+        "cve": "08",
+        "n": 11
+      },
+      {
+        "cve": "09",
+        "n": 234
+      },
+      {
+        "cve": "10",
+        "n": 18
+      },
+      {
+        "cve": "11",
+        "n": 47
+      },
+      {
+        "cve": "12",
+        "n": 0
+      },
+      {
+        "cve": "13",
+        "n": "<5"
+      },
+      {
+        "cve": "14",
+        "n": 43
+      },
+      {
+        "cve": "15",
+        "n": 85
+      },
+      {
+        "cve": "16",
+        "n": 21
+      },
+      {
+        "cve": "17",
+        "n": 15
+      },
+      {
+        "cve": "18",
+        "n": 39
+      },
+      {
+        "cve": "19",
+        "n": 7
+      },
+      {
+        "cve": "20",
+        "n": 0
+      },
+      {
+        "cve": "21",
+        "n": "<5"
+      },
+      {
+        "cve": "22",
+        "n": "<5"
+      },
+      {
+        "cve": "23",
+        "n": 78
+      },
+      {
+        "cve": "24",
+        "n": "<5"
+      },
+      {
+        "cve": "25",
+        "n": 10
+      },
+      {
+        "cve": "26",
+        "n": "<5"
+      },
+      {
+        "cve": "27",
+        "n": 22
+      },
+      {
+        "cve": "28",
+        "n": "<5"
+      },
+      {
+        "cve": "29",
+        "n": 6
+      },
+      {
+        "cve": "30",
+        "n": 25
+      },
+      {
+        "cve": "31",
+        "n": 14
+      },
+      {
+        "cve": "32",
+        "n": "<5"
+      }
+    ]
+  }
+}

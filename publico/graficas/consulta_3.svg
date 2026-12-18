@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="648pt" height="335.52pt" viewBox="0 0 648 335.52" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 335.52 
+L 648 335.52 
+L 648 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 143.464219 275.76 
+L 619.2 275.76 
+L 619.2 77.76 
+L 143.464219 77.76 
+L 143.464219 275.76 
+z
+" style="fill: none"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 143.464219 81.72 
+L 576.864844 81.72 
+L 576.864844 91.8 
+L 143.464219 91.8 
+z
+" clip-path="url(#pb0af813634)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 143.464219 99.72 
+L 572.842937 99.72 
+L 572.842937 109.8 
+L 143.464219 109.8 
+z
+" clip-path="url(#pb0af813634)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 143.464219 117.72 
+L 546.298356 117.72 
+L 546.298356 127.8 
+L 143.464219 127.8 
+z
+" clip-path="url(#pb0af813634)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 143.464219 135.72 
+L 451.22049 135.72 
+L 451.22049 145.8 
+L 143.464219 145.8 
+z
+" clip-path="url(#pb0af813634)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 143.464219 153.72 
+L 410.357922 153.72 
+L 410.357922 163.8 
+L 143.464219 163.8 
+z
+" clip-path="url(#pb0af813634)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_8">
+    <path d="M 143.464219 171.72 
+L 319.945468 171.72 
+L 319.945468 181.8 
+L 143.464219 181.8 
+z
+" clip-path="url(#pb0af813634)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_9">
+    <path d="M 143.464219 189.72 
+L 303.857843 189.72 
+L 303.857843 199.8 
+L 143.464219 199.8 
+z
+" clip-path="url(#pb0af813634)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_10">
+    <path d="M 143.464219 207.72 
+L 251.573061 207.72 
+L 251.573061 217.8 
+L 143.464219 217.8 
+z
+" clip-path="url(#pb0af813634)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_11">
+    <path d="M 143.464219 225.72 
+L 184.005034 225.72 
+L 184.005034 235.8 
+L 143.464219 235.8 
+z
+" clip-path="url(#pb0af813634)" style="fill: #257de0"/>
+   </g>
+   <g id="matplotlib.axis_1"/>
+   <g id="matplotlib.axis_2"/>
+   <g id="patch_12">
+    <path d="M 143.464219 275.76 
+L 143.464219 77.76 
+" style="fill: none; stroke: #c2c2c2; stroke-width: 0.75; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_1">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="580.864844" y="89.097891" transform="rotate(-0 580.864844 89.097891)">26.94</text>
+   </g>
+   <g id="text_2">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="576.842937" y="107.097891" transform="rotate(-0 576.842937 107.097891)">26.69</text>
+   </g>
+   <g id="text_3">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="550.298356" y="125.097891" transform="rotate(-0 550.298356 125.097891)">25.04</text>
+   </g>
+   <g id="text_4">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="455.22049" y="143.097891" transform="rotate(-0 455.22049 143.097891)">19.13</text>
+   </g>
+   <g id="text_5">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="414.357922" y="161.097891" transform="rotate(-0 414.357922 161.097891)">16.59</text>
+   </g>
+   <g id="text_6">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="323.945468" y="179.097891" transform="rotate(-0 323.945468 179.097891)">10.97</text>
+   </g>
+   <g id="text_7">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="307.857843" y="197.097891" transform="rotate(-0 307.857843 197.097891)">9.97</text>
+   </g>
+   <g id="text_8">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="255.573061" y="215.097891" transform="rotate(-0 255.573061 215.097891)">6.72</text>
+   </g>
+   <g id="text_9">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="188.005034" y="233.097891" transform="rotate(-0 188.005034 233.097891)">2.52</text>
+   </g>
+   <g id="text_10">
+    <text style="font-style: italic; font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="147.464219" y="251.098242" transform="rotate(-0 147.464219 251.098242)">sin tasa</text>
+   </g>
+   <g id="text_11">
+    <text style="font-style: italic; font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="147.464219" y="269.098242" transform="rotate(-0 147.464219 269.098242)">sin tasa</text>
+   </g>
+  </g>
+  <g id="text_12">
+   <text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="18" y="23.654258" transform="rotate(-0 18 23.654258)">Consulta 3. Certificados con señal por autoridad certificadora</text>
+  </g>
+  <g id="text_13">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="18" y="41.398242" transform="rotate(-0 18 41.398242)">Certificados con señal por cada millón de entradas de esa autoridad en los registros leídos.</text>
+  </g>
+  <g id="text_14">
+   <text style="font-size: 8px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="18" y="293.838437" transform="rotate(-0 18 293.838437)">La tasa refleja el volumen de emisión automática de cada autoridad, no su conducta.</text>
+  </g>
+  <g id="text_15">
+   <text style="font-size: 8px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="18" y="305.358437" transform="rotate(-0 18 305.358437)">«sin tasa»: pocas entradas leídas para calcularla, o varias autoridades juntas.</text>
+  </g>
+  <g id="text_16">
+   <text style="font-size: 8px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="18" y="316.718437" transform="rotate(-0 18 316.718437)">Fuente: agregados del proyecto, generados el 2026-12-18 (UTC).</text>
+  </g>
+  <g id="text_17">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="136.264219" y="89.097891" transform="rotate(-0 136.264219 89.097891)">Let's Encrypt</text>
+  </g>
+  <g id="text_18">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="136.264219" y="107.098242" transform="rotate(-0 136.264219 107.098242)">Sectigo</text>
+  </g>
+  <g id="text_19">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="136.264219" y="125.098242" transform="rotate(-0 136.264219 125.098242)">DigiCert</text>
+  </g>
+  <g id="text_20">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="136.264219" y="143.097891" transform="rotate(-0 136.264219 143.097891)">SSL</text>
+  </g>
+  <g id="text_21">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="136.264219" y="161.098242" transform="rotate(-0 136.264219 161.098242)">Google Trust Services</text>
+  </g>
+  <g id="text_22">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="136.264219" y="179.098242" transform="rotate(-0 136.264219 179.098242)">Microsoft</text>
+  </g>
+  <g id="text_23">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="136.264219" y="197.097891" transform="rotate(-0 136.264219 197.097891)">ZeroSSL</text>
+  </g>
+  <g id="text_24">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="136.264219" y="215.098242" transform="rotate(-0 136.264219 215.098242)">GoDaddy</text>
+  </g>
+  <g id="text_25">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="136.264219" y="233.097891" transform="rotate(-0 136.264219 233.097891)">Amazon</text>
+  </g>
+  <g id="text_26">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="136.264219" y="251.098242" transform="rotate(-0 136.264219 251.098242)">Otras (juntas)</text>
+  </g>
+  <g id="text_27">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="136.264219" y="269.278242" transform="rotate(-0 136.264219 269.278242)">Emisor sin nombre público</text>
+  </g>
+  <g id="text_28">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="143.464219" y="67.318242" transform="rotate(-0 143.464219 67.318242)">Régimen r1, desde el 10 dic</text>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="pb0af813634">
+   <rect x="143.464219" y="77.76" width="475.735781" height="198"/>
+  </clipPath>
+ </defs>
+</svg>

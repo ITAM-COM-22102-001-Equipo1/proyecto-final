@@ -7,7 +7,7 @@ Los comandos se corren desde la Mac (con la CLI `az`, instalada con `brew instal
 ## 1. Cuenta y suscripción
 
 - **Oferta:** Azure for Students. No pide tarjeta: verifica el estatus de estudiante con el correo del ITAM. Da US$100 de crédito por 12 meses (vence el 21-nov-2027).
-- **Cuando se acaba el crédito**, Azure deshabilita la suscripción y sus recursos; no cobra nada. Para seguir hay que pasar a pago por uso ([documentación](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/azurestudents-subscription-disabled)).
+- **Cuando se acaba el crédito**, Azure deshabilita la suscripción y sus recursos; no cobra nada. Para seguir hay que pasar a pago por uso ([documentación](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/azurestudents-subscription-disabled)). La del proyecto ya pasó: el 17-dic, `az rest` sobre la suscripción dio `quotaId` `PayAsYouGo_2014-09-01`, sin límite de gasto y habilitada. El nombre visible todavía dice «Azure for Students»; lo que cuenta es el `quotaId`.
 - **Regiones permitidas** (política "Allowed resource deployment regions" de la suscripción): `chilecentral`, `westus`, `brazilsouth`, `canadacentral` y `northcentralus`. México no está.
 - **Cuota:** 6 vCPU por región en total. Por familia, `standardBpsv2Family` tiene 10; las familias Epsv5/Epsv6 (ARM de memoria) tienen 0.
 

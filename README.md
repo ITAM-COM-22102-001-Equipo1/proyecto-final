@@ -16,19 +16,17 @@ Casi siempre que un sitio web estrena certificado (el candado del navegador), la
 
 Una **señal** dice que un nombre se parece al de una marca. No dice qué hay en el sitio ni acusa a nadie.
 
-- **No se perdió nada de lo revisado.** Al 10 de diciembre, un programa aparte había revisado 700,546,816 entradas de esos registros y no faltaba ninguna ([cobertura](pruebas/resultados/2026-12-10-0615Z-limpieza-stream.md)).
-- **Una sola llave inflaba el conteo.** El primer día medido, 357 de las 616 señales (58 %) lo eran solo porque compartían la misma llave criptográfica. Eso puede venir de un servicio de *hosting* y no de un solo autor. Por eso dejamos de contarlo como pista suficiente ([medición](pruebas/resultados/2026-12-10-senales-24h.md)).
+- **No se perdió nada de lo revisado.** Al 10 de diciembre, un programa aparte había revisado 700,546,816 entradas de esos registros y no faltaba ninguna ([cobertura](pruebas/resultados/2026-12-10-0615Z-limpieza-stream.md)). En los ocho días del análisis, del 10 al 17 de diciembre, revisó 292,225,024 y tampoco faltó ninguna ([consultas](pruebas/resultados/2026-12-18-consultas.md)).
+- **Una sola llave inflaba el conteo.** El primer día medido, 357 de las 616 señales (58 %) lo eran solo porque compartían la misma llave criptográfica. Eso puede venir de un servicio de *hosting* y no de un solo autor. Por eso dejamos de contarlo como pista suficiente ([medición](pruebas/resultados/2026-12-10-senales-24h.md)). En los ocho días del análisis pasó lo mismo: 4,096 de 7,113 filas (58 %) bajaron a mención por esa razón ([consultas](pruebas/resultados/2026-12-18-consultas.md)).
 
-<!-- RESUMEN-HALLAZGOS -->
-**Los seis hallazgos.** Las cifras son de una corrida de ensayo, del 10 al 14 de diciembre; se cambian por las de la corrida final.
+**Los seis hallazgos.** 
 
-1. [En cinco días contamos 1,126 nombres de sitio que se parecen a los de bancos, empresas y trámites que se usan en México](#hallazgo-1-en-cinco-días-contamos-1126-nombres-de-sitio-que-se-parecen-a-los-de-bancos-empresas-y-trámites-que-se-usan-en-méxico)
-2. [Con nuestras reglas encontramos 5 grupos de nombres parecidos que comparten piezas técnicas](#hallazgo-2-con-nuestras-reglas-encontramos-5-grupos-de-nombres-parecidos-que-comparten-piezas-técnicas)
+1. [En ocho días contamos 1,692 nombres de sitio que se parecen a los de bancos, empresas y trámites que se usan en México](#hallazgo-1-en-ocho-días-contamos-1692-nombres-de-sitio-que-se-parecen-a-los-de-bancos-empresas-y-trámites-que-se-usan-en-méxico)
+2. [Con nuestras reglas encontramos 7 grupos de nombres parecidos que comparten piezas técnicas](#hallazgo-2-con-nuestras-reglas-encontramos-7-grupos-de-nombres-parecidos-que-comparten-piezas-técnicas)
 3. [El candado del navegador no dice de quién es un sitio](#hallazgo-3-el-candado-del-navegador-no-dice-de-quién-es-un-sitio)
 4. [Contratar más tecnología no siempre viene con más direcciones web en el registro público](#hallazgo-4-contratar-más-tecnología-no-siempre-viene-con-más-direcciones-web-en-el-registro-público)
 5. [No encontramos contratos federales de tecnología con empresas que el SAT tenga como definitivas o presuntas en la lista 69-B](#hallazgo-5-no-encontramos-contratos-federales-de-tecnología-con-empresas-que-el-sat-tenga-como-definitivas-o-presuntas-en-la-lista-69-b)
-6. [Con nuestras reglas, a 1,121 de los 1,126 nombres parecidos no les encontramos un estado](#hallazgo-6-con-nuestras-reglas-a-1121-de-los-1126-nombres-parecidos-no-les-encontramos-un-estado)
-<!-- /RESUMEN-HALLAZGOS -->
+6. [Con nuestras reglas, casi ninguno de los 1,692 nombres parecidos apunta a un gobierno estatal](#hallazgo-6-con-nuestras-reglas-casi-ninguno-de-los-1692-nombres-parecidos-apunta-a-un-gobierno-estatal)
 
 > En noviembre de 2026 el proyecto cambió de stream: de GDELT y Bluesky a Certificate Transparency. La etapa 1 original quedó en la etiqueta [`entrega-1`](https://github.com/ITAM-COM-22102-001-Equipo1/proyecto-final/tree/entrega-1).
 
@@ -58,21 +56,21 @@ Una **señal** dice que un nombre se parece al de una marca. No dice qué hay en
 | 2 | Replicación y sharding | [sección 2.3](#23-replicación-y-sharding) | [Demostración con 2 réplicas](pruebas/resultados/2026-11-22-0049Z-sharding.md) |
 | 2 | Alta disponibilidad | [sección 2.4](#24-alta-disponibilidad) | [Caída de un nodo](pruebas/resultados/2026-11-22-0335Z-caida-nodo.md) |
 | 2 | Control de accesos | [sección 2.5](#25-control-de-accesos) | [7 pruebas en Cassandra](pruebas/resultados/2026-11-22-0406Z-roles.txt) y [11 en Neo4j](pruebas/resultados/2026-11-22-0018Z-neo4j-acceso.txt) |
-| 2 | Motor OLAP y procesamiento distribuido | [sección 2.6](#26-motor-olap-y-procesamiento-distribuido) y [sección 4.9](#49-qué-está-distribuido-y-qué-no) | [Una hora de ingesta real con Neo4j prendido](pruebas/resultados/2026-11-21-2146Z-capacidad-resumen.md) y un grafo sintético |
+| 2 | Motor OLAP y procesamiento distribuido | [sección 2.6](#26-motor-olap-y-procesamiento-distribuido) y [sección 4.9](#49-qué-está-distribuido-y-qué-no) | [Una hora de ingesta real con Neo4j prendido](pruebas/resultados/2026-11-21-2146Z-capacidad-resumen.md) y [la carga del grafo real y las cinco consultas, con la ingesta corriendo](pruebas/resultados/2026-12-18-0531Z-cargas-simultaneas.md) |
 | 2 | Justificación con el teorema CAP | [sección 2.7](#27-teorema-cap) | [`docs/arquitectura.md`](docs/arquitectura.md#7-teorema-cap) |
 | 2 | Diagramas y scripts | [sección 2.1](#21-vista-general) y [sección 2.8](#28-cómo-probarlo-en-una-mac) | [`infra/`](infra/), [`docs/arquitectura.md`](docs/arquitectura.md) |
 | 3 | Consumidor que inserta directo en la base de ingesta | [sección 3.1](#31-el-camino-de-un-evento) | [`consumidor.py`](ingesta/consumidor.py), [`store.py`](ingesta/store.py) |
 | 3 | Consultas puntuales de baja latencia | [sección 3.4](#34-las-tres-consultas-puntuales) | [Percentiles de 3,000 lecturas](pruebas/resultados/2026-12-10-0524Z-latencia-puntual.md) |
-| 3 | Recibir el volumen sin perder mensajes | [sección 3.3](#33-cómo-sabemos-que-no-falta-nada) | [0 faltantes al 10-dic](pruebas/resultados/2026-12-10-0615Z-limpieza-stream.md) |
+| 3 | Recibir el volumen sin perder mensajes | [sección 3.3](#33-cómo-sabemos-que-no-falta-nada) | [0 faltantes al 10-dic](pruebas/resultados/2026-12-10-0615Z-limpieza-stream.md) y [0 en los ocho días del análisis](pruebas/resultados/2026-12-18-consultas.md) |
 | 3 | Pruebas de carga | [sección 3.5](#35-cuánto-volumen-aguanta) | [Una hora a ritmo real con dos logs](pruebas/resultados/2026-12-09-1643Z-capacidad-detector.md); la carga máxima no se midió |
 | 3 | Recuperarse solo ante fallas | [sección 3.2](#32-qué-pasa-cuando-algo-falla) y [sección 3.7](#37-las-pruebas-de-falla) | Muerte del consumidor en producción: [elephant](pruebas/resultados/2026-11-22-1732Z-caos-elephant2027h1.md) y [parcelyard](pruebas/resultados/2026-11-22-1736Z-caos-parcelyard2027h1.md) |
-| 4 | Limpieza | [sección 4.1](#41-limpieza-del-stream) a [sección 4.3](#43-las-fuentes-estáticas) | Reportes del [stream](pruebas/resultados/2026-12-10-0615Z-limpieza-stream.md) y de las [fuentes](pruebas/resultados/2026-12-10-0629Z-limpieza.md) |
+| 4 | Limpieza | [sección 4.1](#41-limpieza-del-stream) a [sección 4.3](#43-las-fuentes-estáticas) | Reportes del [stream](pruebas/resultados/2026-12-18-0542Z-limpieza-stream.md) y de las [fuentes](pruebas/resultados/2026-12-18-0530Z-limpieza.md), de la corrida final |
 | 4 | Cruce con datasets estáticos | [sección 4.4](#44-cruces) | [`dependencias_gobmx.csv`](datos/estaticos/dependencias_gobmx.csv), [`emisores.csv`](datos/estaticos/emisores.csv) |
-| 4 | Transformación con lógica de negocio | [sección 4.5](#45-reglas-de-negocio) a [sección 4.7](#47-candidatos-a-campaña-componentes-conexos-con-exclusiones) | [Carga del grafo](pruebas/resultados/2026-12-13-2140Z-carga-neo4j.md) |
-| 5 | Al menos 5 consultas complejas | [sección 5.2](#52-las-cinco-consultas) | [`consultas.cypher`](analisis/consultas.cypher), [`consultas.cql`](analisis/consultas.cql). Resultados de ensayo en los [hallazgos](#51-hallazgos); los finales, pendientes: 16-dic |
-| 5 | Trazabilidad de un dato | [sección 5.5](#55-trazabilidad-del-log-de-ct-al-json) | Pendiente, 16-dic. [El programa](analisis/trazabilidad.py) está listo y probado con [datos ficticios](pruebas/unit/test_trazabilidad.py) |
-| 5 | Hallazgos documentados y su impacto | [sección 5.1](#51-hallazgos) | Seis hallazgos, completos en [`docs/hallazgos/`](docs/hallazgos/). Las cifras son de ensayo; las finales, pendientes: 16-dic |
-| 5 | Gráficas | [sección 5.1](#51-hallazgos) | Pendiente, 16-dic. [El programa](analisis/graficas.py) las dibuja desde el archivo público |
+| 4 | Transformación con lógica de negocio | [sección 4.5](#45-reglas-de-negocio) a [sección 4.7](#47-candidatos-a-campaña-componentes-conexos-con-exclusiones) | [Carga del grafo](pruebas/resultados/2026-12-18-0531Z-carga-neo4j.md) |
+| 5 | Al menos 5 consultas complejas | [sección 5.2](#52-las-cinco-consultas) | [`consultas.cypher`](analisis/consultas.cypher), [`consultas.cql`](analisis/consultas.cql). Resultados en los [hallazgos](#51-hallazgos) y en [`agregados.json`](publico/agregados.json) ([sha256](publico/agregados.json.sha256)) |
+| 5 | Trazabilidad de un dato | [sección 5.5](#55-trazabilidad-del-log-de-ct-al-json) | [Un certificado de `gob.mx`, 6 de 6 pasos](pruebas/resultados/2026-12-18-trazabilidad.md) y [una señal, con la cadena recortada](pruebas/resultados/2026-12-18-trazabilidad-senal.md) |
+| 5 | Hallazgos documentados y su impacto | [sección 5.1](#51-hallazgos) | Seis hallazgos, completos en [`docs/hallazgos/`](docs/hallazgos/). Las cifras son de la corrida final del 18-dic, en [`agregados.json`](publico/agregados.json) ([sha256](publico/agregados.json.sha256)) |
+| 5 | Gráficas | [sección 5.1](#51-hallazgos) | Seis, en [`publico/graficas/`](publico/graficas/). [El programa](analisis/graficas.py) las dibuja desde el archivo público |
 
 ## Etapa 1. El stream
 
@@ -348,9 +346,9 @@ El usuario de fábrica (`cassandra`) está desactivado. En producción pasaron l
 ### 2.6 Motor OLAP y procesamiento distribuido
 
 - **El motor de análisis es Neo4j** Community 5.26 con GDS 2.13.15, fijado por checksum en la imagen. La pregunta principal es de conexiones: qué dominios comparten certificado o llave. Para eso sirve un grafo.
-- **Lo distribuido es la ingesta en Cassandra.** Ahí está el volumen: con el caudal medido son de 40.8 a 42.9 millones de filas al día. Neo4j corre en una sola instancia, porque el grafo es chico: 26,473 nodos en la [carga del 13-dic](pruebas/resultados/2026-12-13-2140Z-carga-neo4j.md). El desglose está en la [sección 4.9](#49-qué-está-distribuido-y-qué-no).
+- **Lo distribuido es la ingesta en Cassandra.** Ahí está el volumen: con el caudal medido son de 40.8 a 42.9 millones de filas al día. Neo4j corre en una sola instancia, porque el grafo es chico: 27,609 nodos en la [carga final del 18-dic](pruebas/resultados/2026-12-18-0531Z-carga-neo4j.md). El desglose está en la [sección 4.9](#49-qué-está-distribuido-y-qué-no).
 - **Por qué no Spark.** Un grafo de ese tamaño no necesita cómputo distribuido, y no agregamos piezas que no hacen falta.
-- **Cargas simultáneas: ingesta y análisis a la vez.** Se corrió una hora de ingesta real con Neo4j prendido y dos corridas de WCC sobre un grafo sintético. WCC es el algoritmo que junta en un grupo todo lo que está conectado. No hubo reinicios ni falta de memoria, y quedaron al menos 9,116 MB libres ([resultado](pruebas/resultados/2026-11-21-2146Z-capacidad-resumen.md)). La misma hora con el grafo y las consultas reales no se probó. <!-- MIE-CARGAS-SIMULTANEAS -->
+- **Cargas simultáneas: ingesta y análisis a la vez.** Se corrió una hora de ingesta real con Neo4j prendido y dos corridas de WCC sobre un grafo sintético. WCC es el algoritmo que junta en un grupo todo lo que está conectado. No hubo reinicios ni falta de memoria, y quedaron al menos 9,116 MB libres ([resultado](pruebas/resultados/2026-11-21-2146Z-capacidad-resumen.md)). En la corrida final, la carga del grafo real, las 37 pruebas de Neo4j y las cinco consultas corrieron junto a la ingesta, del 18-dic a las 05:31 a las 05:35 UTC. Hubo 0 reinicios, quedaron al menos 7,814 MB libres y el atraso de los consumidores no pasó del que ya traían en las dos horas anteriores ([resultado](pruebas/resultados/2026-12-18-0531Z-cargas-simultaneas.md)). Fueron unos tres minutos, no una hora.
 
 ### 2.7 Teorema CAP
 
@@ -367,11 +365,9 @@ La justificación completa, con la evidencia de cada mecanismo, está en [`docs/
 
 Requisitos: una Mac con Apple Silicon (es donde se probó), [uv](https://docs.astral.sh/uv/) y Docker Desktop prendido, con al menos 3 GB de memoria para Docker y el puerto 9042 libre. `uv` instala solo la versión de Python. Los comandos se corren desde la raíz del repo, recién clonado.
 
-<!-- MIE-CONTEO-PRUEBAS -->
-
 ```bash
 infra/generar_env.sh                                              # crea .env con contraseñas aleatorias
-uv run pytest                                                     # pruebas sin red ni bases de datos: 865 pasan (15-dic)
+uv run pytest                                                     # pruebas sin red ni bases de datos: 865 pasan (18-dic)
 docker compose up -d --build --wait --wait-timeout 300 cassandra  # Cassandra de desarrollo
 uv run --env-file .env python infra/init_db.py --rf 1 --ttl 7200 --gc-grace 3600  # roles, keyspace y tablas (solo en la Mac)
 uv run --env-file .env pytest -m 'not neo4j'                      # agrega las pruebas con Cassandra (las de Neo4j corren en la VM)
@@ -447,14 +443,15 @@ El consumidor no se califica a sí mismo. Otro proceso, el verificador ([`verifi
 
 Cada log se parte en *buckets*, grupos de 65,536 índices seguidos. Cuando el consumidor ya pasó de un bucket completo, el verificador cuenta cuántos de esos índices están en `entradas` y cuántos faltan.
 
-**Hubo una falsa alarma.** El primer bucket de cada log 2027h2 tardó más de 24 horas en llenarse. Cuando el verificador los contó, parte de sus filas ya había caducado, y 48,039 entradas salieron como faltantes. Los registros de los consumidores muestran que sí se leyeron, pero esos registros no están en el repo. Por eso esos dos buckets no entran al análisis, y tampoco están en los cortes de la tabla de abajo. La razón y el inicio real de cada uno están en [`inicios_buckets.yaml`](analisis/inicios_buckets.yaml) ([cambio en el código](https://github.com/ITAM-COM-22102-001-Equipo1/proyecto-final/commit/d6cf6c272cb3112301beb171592faeab442f31e0)).
+**Hubo una falsa alarma.** El primer bucket de cada log 2027h2 tardó más de 24 horas en llenarse. Cuando el verificador los contó, parte de sus filas ya había caducado, y 48,039 entradas salieron como faltantes. Los registros de los consumidores muestran que sí se leyeron completos y sin huecos ([conteo de los dos buckets](pruebas/resultados/2026-12-18-buckets-2027h2.md)). Aun así, esos dos buckets no entran al análisis, y tampoco están en los cortes de la tabla de abajo. La razón y el inicio real de cada uno están en [`inicios_buckets.yaml`](analisis/inicios_buckets.yaml) ([cambio en el código](https://github.com/ITAM-COM-22102-001-Equipo1/proyecto-final/commit/d6cf6c272cb3112301beb171592faeab442f31e0)).
 
 | Corte (UTC) | Buckets completos | Entradas esperadas | Faltantes | Evidencia |
 |---|---|---|---|---|
 | 22-nov, 04:06 | 155 | 10,059,520 | 0 | [conteo](pruebas/resultados/2026-11-22-0406Z-conteos-bucket.csv) |
 | 10-dic, 06:15 | 10,691 | 700,546,816 | 0 | [cobertura](pruebas/resultados/2026-12-10-0615Z-limpieza-stream.md) |
+| 18-dic, 05:34; solo la ventana del análisis, sin contar 2 buckets | 4,459 | 292,225,024 | 0 | [consultas](pruebas/resultados/2026-12-18-consultas.md) |
 
-<!-- MIE-COBERTURA-FINAL: agregar aquí arriba la fila del corte final -->
+La última fila no es un corte acumulado. Cuenta solo los buckets completos que empezaron dentro de la ventana del análisis, del 10-dic a las 00:00 al 18-dic a las 00:00 UTC, así que no se suma con las de arriba.
 
 El conteo tiene dos límites. Solo cubre `entradas`: las demás tablas dependen de que el bloque completo se confirme antes de mover el checkpoint. Y si un bucket caduca entero antes de contarse, el verificador avisa (`bucket_sin_filas`) pero no escribe una fila.
 
@@ -622,7 +619,7 @@ Esta etapa convierte dos tipos de datos en un solo grafo. Del stream salen los c
 | 5. Cruzar | Une dominio con dependencia, emisor con CA y proveedor con la 69-B | [`procesamiento/emisores.py`](procesamiento/emisores.py), [`procesamiento/estaticos.py`](procesamiento/estaticos.py) |
 | 6. Cargar el grafo | Escribe nodos y relaciones en Neo4j y lo deja en solo lectura | [`procesamiento/cargar_neo4j.py`](procesamiento/cargar_neo4j.py) |
 
-Reportes de limpieza: [stream](pruebas/resultados/2026-12-10-0615Z-limpieza-stream.md) y [fuentes estáticas](pruebas/resultados/2026-12-10-0629Z-limpieza.md), los dos del 10-dic. Solo traen conteos.
+Reportes de limpieza de la corrida final, del 18-dic: [stream](pruebas/resultados/2026-12-18-0542Z-limpieza-stream.md) y [fuentes estáticas](pruebas/resultados/2026-12-18-0530Z-limpieza.md). Los primeros, del 10-dic, se conservan: [stream](pruebas/resultados/2026-12-10-0615Z-limpieza-stream.md) y [fuentes](pruebas/resultados/2026-12-10-0629Z-limpieza.md). Solo traen conteos.
 
 ### 4.1 Limpieza del stream
 
@@ -635,19 +632,20 @@ Al leer la tabla se aplican cuatro reglas:
 - **Nombres.** Se quitan los SAN que no son un nombre DNS válido.
 - **Errores de lectura.** Un certificado que no se pudo interpretar no se pierde: queda en `entradas` con su contenido crudo y se cuenta aparte.
 
-La primera limpieza leyó todo lo que había en `senales` el 10-dic a las 06:15 UTC ([reporte](pruebas/resultados/2026-12-10-0615Z-limpieza-stream.md)): <!-- MIE-LIMPIEZA-STREAM -->
+La limpieza final leyó todo lo que había en `senales` el 18-dic a las 05:42 UTC, sin recortar a la ventana del análisis ([reporte](pruebas/resultados/2026-12-18-0542Z-limpieza-stream.md)). La primera, del 10-dic a las 06:15 UTC, había leído 803 filas ([reporte](pruebas/resultados/2026-12-10-0615Z-limpieza-stream.md)).
 
-| Medida | Valor |
-|---|---|
-| Filas leídas | 803 |
-| Señales / menciones | 354 / 449 |
-| Certificados distintos | 777 |
-| Duplicados juntados | 26 |
-| Filas con fechas inválidas | 0 |
-| Entradas esperadas en los logs, en buckets completos | 700,546,816 |
-| Entradas faltantes / con error de lectura | 0 / 0 |
+| Medida | 10-dic, 06:15 | 18-dic, 05:42 |
+|---|---|---|
+| Filas leídas | 803 | 13,588 |
+| Señales / menciones | 354 / 449, sin recuento | 3,327 / 10,261, ya con el recuento de la [sección 4.2](#42-el-recuento-una-llave-muy-compartida-no-es-evidencia) |
+| Certificados distintos | 777 | 13,052 |
+| Duplicados juntados | 26 | 536 |
+| Filas con fechas inválidas | 0 | 0 |
+| SAN descartados | 0 | 0 |
 
-Este corte es de las 06:15 y cuenta filas de `senales`. La medición de 24 horas de la sección 4.2 termina casi 11 horas después, por eso su total es mayor. Además cuenta otra cosa: pares de dominio y marca.
+El reporte del 18-dic también cuenta todos los buckets completos, y ahí salen 48,039 faltantes: son los dos buckets de la falsa alarma de la [sección 3.3](#33-cómo-sabemos-que-no-falta-nada). Dentro de la ventana del análisis faltan 0 de 292,225,024 entradas, con 0 errores de lectura.
+
+La carga del grafo lee solo la ventana, del 10-dic al 18-dic a las 00:00 UTC: 12,308 filas, de las que 3,006 quedan como señal después del recuento ([carga](pruebas/resultados/2026-12-18-0531Z-carga-neo4j.md)). La medición de 24 horas de la sección 4.2 cuenta otra cosa: pares de dominio y marca.
 
 ### 4.2 El recuento: una llave muy compartida no es evidencia
 
@@ -662,12 +660,12 @@ Las llaves se cuentan una sola vez, sobre lo leído y antes de bajar ninguna fil
 
 ### 4.3 Las fuentes estáticas
 
-Se bajaron el 10-dic a las 05:26 UTC de sus sitios oficiales, una por una y sin reintentos. El [manifiesto](datos/estaticos/descargas.json) guarda la dirección, los bytes, la fecha y el sha256 de cada archivo, y la limpieza no empieza si el hash no coincide. La medición de cada archivo está en [las notas de fuentes](docs/investigacion/2026-12-10-fuentes-etapa-4.md). <!-- MIE-FUENTES -->
+Para la corrida final se bajaron el 18-dic a las 05:29 UTC de sus sitios oficiales, una por una y sin reintentos. La primera descarga fue el 10-dic. El [manifiesto](datos/estaticos/descargas.json) guarda la dirección, los bytes, la fecha y el sha256 de cada archivo, y la limpieza no empieza si el hash no coincide. La medición de cada archivo de la primera descarga está en [las notas de fuentes](docs/investigacion/2026-12-10-fuentes-etapa-4.md). El censo y el directorio no cambiaron entre las dos: tienen el mismo hash.
 
 | Fuente | Filas | Codificación | Corte | Licencia o términos |
 |---|---|---|---|---|
-| [Lista 69-B del SAT](https://www.sat.gob.mx/minisitio/DatosAbiertos/contribuyentes_publicados.html) ([CSV](https://wu1agsprosta001.blob.core.windows.net/agsc-publicaciones/Datos_abiertos/Documents_AGAFF/Listado_completo_69-B.csv)) | 15,126 | cp1252, sin errores | 31-oct-2026, según el propio archivo | Datos abiertos del SAT |
-| [Contratos de CompraNet y ComprasMX](https://comprasmx.buengobierno.gob.mx/datos-abiertos), 2023 a 2026 | 169,831 + 146,522 + 129,236 + 96,426 | cp1252; entre 6 y 26 bytes ilegibles por archivo | Día de la descarga | Información pública de libre uso con cita de la fuente (LGTAIP, art. 3) |
+| [Lista 69-B del SAT](https://www.sat.gob.mx/minisitio/DatosAbiertos/contribuyentes_publicados.html) ([CSV](https://wu1agsprosta001.blob.core.windows.net/agsc-publicaciones/Datos_abiertos/Documents_AGAFF/Listado_completo_69-B.csv)) | 15,400 | cp1252, sin errores | 30-nov-2026, según el propio archivo | Datos abiertos del SAT |
+| [Contratos de CompraNet y ComprasMX](https://comprasmx.buengobierno.gob.mx/datos-abiertos), 2023 a 2026 | 169,835 + 146,524 + 129,328 + 98,742 | cp1252; entre 6 y 26 bytes ilegibles por archivo | Día de la descarga | Información pública de libre uso con cita de la fuente (LGTAIP, art. 3) |
 | [INEGI, Censo 2020](https://www.inegi.org.mx/programas/ccpv/2020/) ([tabulado](https://www.inegi.org.mx/contenidos/programas/ccpv/2020/tabulados/cpv2020_b_eum_01_poblacion.xlsx)) | 32 entidades | xlsx | 2020 | Términos de libre uso del INEGI |
 | [Directorio de gob.mx](https://www.gob.mx/gobierno/) | Solo los enlaces | JavaScript | Día de la descarga | No se republica |
 
@@ -676,21 +674,21 @@ Los cuatro archivos de contratos salen de la carpeta de descargas de ComprasMX; 
 **Lista 69-B.** El artículo 69-B del Código Fiscal permite al SAT publicar a los contribuyentes que presume que emiten comprobantes de operaciones que no existieron.
 
 - *Qué se usa:* el RFC, la situación y las fechas de publicación de cada etapa. El nombre no se guarda.
-- *Situaciones, de las 15,126 filas del archivo:* Definitivo 12,290; Sentencia Favorable 1,667; Presunto 829; Desvirtuado 340.
-- *Qué se quita:* 3,427 filas de personas físicas y 91 RFC que el SAT ya publica suprimidos. Quedan 11,608 personas morales.
+- *Situaciones, de las 15,400 filas del archivo:* Definitivo 12,340; Sentencia Favorable 1,689; Presunto 1,031; Desvirtuado 340.
+- *Qué se quita:* 3,495 filas de personas físicas y 91 RFC que el SAT ya publica suprimidos. Quedan 11,814 personas morales.
 
 **Contratos.** Cada archivo trae 73 columnas, dos de ellas con el nombre repetido.
 
 - *Qué se usa:* orden de gobierno, institución (clave, siglas y nombre), unidad compradora, partida, tipo de procedimiento, código, título, fechas de firma y de inicio, importe, moneda, RFC y nombre del proveedor.
-- *Qué se queda:* los contratos de la Administración Pública Federal (APF) que son de tecnologías de la información (TI): 5,832 en total.
+- *Qué se queda:* los contratos de la Administración Pública Federal (APF) que son de tecnologías de la información (TI): 5,857 en total.
 - *Repetidos:* si un código de contrato sale en dos archivos, gana el más reciente. No hubo ninguno.
 
 | Año del archivo | Contratos APF | De TI | Proporción |
 |---|---|---|---|
-| 2023 | 159,212 | 1,411 | 0.9 % |
-| 2024 | 136,759 | 1,234 | 0.9 % |
-| 2025 | 119,498 | 1,578 | 1.3 % |
-| 2026 | 89,151 | 1,609 | 1.8 % |
+| 2023 | 159,216 | 1,411 | 0.9 % |
+| 2024 | 136,761 | 1,234 | 0.9 % |
+| 2025 | 119,539 | 1,579 | 1.3 % |
+| 2026 | 90,773 | 1,633 | 1.8 % |
 
 **Población.** Es la fila «Población, Total» de cada entidad, transcrita a [`poblacion_censo2020.csv`](datos/estaticos/poblacion_censo2020.csv). Las 32 suman 126,014,024, igual que la fila nacional del INEGI.
 
@@ -700,21 +698,19 @@ Los cuatro archivos de contratos salen de la carpeta de descargas de ComprasMX; 
 
 | Cruce | Regla | Resultado |
 |---|---|---|
-| Dominio `gob.mx` → dependencia | Mismo dominio registrado, confirmado a mano | [`dependencias_gobmx.csv`](datos/estaticos/dependencias_gobmx.csv): 1,814 dominios, 103 revisados (72 federales y 31 estatales). En el grafo (`OPERA`): pendiente, 16-dic |
+| Dominio `gob.mx` → dependencia | Mismo dominio registrado, confirmado a mano | [`dependencias_gobmx.csv`](datos/estaticos/dependencias_gobmx.csv): 1,814 dominios, 103 revisados (72 federales y 31 estatales). En el grafo, 103 relaciones `OPERA`, una por dominio revisado ([carga](pruebas/resultados/2026-12-18-0531Z-carga-neo4j.md)) |
 | Emisor del certificado → CA | Mismo nombre del emisor | [`emisores.csv`](datos/estaticos/emisores.csv): 205 emisores que corresponden a 60 CA |
-| Proveedor → 69-B | Mismo RFC, exacto. Nunca por nombre, para no confundir homónimos | Al 10-dic, 0 proveedores definitivos con contratos de TI y 9 con contratos fuera de TI ([conteo](pruebas/resultados/2026-12-10-0629Z-limpieza-d40.md)). Los presuntos se contaron en la corrida de ensayo: [hallazgo 5](#51-hallazgos) |
-| Señal → estado | El nombre imita el portal de un estado, o trae el estado y un servicio estatal ([`estados.yaml`](datos/estaticos/estados.yaml)) | Pendiente, 16-dic |
-| Estado → habitantes | Misma clave INEGI; da la tasa por cada 100,000 habitantes | Pendiente, 16-dic |
-
-<!-- MIE-CRUCES: llenar OPERA, estado y tasa -->
+| Proveedor → 69-B | Mismo RFC, exacto. Nunca por nombre, para no confundir homónimos | En la corrida final, 0 contratos de TI con proveedores definitivos o presuntos. Fuera de TI, 9 proveedores definitivos con 13 contratos, todos anteriores a su publicación como definitivos; y de los presuntos, 31 contratos antes de la presunción y 23 después ([consultas](pruebas/resultados/2026-12-18-consultas.md), [hallazgo 5](#51-hallazgos)) |
+| Señal → estado | El nombre imita el portal de un estado, o trae el estado y un servicio estatal ([`estados.yaml`](datos/estaticos/estados.yaml)) | Solo Guanajuato y Jalisco, los dos por imitar el portal estatal. Jalisco tiene menos de 5; Guanajuato se oculta para que no se despeje Jalisco. Ninguna señal trae un servicio estatal ([sección 5.3](#53-mapa-por-estado)) |
+| Estado → habitantes | Misma clave INEGI; da la tasa por cada 100,000 habitantes | Las 32 entidades cruzan. Las 30 sin señales dan 0; la tasa de Guanajuato y Jalisco no se publica, porque su conteo está oculto o es menor que 5 |
 
 Los 103 dominios revisados concentran 1,600 de los 6,898 certificados de ese catálogo (23.2 %). El resto son sobre todo municipios y organismos sin revisar. Salen juntos como «Sin dependencia asignada», nunca repartidos por adivinanza. La hoja de revisión está en [`docs/revision/`](docs/revision/2026-12-13-catalogo-gobmx.md).
 
 ### 4.5 Reglas de negocio
 
 - **Contrato de TI.** Tiene una de 8 partidas de gasto de TI **y** una palabra de TI en el título ([`contratos_ti.yaml`](datos/estaticos/contratos_ti.yaml)). La partida sola trae demasiado ruido.
-- **Fecha del contrato.** Es la de firma. Si viene vacía, es la de inicio: pasó en 1,059 de 5,832 contratos (18.2 %).
-- **Otra moneda.** Los contratos en dólares, euros o libras se cuentan, pero no se suman ni se convierten. Hay 576 en dólares.
+- **Fecha del contrato.** Es la de firma. Si viene vacía o ilegible, es la de inicio: pasó en 1,065 de 5,857 contratos (18.2 %).
+- **Otra moneda.** Los contratos en dólares, euros o libras se cuentan, pero no se suman ni se convierten. Hay 577 en dólares.
 - **Situación en la 69-B.** Si un RFC tiene alguna fila Desvirtuado o Sentencia Favorable, no cuenta. Definitivo y Presunto van siempre separados.
 - **Antes o después.** Un contrato es «después» si su fecha es igual o posterior a la fecha de listado. Para un Definitivo, esa fecha es la de su publicación como definitivo en el DOF o, si falta, en la página del SAT. Para un Presunto, la de su presunción.
 
@@ -740,21 +736,21 @@ flowchart LR
 
 `OPERA` es el puente entre las dos mitades: dice qué dependencia opera un dominio de `gob.mx`. Solo existe para las filas revisadas a mano. El grafo no conecta dominios con proveedores, porque CT no dice quién contrató un certificado.
 
-| Nodo | Se identifica por | Qué más guarda | Carga del 13-dic |
+| Nodo | Se identifica por | Qué más guarda | Carga final, 18-dic |
 |---|---|---|---|
-| `Dominio` | `nombre` | si tiene señal, si es de `gob.mx` | 5,942 |
-| `Certificado` | `tbs_sha256` | vigencia, tipo de validación, si es de una plataforma | 11,945 |
-| `CA` | `nombre` | | 17 |
-| `Marca` | `nombre` | | 20 |
-| `Llave` | `spki_sha256` | si la comparten más de 10 dominios con señal | 1,338 |
-| `Dependencia` | `clave` | siglas, nombre, orden de gobierno | 237 |
-| `Proveedor` | `rfc` | situación y fecha en la 69-B; nunca su nombre | 1,140 |
-| `Contrato` | `id` | importe, moneda, fecha, partidas | 5,832 |
+| `Dominio` | `nombre` | si tiene señal, si es de `gob.mx` | 5,858 |
+| `Certificado` | `tbs_sha256` | vigencia, tipo de validación, si es de una plataforma | 12,085 |
+| `CA` | `nombre` | | 19 |
+| `Marca` | `nombre` | | 21 |
+| `Llave` | `spki_sha256` | si la comparten más de 10 dominios con señal | 2,356 |
+| `Dependencia` | `clave` | siglas, nombre, orden de gobierno | 268 |
+| `Proveedor` | `rfc` | situación y fecha en la 69-B; nunca su nombre | 1,143 |
+| `Contrato` | `id` | importe, moneda, fecha, partidas | 5,857 |
 | `Lista69B` | `corte` | | 1 |
 
 Cada tipo de nodo tiene una restricción de unicidad en [`esquema.cypher`](infra/neo4j/esquema.cypher), así que un mismo dominio o contrato no puede quedar dos veces. Si ya hay un grafo cargado, la carga se detiene, salvo que se le pida reemplazarlo. Hay un nodo más, `Carga`, sin relaciones: guarda con qué archivos, reglas y ventana se cargó el grafo. Las consultas no corren si esa configuración no coincide con la suya.
 
-Los conteos son de la [carga del 13-dic a las 21:40 UTC](pruebas/resultados/2026-12-13-2140Z-carga-neo4j.md), que leyó 4,137 filas de `senales` con nivel señal y 14,129 filas de `gob_mx`. Es anterior al recuento y a la revisión de dependencias: por eso `OPERA` salió en 0. La carga final los reemplaza. <!-- MIE-GRAFO -->
+Los conteos son de la [carga final, del 18-dic a las 05:32 UTC](pruebas/resultados/2026-12-18-0531Z-carga-neo4j.md). Leyó 12,308 filas de `senales`, de las que 3,006 quedaron como señal después del recuento, y 16,471 filas de `gob_mx`. Con el nodo `Carga` son 27,609 nodos. Las relaciones más numerosas son `EN_CERT` (16,025), `EMITIDO_POR` (12,085), `DE` (5,857) y `GANO` (5,447); `OPERA` tiene 103, una por dominio revisado. La [carga del 13-dic](pruebas/resultados/2026-12-13-2140Z-carga-neo4j.md), anterior al recuento y a la revisión de dependencias, tenía 26,473 nodos y ningún `OPERA`.
 
 La carga manda lotes de 1,000 filas con `UNWIND` y `MERGE` (`CREATE` en `EN_69B`, que es una relación por fila). Al terminar, compara los nodos y relaciones que el servidor dice haber creado con los que se mandaron, y falla si no son iguales.
 
@@ -764,14 +760,14 @@ Para agrupar dominios se usa WCC (*weakly connected components*). El algoritmo p
 
 WCC es frágil: un solo certificado que sirva a muchos clientes une a cientos de dominios que no tienen nada que ver. Por eso tres tipos de certificado no unen a nadie, y una llave muy compartida tampoco:
 
-| Qué no une | Regla | En la limpieza del 10-dic |
+| Qué no une | Regla | En la limpieza final, 18-dic |
 |---|---|---|
-| Certificado de una plataforma de *hosting* | Alguno de sus nombres está en la lista de [126 plataformas](datos/estaticos/plataformas.txt) (Nowak et al., 2026) | 13 |
-| Certificado de una red de distribución de contenido | Alguno de sus nombres está en [`exclusiones_wcc.txt`](datos/estaticos/exclusiones_wcc.txt) | 0 |
-| Certificado de muchos clientes | Cubre más de 10 dominios distintos | menos de 5 |
-| Llave compartida | Aparece en más de 10 dominios con señal | la regla es posterior |
+| Certificado de una plataforma de *hosting* | Alguno de sus nombres está en la lista de [126 plataformas](datos/estaticos/plataformas.txt) (Nowak et al., 2026) | 248 certificados |
+| Certificado de una red de distribución de contenido | Alguno de sus nombres está en [`exclusiones_wcc.txt`](datos/estaticos/exclusiones_wcc.txt) | menos de 5 |
+| Certificado de muchos clientes | Cubre más de 10 dominios distintos | 141 certificados |
+| Llave compartida | Aparece en más de 10 dominios con señal | menos de 5 llaves |
 
-El caso que obligó a poner el tope por llave está medido. Sin él, el grupo más grande tenía 138 dominios, y 131 de ellos bajaban del umbral al quitar los puntos de la llave ([reporte](pruebas/resultados/2026-12-10-0615Z-limpieza-stream.md)). <!-- MIE-EXCLUSIONES -->
+El caso que obligó a poner el tope por llave está medido. Sin él, el grupo más grande tenía 138 dominios, y 131 de ellos bajaban del umbral al quitar los puntos de la llave ([reporte](pruebas/resultados/2026-12-10-0615Z-limpieza-stream.md)). En la limpieza final, la llave más compartida aparecía en 3,513 dominios con señal. Con el tope no une a nadie, y los 1,741 grupos que quedan tienen menos de 5 dominios con señal cada uno ([reporte](pruebas/resultados/2026-12-18-0542Z-limpieza-stream.md)). Esta limpieza lee todo `senales`, sin recortar a la ventana; los conteos de la ventana están en la [consulta 1](#consulta-1-candidatos-a-campaña).
 
 Si un grupo pasa de 200 dominios, el export se detiene hasta que alguien del equipo lo revise.
 
@@ -797,7 +793,7 @@ Neo4j se apaga al terminar porque comparte la VM con Cassandra. Tiene un límite
 | Limpieza, recuento y cruces | No | Un proceso de Python en la VM |
 | Grafo y WCC en Neo4j | No | Una sola instancia |
 
-No usamos Spark ni un clúster de Neo4j. La razón es el tamaño: el grafo del 13-dic tiene 26,473 nodos. <!-- MIE-GRAFO --> En una prueba con 50,000 nodos y 100,000 relaciones sintéticas (GDS las cuenta en los dos sentidos: 200,000), WCC tardó entre 30 y 109 ms ([uno](pruebas/resultados/2026-11-21-2146Z-capacidad-neo4j-min20.txt), [dos](pruebas/resultados/2026-11-21-2146Z-capacidad-neo4j-min40.txt)). La reducción grande ocurre antes, en la ingesta: de cientos de millones de entradas quedan unos miles de filas en `senales`.
+No usamos Spark ni un clúster de Neo4j. La razón es el tamaño: el grafo final, del 18-dic, tiene 27,609 nodos. En una prueba con 50,000 nodos y 100,000 relaciones sintéticas (GDS las cuenta en los dos sentidos: 200,000), WCC tardó entre 30 y 109 ms ([uno](pruebas/resultados/2026-11-21-2146Z-capacidad-neo4j-min20.txt), [dos](pruebas/resultados/2026-11-21-2146Z-capacidad-neo4j-min40.txt)). La reducción grande ocurre antes, en la ingesta: de cientos de millones de entradas quedan unos miles de filas en `senales`.
 
 Los 3 nodos de Cassandra corren en una sola VM. Con 3 réplicas en 3 nodos, cada nodo guarda todo. El reparto se ve aparte, en la demostración con 2 réplicas ([sección 2.3](#23-replicación-y-sharding)). La justificación completa está en [`docs/arquitectura.md`](docs/arquitectura.md#8-motor-olap-y-procesamiento-distribuido).
 
@@ -813,14 +809,14 @@ Los 3 nodos de Cassandra corren en una sola VM. Con 3 réplicas en 3 nodos, cada
 **Se guarda lo mínimo.** Cada dato personal que no hace falta se quita lo antes posible:
 
 - El RFC de una persona física tiene 13 caracteres y el de una empresa 12. Solo se conserva el que tiene la forma completa de empresa; cualquier otro se descarta.
-- Sus contratos siguen contando, pero sin RFC ni nombre, y el título se limpia de los dos. Fueron 408 de 5,832 (7.0 %).
+- Sus contratos siguen contando, pero sin RFC ni nombre, y el título se limpia de los dos. Fueron 410 de 5,857 (7.0 %).
 - El nombre del proveedor no entra al grafo. El RFC de las empresas sí, y solo vive en la VM.
 - Los archivos limpios no salen de la VM. Antes de copiar algo a otra máquina, una [revisión de fuga](analisis/fugas.py) busca RFC, nombres de proveedores y dominios con señal en los archivos del repo.
 - Ningún dominio con señal se publica ni se visita.
 
 ## Etapa 5. Análisis
 
-Cinco preguntas se contestan con los datos limpios de la etapa 4. El resultado es un solo archivo, `publico/agregados.json`, que solo trae conteos. El tablero y las gráficas leen ese archivo y nada más. <!-- MIE-JSON -->
+Cinco preguntas se contestan con los datos limpios de la etapa 4. El resultado es un solo archivo, [`publico/agregados.json`](publico/agregados.json), que solo trae conteos. El tablero y las gráficas leen ese archivo y nada más. El de la corrida final se generó el 18-dic a las 05:34 UTC con el código del commit [`c2ae808`](https://github.com/ITAM-COM-22102-001-Equipo1/proyecto-final/commit/c2ae808060ef0e0ed68a9a432c2f3100ec1832f4); su hash está en la [sección 5.7](#57-publicación-en-datos-méxico).
 
 ```mermaid
 flowchart LR
@@ -838,53 +834,50 @@ flowchart LR
 
 Cada hallazgo va en corto, con su gráfica y su impacto. La versión completa, en lenguaje llano y con su análisis técnico, está en [`docs/hallazgos/`](docs/hallazgos/). Los hallazgos 1, 2, 3 y 6 son del frente de suplantación de la [sección 1.1](#11-planteamiento); el 4, de la huella digital del Estado; el 5, de los proveedores de riesgo.
 
-<!-- HALLAZGOS -->
-> **Cifras preliminares.** Vienen de una corrida de ensayo, generada el 15 de diciembre de 2026 a las 07:11 UTC. Se van a reemplazar con las de la corrida final, del 16 de diciembre de 2026.
+#### Hallazgo 1. En ocho días contamos 1,692 nombres de sitio que se parecen a los de bancos, empresas y trámites que se usan en México
 
-#### Hallazgo 1. En cinco días contamos 1,126 nombres de sitio que se parecen a los de bancos, empresas y trámites que se usan en México
+Casi siempre que un sitio web saca o renueva el candado del navegador (su nombre técnico es *certificado*), su nombre queda anotado en un registro que cualquiera puede leer. Leímos parte de ese registro y, entre las anotaciones que empezaron a valer del 10 al 17 de diciembre de 2026, contamos 1,692 nombres que se parecen a los de marcas e instituciones que operan en México. Una dirección parecida puede confundirse con la buena. Pero un parecido es solo una pista: todavía no medimos cuántos de estos nombres imitan a una marca y cuántos se parecen por casualidad.
 
-Casi siempre que un sitio web saca o renueva el candado del navegador (su nombre técnico es *certificado*), su nombre queda anotado en un registro que cualquiera puede leer. Leímos parte de ese registro y, entre las anotaciones que empezaron a valer del 10 al 14 de diciembre de 2026, contamos 1,126 nombres que se parecen a los de marcas e instituciones que operan en México. Una dirección parecida puede confundirse con la buena. Pero un parecido es solo una pista: todavía no medimos cuántos de estos nombres imitan a una marca y cuántos se parecen por casualidad.
-
-<!-- GRAFICA consulta_2: ![Dominios con señal por marca y día](publico/graficas/consulta_2.svg) -->
+![Dominios con señal por marca y día](publico/graficas/consulta_2.svg)
 
 **Qué impacto tiene**
 
-El primer objetivo del proyecto era saber si el registro público de certificados alcanza para ver nombres parecidos a los de marcas e instituciones que operan en México. Alcanza: en cinco días dio material todos los días y para marcas de varios sectores, sin visitar un solo sitio. Todavía no sabemos qué parte de ese material vale la pena.
+El primer objetivo del proyecto era saber si el registro público de certificados alcanza para ver nombres parecidos a los de marcas e instituciones que operan en México. Alcanza: en ocho días dio material todos los días y para marcas de varios sectores, sin visitar un solo sitio. Todavía no sabemos qué parte de ese material vale la pena.
 
-- **Para el equipo de protección de marca de un banco, una tienda o una telefónica:** conviene incluir estos registros entre lo que se vigila, todos los días. Hubo nombres con señal los cinco, también el sábado y el domingo. Los datos no dicen que el fin de semana haya más.
+- **Para el equipo de protección de marca de un banco, una tienda o una telefónica:** conviene incluir estos registros entre lo que se vigila, todos los días. Hubo nombres con señal los ocho, también el sábado y el domingo. Los datos no dicen que el fin de semana haya más.
 - **Para atención a clientes:** nombres parecidos aparecen todos los días, y eso basta para dar un aviso sencillo: «escribe tú la dirección». La cuenta no mide el tamaño del problema, no da nombres ni dice qué sitio bloquear.
 - **Para nuestro método como servicio:** el siguiente gasto debe ser revisar a mano una muestra. Sin esa medida solo se puede ofrecer una lista de nombres por revisar.
 
 Completo, con la explicación llana y el análisis técnico: [`docs/hallazgos/1-nombres-parecidos.md`](docs/hallazgos/1-nombres-parecidos.md).
 
-#### Hallazgo 2. Con nuestras reglas encontramos 5 grupos de nombres parecidos que comparten piezas técnicas
+#### Hallazgo 2. Con nuestras reglas encontramos 7 grupos de nombres parecidos que comparten piezas técnicas
 
-Buscamos grupos de 3 o más nombres parecidos que compartieran piezas técnicas, como el mismo certificado o la misma llave digital, porque eso puede ser pista de un origen común. Salieron 5, de 3 o 4 nombres cada uno. Los pares no entran en esa cuenta. Nuestras reglas también dejan fuera las piezas que comparten muchos nombres, así que un grupo muy grande, unido por una sola pieza, no se vería aquí. El dato le sirve a quien atiende reportes: le dice qué nombres conviene revisar juntos.
+Buscamos grupos de 3 o más nombres parecidos que compartieran piezas técnicas, como el mismo certificado o la misma llave digital, porque eso puede ser pista de un origen común. Salieron 7, de 3 o 4 nombres cada uno. Los pares no entran en esa cuenta. Nuestras reglas también dejan fuera las piezas que comparten muchos nombres, así que un grupo muy grande, unido por una sola pieza, no se vería aquí. El dato le sirve a quien atiende reportes: le dice qué nombres conviene revisar juntos.
 
-<!-- GRAFICA consulta_1: ![Candidatos a campaña por rango de tamaño](publico/graficas/consulta_1.svg) -->
+![Candidatos a campaña por rango de tamaño](publico/graficas/consulta_1.svg)
 
 **Qué impacto tiene**
 
 El objetivo era saber si los dominios con señal se agrupan. Con certificado y llave como únicos lazos, y con nuestros topes, hallamos pocos grupos de 3 o más. No sabemos cuánto se debe a los topes.
 
-- **Para el equipo de respuesta de un banco o una plataforma de pagos:** agrupar puede ahorrar trabajo. Señala 3 o 4 nombres que conviene revisar juntos, y la revisión dirá si de verdad son un solo caso. Cinco días no bastan para decidir si hace falta una herramienta de redes.
+- **Para el equipo de respuesta de un banco o una plataforma de pagos:** agrupar puede ahorrar trabajo. Señala 3 o 4 nombres que conviene revisar juntos, y la revisión dirá si de verdad son un solo caso. Ocho días no bastan para decidir si hace falta una herramienta de redes.
 - **Para quien diseñe la siguiente versión del método:** hacen falta más lazos, como las fechas, el proveedor o el patrón del nombre, y medir cuánto cambia el resultado al mover el tope de 10.
-- **Para el proyecto:** Neo4j contesta la pregunta, y la respuesta es que, con estas reglas y en cinco días, vimos pocos lazos.
+- **Para el proyecto:** Neo4j contesta la pregunta, y la respuesta es que, con estas reglas y en ocho días, vimos pocos lazos.
 
 Completo, con la explicación llana y el análisis técnico: [`docs/hallazgos/2-grupos-chicos.md`](docs/hallazgos/2-grupos-chicos.md).
 
 #### Hallazgo 3. El candado del navegador no dice de quién es un sitio
 
-El candado quiere decir que nadie puede leer en el camino lo que escribes (la conexión va cifrada). No quiere decir que el sitio sea de quien aparenta ser. Cada candado queda anotado en un registro público, y de ahí sacamos los 1,126 nombres parecidos. Como un sitio puede sacar varios candados, contamos 1,881 para esos nombres. Let's Encrypt, un emisor gratuito y automático que también usan muchísimos sitios legítimos, dio 1,315 de ellos. Emitir mucho y en automático no quiere decir actuar mal.
+El candado quiere decir que nadie puede leer en el camino lo que escribes (la conexión va cifrada). No quiere decir que el sitio sea de quien aparenta ser. Cada candado queda anotado en un registro público, y de ahí sacamos los 1,692 nombres parecidos. Como un sitio puede sacar varios candados, contamos 2,938 para esos nombres. Let's Encrypt, un emisor gratuito y automático que también usan muchísimos sitios legítimos, dio 2,025 de ellos. Emitir mucho y en automático no quiere decir actuar mal.
 
-<!-- GRAFICA consulta_3: ![Certificados con señal por millón, por autoridad certificadora](publico/graficas/consulta_3.svg) -->
+![Certificados con señal por millón, por autoridad certificadora](publico/graficas/consulta_3.svg)
 
 **Qué impacto tiene**
 
-La tabla no sirve para calificar a ninguna autoridad. Que el candado no diga de quién es un sitio no lo demostramos nosotros: así funciona la validación más común, que solo comprueba quién controla la dirección. Nuestros datos ponen el ejemplo: 1,126 nombres parecidos a los de marcas conocidas tienen certificado, y no sabemos cuántos son legítimos.
+La tabla no sirve para calificar a ninguna autoridad. Que el candado no diga de quién es un sitio no lo demostramos nosotros: así funciona la validación más común, que solo comprueba quién controla la dirección. Nuestros datos ponen el ejemplo: 1,692 nombres parecidos a los de marcas conocidas tienen certificado, y no sabemos cuántos son legítimos.
 
 - **Para quien enseña seguridad digital:** conviene dejar de enseñar «busca el candado» como prueba de autenticidad. Lo que hay que revisar es la dirección completa.
-- **Para el equipo de protección de marca:** el emisor no sirve para decidir qué revisar primero. 1,315 de los 1,881 certificados con señal son de un solo emisor, pero varios pueden ser del mismo sitio.
+- **Para el equipo de protección de marca:** el emisor no sirve para decidir qué revisar primero. 2,025 de los 2,938 certificados con señal son de un solo emisor, pero varios pueden ser del mismo sitio.
 - **Para el equipo de seguridad de una empresa:** no conviene bloquear por autoridad. Bloquear Let's Encrypt dejaría fuera una parte enorme de la web legítima.
 - **Para nuestro método:** el emisor no debe sumar puntos en el detector. Quien tiene más certificados con señal también atiende a muchísimos sitios legítimos.
 
@@ -892,9 +885,9 @@ Completo, con la explicación llana y el análisis técnico: [`docs/hallazgos/3-
 
 #### Hallazgo 4. Contratar más tecnología no siempre viene con más direcciones web en el registro público
 
-Pusimos lado a lado dos cosas de las 71 dependencias federales cuyas direcciones ya revisamos; otras 166 siguen sin revisar. La primera es cuántas direcciones web sacaron o renovaron su candado del 21 de noviembre al 14 de diciembre de 2026. La segunda es cuánto contrató cada una en tecnología de 2023 a 2026. Algunas tienen mucho de una y poco de la otra, y otras tienen de las dos. Ninguna de las dos cifras, sola, dice cómo trabaja una dependencia en internet.
+Pusimos lado a lado dos cosas de las 71 dependencias federales cuyas direcciones ya revisamos; otras 166 siguen sin revisar. La primera es cuántas direcciones web sacaron o renovaron su candado del 21 de noviembre al 17 de diciembre de 2026. La segunda es cuánto contrató cada una en tecnología de 2023 a 2026. Algunas tienen mucho de una y poco de la otra, y otras tienen de las dos. Ninguna de las dos cifras, sola, dice cómo trabaja una dependencia en internet.
 
-<!-- GRAFICA consulta_4: ![Subdominios nuevos de gob.mx por dependencia](publico/graficas/consulta_4.svg) -->
+![Subdominios nuevos de gob.mx por dependencia](publico/graficas/consulta_4.svg)
 
 **Qué impacto tiene**
 
@@ -909,9 +902,9 @@ Completo, con la explicación llana y el análisis técnico: [`docs/hallazgos/4-
 
 #### Hallazgo 5. No encontramos contratos federales de tecnología con empresas que el SAT tenga como definitivas o presuntas en la lista 69-B
 
-La lista 69-B es donde el SAT publica a los contribuyentes cuyas facturas, según la autoridad, amparan operaciones que presume inexistentes (*presuntos*) o que no lograron desvirtuar esa presunción (*definitivos*). Se puede impugnar. La comparamos con los 5,837 contratos federales de tecnología de 2023 a 2026 y no hubo coincidencias con ninguno de los dos grupos. De esos contratos, 408 no se pudieron revisar, porque no traen el RFC de una empresa. La lista también incluye a empresas que ya aclararon su situación o ganaron en tribunales; a esas no las contamos.
+La lista 69-B es donde el SAT publica a los contribuyentes cuyas facturas, según la autoridad, amparan operaciones que presume inexistentes (*presuntos*) o que no lograron desvirtuar esa presunción (*definitivos*). Se puede impugnar. La comparamos con los 5,857 contratos federales de tecnología de 2023 a 2026 y no hubo coincidencias con ninguno de los dos grupos. De esos contratos, 410 no se pudieron revisar, porque no traen el RFC de una empresa. La lista también incluye a empresas que ya aclararon su situación o ganaron en tribunales; a esas no las contamos.
 
-<!-- GRAFICA consulta_5: ![Contratos con proveedores de la 69-B, por situación y momento](publico/graficas/consulta_5.svg) -->
+![Contratos con proveedores de la 69-B, por situación y momento](publico/graficas/consulta_5.svg)
 
 **Qué impacto tiene**
 
@@ -919,28 +912,27 @@ El tercer objetivo era saber qué parte del gasto en tecnología fue a proveedor
 
 - **Para un órgano interno de control o un área de compras:** conviene repetir la consulta mientras el contrato siga abierto. Revisar la lista solo el día del contrato no habría mostrado la resolución definitiva en ninguno de los 13 casos, aunque en alguno sí la presunción.
 - **Para el área de cumplimiento de una empresa privada:** vale lo mismo con sus proveedores. La lista cambia y la revisión tiene que repetirse.
-- **Para quien audita:** hay 22 contratos con fecha posterior a una presunción, un número que se puede revisar expediente por expediente en la fuente oficial. La presunción admite prueba en contrario, así que sirven como lista de lectura y no prueban nada por sí solos.
+- **Para quien audita:** hay 23 contratos con fecha posterior a una presunción, un número que se puede revisar expediente por expediente en la fuente oficial. La presunción admite prueba en contrario, así que sirven como lista de lectura y no prueban nada por sí solos.
 - **Para nuestro método como servicio:** estas fechas sugieren probar un aviso cuando cambia la situación de un proveedor, además de la revisión de un solo día. Todavía no lo hemos probado.
 
 Completo, con la explicación llana y el análisis técnico: [`docs/hallazgos/5-lista-69b.md`](docs/hallazgos/5-lista-69b.md).
 
-#### Hallazgo 6. Con nuestras reglas, a 1,121 de los 1,126 nombres parecidos no les encontramos un estado
+#### Hallazgo 6. Con nuestras reglas, casi ninguno de los 1,692 nombres parecidos apunta a un gobierno estatal
 
-Buscamos nombres parecidos al sitio de un gobierno estatal o a un trámite local, como la tenencia o el predial. Con nuestras reglas casi no encontramos: solo salieron Jalisco, con menos de 5, y Sinaloa, con menos de 5. Un nombre que junta un estado con un trámite, sin otra pista, no llega a contarse aquí. Lo decimos porque un cero se puede leer como «aquí no pasa nada», y eso no es lo que medimos.
+Buscamos nombres parecidos al sitio de un gobierno estatal o a un trámite local, como la tenencia o el predial. Con nuestras reglas casi no encontramos: solo salieron Guanajuato y Jalisco, los dos porque el nombre trae escrita la dirección oficial de su gobierno. Jalisco tiene menos de 5; el número de Guanajuato no se publica, porque con él se podría despejar el de Jalisco. Un nombre que junta un estado con un trámite, sin otra pista, no llega a contarse aquí. Lo decimos porque un cero se puede leer como «aquí no pasa nada», y eso no es lo que medimos.
 
-<!-- GRAFICA estados: ![Señales por cada 100 mil habitantes, por estado](publico/graficas/estados.svg) -->
+![Señales por cada 100 mil habitantes, por estado](publico/graficas/estados.svg)
 
 **Qué impacto tiene**
 
 El mapa debía mostrar a qué gobiernos estatales se parecen los nombres con señal. Con estas reglas y en esta ventana no da para un mapa, en parte porque el catálogo es sobre todo de marcas de alcance nacional.
 
-- **Para los gobiernos cuyo sitio se parece a alguno de estos nombres (Jalisco y Sinaloa):** son pocos nombres y se pueden revisar uno por uno. No dice nada malo de esos estados.
+- **Para los gobiernos cuyo sitio se parece a alguno de estos nombres (Guanajuato y Jalisco):** son pocos nombres y se pueden revisar uno por uno. No dice nada malo de esos estados.
 - **Para las secretarías de finanzas estatales:** conviene repetir la medición en la temporada de pago de cada estado. Este resultado no es razón para bajar la guardia.
 - **Para nuestro tablero:** el mapa no debe ser la pieza principal. Una frase y una lista lo explican mejor, y la capa de direcciones oficiales va en un mapa aparte, para que nadie lea una dirección oficial como si fuera una señal.
 - **Para el método:** conviene publicar cuántas menciones nombran un estado y un servicio. Hoy el JSON no lo trae, y es justo el dato que ayudaría a entender el cero.
 
 Completo, con la explicación llana y el análisis técnico: [`docs/hallazgos/6-estados.md`](docs/hallazgos/6-estados.md).
-<!-- /HALLAZGOS -->
 
 #### Qué midió la primera corrida, del 10 de diciembre
 
@@ -953,7 +945,7 @@ Antes de los seis hallazgos hubo una medición de 24 horas que cambió el métod
 
 ### 5.2 Las cinco consultas
 
-Los resultados están en los [hallazgos](#51-hallazgos). Al 15 de diciembre son de una corrida de ensayo; los finales salen de la corrida del 16. <!-- MIE-RESULTADOS-CONSULTAS -->
+Los resultados están en los [hallazgos](#51-hallazgos) y, con todas sus cifras ya suprimidas, en el [reporte de las consultas](pruebas/resultados/2026-12-18-consultas.md). Son de la corrida final, del 18-dic a las 05:34 UTC.
 
 Las preguntas están en [`analisis/preguntas.yaml`](analisis/preguntas.yaml). Las de Neo4j están en [`consultas.cypher`](analisis/consultas.cypher) y la de Cassandra en [`consultas.cql`](analisis/consultas.cql). El programa que las corre es [`consultas.py`](analisis/consultas.py). Cada una tiene una parte que calcula el motor y otra que calcula el programa:
 
@@ -965,7 +957,7 @@ Las preguntas están en [`analisis/preguntas.yaml`](analisis/preguntas.yaml). La
 | 4. Subdominios y contratos | Neo4j | Todo: subdominios, contratos, proveedores y monto por dependencia | Solo arma los renglones |
 | 5. Proveedores en la 69-B | Neo4j | Los contratos de TI, por situación y momento | Los contratos que no son de TI, desde el archivo limpio |
 
-Las consultas 1 a 3 y el mapa cubren la misma ventana: desde el 10-dic-2026 a las 00:00 UTC, el primer día completo con los cuatro logs y una sola versión del detector. A esa combinación le llamamos **régimen** y está en [`regimenes.yaml`](analisis/regimenes.yaml). La consulta 4 usa otra ventana, porque los certificados de `gob.mx` se guardan desde el 21-nov. La consulta 5 no usa el stream. <!-- MIE-VENTANA -->
+Las consultas 1 a 3 y el mapa cubren la misma ventana: desde el 10-dic-2026 a las 00:00 UTC, el primer día completo con los cuatro logs y una sola versión del detector. A esa combinación le llamamos **régimen** y está en [`regimenes.yaml`](analisis/regimenes.yaml). La consulta 4 usa otra ventana, porque los certificados de `gob.mx` se guardan desde el 21-nov. La consulta 5 no usa el stream. En la corrida final, las dos ventanas terminan el 18-dic a las 00:00 UTC: la de las señales tiene ocho días completos, del 10 al 17-dic, y la de `gob.mx` tiene 27.
 
 Ninguna consulta escribe. Si Neo4j no está en solo lectura, o si el grafo se cargó con otros archivos, otras reglas u otra ventana, el programa se detiene sin dar resultados.
 
@@ -979,7 +971,7 @@ Ninguna consulta escribe. Si Neo4j no está en solo lectura, o si el grafo se ca
 2. GDS corre WCC sobre esa copia y devuelve a qué grupo pertenece cada dominio. La copia se borra al terminar.
 3. El programa vuelve a pedir la marca y las fechas de cada dominio. Se queda con los grupos de 3 o más dominios con señal y los separa en rangos: 3-4, 5-9, 10-49, 50-199 y 200 o más.
 
-La duración es el número de días entre el primer y el último certificado del grupo, así que nunca puede ser mayor que la ventana. Si GDS fallara, hay un plan B en Python que encuentra los grupos con otro algoritmo (*union-find*). Una [prueba de integración](pruebas/integracion_neo4j/test_consultas_neo4j.py) compara los dos, grupo por grupo. <!-- MIE-PRUEBAS-NEO4J -->
+La duración es el número de días entre el primer y el último certificado del grupo, así que nunca puede ser mayor que la ventana. Si GDS fallara, hay un plan B en Python que encuentra los grupos con otro algoritmo (*union-find*). Una [prueba de integración](pruebas/integracion_neo4j/test_consultas_neo4j.py) compara los dos, grupo por grupo, sin tope por llave y con el tope de 10. En la corrida final coincidieron en las tres variantes de la prueba ([salida de las 37 pruebas de Neo4j](pruebas/resultados/2026-12-18-0531Z-pruebas-neo4j.txt)).
 
 <details>
 <summary>Texto completo de la consulta 1 (Cypher)</summary>
@@ -1100,7 +1092,7 @@ La gráfica y lo que dice están en el [hallazgo 1](#51-hallazgos).
 
 Un mismo certificado puede llegar a los dos operadores, Sectigo y Google, y a cada uno como precertificado y como final. Para no contarlo varias veces, el programa hace cuatro conteos por CA, uno por operador y por tipo, juntando los logs de 2027h1 y 2027h2. Se queda con el mayor. Con menos de 100,000 entradas no calcula la tasa.
 
-Es una aproximación. En una muestra del 15-dic contamos los certificados distintos de verdad: son entre 0.78 (GoDaddy) y 1.39 (DigiCert) por cada uno que cuenta el denominador. Más de 1 quiere decir que la tasa sale alta, y pasa en siete de las nueve CA medidas. También siete tienen menos de 40 certificados con señal, así que **el orden entre tasas parecidas no es firme**. La muestra es corta: cuatro horas y solo los logs 2027h1. El detalle por CA está en la [medición](pruebas/resultados/2026-12-15-0747Z-traslape-operadores.md). <!-- MIE-CONSULTA-3 -->
+Es una aproximación. En una muestra del 15-dic contamos los certificados distintos de verdad: son entre 0.78 (GoDaddy) y 1.39 (DigiCert) por cada uno que cuenta el denominador. Más de 1 quiere decir que la tasa sale alta, y pasa en siete de las nueve CA medidas. La muestra es corta: cuatro horas y solo los logs 2027h1. El detalle por CA está en la [medición](pruebas/resultados/2026-12-15-0747Z-traslape-operadores.md). En la corrida final, Let's Encrypt (26.94 por millón), Sectigo (26.69) y DigiCert (25.04) quedan a menos de dos puntos entre sí, y cinco de las nueve CA tienen menos de 30 certificados con señal. Por eso **el orden entre tasas parecidas no es firme**.
 
 La tasa habla del volumen de emisión automática de cada CA, no de su conducta. Una CA no revisa el contenido del sitio.
 
@@ -1138,7 +1130,7 @@ La gráfica y lo que dice están en el [hallazgo 3](#51-hallazgos).
 - Las dos cifras van lado a lado y nunca se dividen. Cubren periodos distintos: años de contratos contra semanas de certificados.
 - Tener pocos subdominios no indica ninguna irregularidad.
 
-Una [prueba de integración](pruebas/integracion_neo4j/test_consultas_neo4j.py) compara el resultado de Cypher con el mismo cálculo hecho en Python. <!-- MIE-PRUEBAS-NEO4J -->
+Una [prueba de integración](pruebas/integracion_neo4j/test_consultas_neo4j.py) compara el resultado de Cypher con el mismo cálculo hecho en Python. En la corrida final coincidieron ([salida](pruebas/resultados/2026-12-18-0531Z-pruebas-neo4j.txt)).
 
 <details>
 <summary>Texto completo de la consulta 4 (Cypher)</summary>
@@ -1184,7 +1176,7 @@ La gráfica y lo que dice están en el [hallazgo 4](#51-hallazgos).
 
 **Motor: Neo4j para los contratos de TI.** Cypher junta cada contrato con la situación de su proveedor y lo clasifica: antes del listado, después, o sin fecha. El cruce es solo por RFC exacto.
 
-Los contratos que **no** son de TI forman un segundo conjunto. No están en el grafo, así que los cuenta el programa desde el archivo limpio. El segundo conjunto existe porque el primero salió vacío: en el [conteo previo del 10-dic](pruebas/resultados/2026-12-10-0629Z-limpieza-d40.md) ningún proveedor definitivo tenía contratos de TI, y 9 proveedores definitivos tenían 13 contratos fuera de TI. Los 13 son anteriores a su publicación como definitivos. <!-- MIE-CONSULTA-5 -->
+Los contratos que **no** son de TI forman un segundo conjunto. No están en el grafo, así que los cuenta el programa desde el archivo limpio. El segundo conjunto existe porque el primero salió vacío: en el [conteo previo del 10-dic](pruebas/resultados/2026-12-10-0629Z-limpieza-d40.md) ningún proveedor definitivo tenía contratos de TI, y 9 proveedores definitivos tenían 13 contratos fuera de TI. Los 13 son anteriores a su publicación como definitivos. La corrida final da lo mismo: 0, 9 y 13. Con los presuntos tampoco hay contratos de TI; fuera de TI hay 31 contratos de 13 proveedores antes de la presunción y 23 después, de menos de 5 proveedores.
 
 - La respuesta es siempre nacional. Nunca se publica por dependencia ni por proveedor.
 - Los dos conjuntos no se traslapan y no se suman.
@@ -1225,7 +1217,7 @@ El mapa es un sexto análisis, además de las cinco consultas. Dice a qué estad
 
 La tasa es por cada 100,000 habitantes, con el Censo 2020 del INEGI. Los subdominios oficiales de los gobiernos estatales van en una capa aparte, porque no son señales.
 
-Es una capa con muy pocos casos. En las 24 horas medidas del 9 al 10-dic, menos de 5 dominios tuvieron estado, y ninguno llegó a señal ([medición](pruebas/resultados/2026-12-10-senales-24h.md)). Casi todas las señales imitan marcas nacionales. <!-- MIE-ESTADOS -->
+Es una capa con muy pocos casos. En las 24 horas medidas del 9 al 10-dic, menos de 5 dominios tuvieron estado, y ninguno llegó a señal ([medición](pruebas/resultados/2026-12-10-senales-24h.md)). Casi todas las señales imitan marcas nacionales. En los ocho días de la corrida final pasó lo mismo: solo Guanajuato y Jalisco tienen señales, las dos de nivel 1. Jalisco tiene menos de 5, y Guanajuato se oculta para que una resta no despeje a Jalisco. Ninguna señal llegó por un servicio estatal. La capa oficial tiene 956 subdominios estatales de `gob.mx` con certificado en su ventana.
 
 La gráfica y lo que dice están en el [hallazgo 6](#51-hallazgos).
 
@@ -1269,7 +1261,18 @@ Se siguen dos casos:
 - **Un certificado de `gob.mx`**, con la cadena completa a la vista. Son dominios oficiales, así que se pueden mostrar. El programa exige que todos sus nombres terminen en `.gob.mx` y que no esté en `senales`, ni como señal ni como mención.
 - **Una señal**, con la cadena recortada. El reporte público solo dice la tabla, si se encontró, la marca, el día y el bloque. Con un hash o un índice, cualquiera llegaría al dominio.
 
-Al 15 de diciembre, el programa está probado con datos ficticios y no con un certificado real. <!-- MIE-TRAZABILIDAD -->
+En la corrida final se siguieron los dos casos el 18-dic, minutos después de la carga del grafo. Los dos encontraron los seis pasos ([`gob.mx`](pruebas/resultados/2026-12-18-trazabilidad.md), [señal](pruebas/resultados/2026-12-18-trazabilidad-senal.md)). El de `gob.mx` es un certificado de un subdominio de `atdt.gob.mx`:
+
+| Paso | Qué se encontró |
+|---|---|
+| 1 | La entrada 1,468,669,869 de `parcelyard2027h1`, releída del log, tiene la misma huella que la guardada |
+| 2 | Está en `entradas`, bucket 22,410, registrada en el log el 17-dic a las 23:20 UTC |
+| 3 | Está en `por_dominio`, bajo `atdt.gob.mx`, con inicio de vigencia el 17-dic a las 22:22 UTC |
+| 4 | Está en `gob_mx`, con validación DV |
+| 5 | En Neo4j, la Agencia de Transformación Digital y Telecomunicaciones `OPERA` el dominio, y el dominio está `EN_CERT` del certificado |
+| 6 | En `agregados.json` cuenta en el bloque `consulta_4`, entre los 453 subdominios de esa agencia |
+
+La señal es de la marca `programas-sociales`, con inicio de vigencia el 17-dic, y cuenta en el bloque `marcas_por_dia`.
 
 ### 5.6 Cómo reproducirlo
 
@@ -1332,9 +1335,7 @@ El resultado público es un tablero de **solo agregados** en datosmexico.org, el
 - **Qué trae el archivo.** Los conteos de las cinco consultas, las series por marca y por día, el mapa por estado, la ventana, las fuentes con su fecha de corte y su hash, y el commit del código que lo generó.
 - **Qué nunca trae.** Dominios, RFC ni nombres de proveedores. Tampoco conteos de 1 a 4 ([sección 5.4](#54-supresión-de-celdas-chicas)).
 - **El contrato.** [`publico/CONTRATO.md`](publico/CONTRATO.md), versión 3.0.0, explica cada campo. Lo acompañan un [esquema](publico/agregados.schema.json) y un [ejemplo con datos inventados](publico/agregados.ejemplo.json).
-- **El archivo real** sale de la corrida final del 16 de diciembre. El tablero no publica un archivo marcado como ejemplo.
-
-<!-- MIE-JSON: enlazar publico/agregados.json y escribir su versión, sha256 y commit; cambiar el último punto -->
+- **El archivo real** es [`publico/agregados.json`](publico/agregados.json), de la corrida final del 18-dic a las 05:34 UTC: contrato 3.0.0, código del commit [`c2ae808`](https://github.com/ITAM-COM-22102-001-Equipo1/proyecto-final/commit/c2ae808060ef0e0ed68a9a432c2f3100ec1832f4) y sha256 `8e916a1204f40bc8a334cac4304638b857496b77a5bc819c9d2c4ca8185c934e` ([archivo del hash](publico/agregados.json.sha256)). El tablero no publica un archivo marcado como ejemplo.
 
 ## Limitaciones conocidas
 
@@ -1342,7 +1343,7 @@ El resultado público es un tablero de **solo agregados** en datosmexico.org, el
 
 - **Es una muestra, no un censo.** Se leen 4 logs de 2 operadores: los de 2027h1 y 2027h2 de Elephant (Sectigo) y ParcelYard (Google) ([configuración](ingesta/config.yaml)). Cada certificado público va a varios logs, pero no necesariamente a estos.
 - **Solo se ven los certificados que vencen en 2027.** Cada log recibe un semestre de vencimientos. Los de 2027h1 se leen desde el 21-nov y los de 2027h2 desde el 9-dic. Un certificado muy corto, que vence antes de enero de 2027, no aparece.
-- **La ventana es corta.** Las señales cubren días, no semanas: empiezan el 10-dic, cuando ya corrían los cuatro logs con una sola versión del detector. Los certificados de `gob.mx` se guardan desde el 21-nov. Con una ventana así se puede describir, no hablar de tendencias. <!-- MIE-LIM-VENTANA -->
+- **La ventana es corta.** Las señales cubren días, no semanas: empiezan el 10-dic, cuando ya corrían los cuatro logs con una sola versión del detector. Los certificados de `gob.mx` se guardan desde el 21-nov. La corrida final cubre ocho días completos de señales y 27 de `gob.mx`. Con una ventana así se puede describir, no hablar de tendencias.
 - **Las últimas 24 horas están incompletas.** Un log tiene hasta un día para incorporar un certificado, y algunos tardan más en llegar: en una muestra del 10-dic, el 3.4 % entró más de 24 horas después de su inicio de vigencia ([medición](pruebas/resultados/2026-12-10-senales-24h.md)).
 - **La verificación de faltantes no cubre todo.** Revisa solo `entradas`, en grupos de 65,536 posiciones ya completos. Dos grupos de 2027h2 tardaron más de 24 horas en llenarse y quedan fuera ([revisión](analisis/inicios_buckets.yaml)). `por_dominio` y `gob_mx` no tienen verificación propia.
 - **Elephant puede pasar a solo lectura.** Si pasa, se cambia a Monument con el procedimiento del [diseño](docs/superpowers/specs/2026-11-15-huella-digital-design.md), sección 5.1.
@@ -1350,7 +1351,7 @@ El resultado público es un tablero de **solo agregados** en datosmexico.org, el
 ### Del detector
 
 - **Una señal no es una acusación.** CT dice que existe un certificado, no qué contiene el sitio. Los sitios nunca se visitan.
-- **No hemos medido cuántas señales aciertan.** Falta una muestra etiquetada a mano. <!-- MIE-LIM-PRECISION -->
+- **No hemos medido cuántas señales aciertan.** Falta una muestra etiquetada a mano.
 - **La fecha de una señal es la del certificado.** `detectado_en` guarda `not_before`, el inicio de vigencia que declara la CA. No es la hora en que el sistema lo vio. Por eso un día pasado puede ganar señales después.
 - **Se puede perder un certificado casi idéntico.** `senales` identifica cada fila por marca, inicio de vigencia y dominio. Si dos certificados distintos coinciden en los tres, solo se guarda el primero ([`store.py`](ingesta/store.py)). Los demás nombres y la llave del segundo no llegan al grafo, y un grupo puede salir más chico. No medimos cuántas veces pasa.
 - **Las series no cruzan cambios del detector.** Un cambio de reglas o de número de logs abre otro régimen. Hoy solo hay uno ([`regimenes.yaml`](analisis/regimenes.yaml)).
@@ -1358,16 +1359,16 @@ El resultado público es un tablero de **solo agregados** en datosmexico.org, el
 ### De las consultas
 
 - **Consulta 1: la duración tiene un tope.** Un grupo no puede durar más que la ventana, y quizá empezó antes o sigue después. Compartir certificado o llave tampoco prueba que haya una sola persona detrás.
-- **Consulta 3: la tasa es aproximada.** El denominador es el mayor de cuatro conteos, no el número de certificados distintos. En una muestra corta del 15-dic se desvió de 0.78 a 1.39 veces, según la CA ([medición](pruebas/resultados/2026-12-15-0747Z-traslape-operadores.md)). El orden entre tasas parecidas no es firme. <!-- MIE-CONSULTA-3 -->
+- **Consulta 3: la tasa es aproximada.** El denominador es el mayor de cuatro conteos, no el número de certificados distintos. En una muestra corta del 15-dic se desvió de 0.78 a 1.39 veces, según la CA ([medición](pruebas/resultados/2026-12-15-0747Z-traslape-operadores.md)). El orden entre tasas parecidas no es firme: en la corrida final, las tres más altas quedan a menos de dos puntos entre sí.
 - **Consulta 4: «nuevo» quiere decir «con certificado en la ventana».** Una renovación también cuenta. No es una lista de sitios estrenados.
 - **Consulta 4: falta revisar casi todo el catálogo.** De 1,814 dominios de `gob.mx`, 103 tienen dependencia confirmada a mano ([`dependencias_gobmx.csv`](datos/estaticos/dependencias_gobmx.csv)). Los demás salen juntos, sin nombre.
-- **Consulta 5: la fecha del contrato no siempre es la de firma.** En 1,059 de los 5,832 contratos de TI (18.2 %) venía vacía o ilegible y se usó la de inicio ([limpieza](pruebas/resultados/2026-12-10-0629Z-limpieza.md)). Eso puede mover un contrato de «antes» a «después». <!-- MIE-FUENTES -->
+- **Consulta 5: la fecha del contrato no siempre es la de firma.** En 1,065 de los 5,857 contratos de TI (18.2 %) venía vacía o ilegible y se usó la de inicio ([limpieza](pruebas/resultados/2026-12-18-0530Z-limpieza.md)). Eso puede mover un contrato de «antes» a «después».
 - **Consultas 4 y 5: «contrato de TI» depende de un filtro.** Usa la partida y palabras del título ([`contratos_ti.yaml`](datos/estaticos/contratos_ti.yaml)). No medimos cuántos deja fuera ni cuántos mete de más.
-- **Consultas 4 y 5: solo se suman pesos.** Hay 576 contratos en dólares que se cuentan, pero no entran al monto.
-- **Consulta 5: solo empresas.** 408 contratos de TI (7.0 %) no tienen un RFC de empresa, y esos no se pueden cruzar con la lista. El SAT también publica 91 registros con el RFC suprimido.
+- **Consultas 4 y 5: solo se suman pesos.** Hay 577 contratos en dólares que se cuentan, pero no entran al monto.
+- **Consulta 5: solo empresas.** 410 contratos de TI (7.0 %) no tienen un RFC de empresa, y esos no se pueden cruzar con la lista. El SAT también publica 91 registros con el RFC suprimido.
 - **Consulta 5: no se compara con otros estudios.** El cruce por RFC y la separación entre antes y después siguen el método de Santiago et al. (2025), de Quinto Elemento Lab. Sus datos cubren 2002 a 2022 y los nuestros 2023 a 2026, así que las cifras no se pueden comparar. Su base no declara una licencia, y por eso tampoco se incluye aquí.
 - **Mapa: la población es de 2020.** La tasa usa el Censo 2020 del INEGI, que tiene seis años, y no las proyecciones de CONAPO para 2026. No medimos cuánto cambiaría la tasa.
-- **Las celdas chicas no se ven.** Un conteo de 1 a 4 sale como «<5», y a veces hay que ocultar otra celda con él. En los bloques con pocos casos se pierde mucho detalle. El JSON dice qué porcentaje de las celdas de cada bloque quedó oculto. <!-- MIE-LIM-OCULTAS -->
+- **Las celdas chicas no se ven.** Un conteo de 1 a 4 sale como «<5», y a veces hay que ocultar otra celda con él. En los bloques con pocos casos se pierde mucho detalle. El JSON dice qué porcentaje de las celdas de cada bloque quedó oculto. En la corrida final fue 80 % en la consulta 1, 29 % en la 4, 10.4 % en la 2 y en la serie por día, 9.5 % en el mapa, 9.1 % en la 3 y 7.4 % en la 5.
 
 ### De la infraestructura
 
@@ -1376,7 +1377,7 @@ El resultado público es un tablero de **solo agregados** en datosmexico.org, el
 - **El detalle del stream dura 24 horas.** `entradas` y `por_dominio` caducan. Un certificado más viejo solo se puede comprobar contra el log público de CT, no contra nuestra copia.
 - **Neo4j Community no separa permisos.** Cualquier usuario autenticado puede administrar usuarios. Por eso solo existe `neo4j`, su contraseña vive en el `.env` de la VM, el puerto solo escucha en la propia VM y la base se queda en solo lectura. Enterprise daría roles de solo lectura por usuario.
 - **El análisis corre a mano.** No hay un ciclo diario que cargue el grafo y publique el JSON.
-- **Quedaron tres pendientes de operación.** No hay reparación periódica de Cassandra, ni métricas continuas de disco, ni una prueba de una hora con ingesta y análisis reales al mismo tiempo. Lo más cercano a la última es la [compuerta de capacidad](pruebas/resultados/2026-11-21-2146Z-capacidad-resumen.md), con un grafo sintético. <!-- MIE-LIM-OPERACION -->
+- **Quedaron tres pendientes de operación.** No hay reparación periódica de Cassandra, ni métricas continuas de disco, ni una prueba de una hora con ingesta y análisis reales al mismo tiempo. Lo más cercano a la última son la [compuerta de capacidad](pruebas/resultados/2026-11-21-2146Z-capacidad-resumen.md), una hora con un grafo sintético, y los [tres minutos de la corrida final](pruebas/resultados/2026-12-18-0531Z-cargas-simultaneas.md), con el grafo y las consultas reales.
 
 ## Referencias
 

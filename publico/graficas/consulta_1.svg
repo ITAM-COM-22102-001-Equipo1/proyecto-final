@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="648pt" height="208.8pt" viewBox="0 0 648 208.8" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 208.8 
+L 648 208.8 
+L 648 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 99.691875 160.56 
+L 619.2 160.56 
+L 619.2 70.56 
+L 99.691875 70.56 
+L 99.691875 160.56 
+z
+" style="fill: none"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 99.691875 74.52 
+L 606.024844 74.52 
+L 606.024844 84.6 
+L 99.691875 84.6 
+z
+" clip-path="url(#p8bd3752970)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 99.691875 92.52 
+L 99.691875 92.52 
+L 99.691875 102.6 
+L 99.691875 102.6 
+z
+" clip-path="url(#p8bd3752970)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 99.691875 110.52 
+L 99.691875 110.52 
+L 99.691875 120.6 
+L 99.691875 120.6 
+z
+" clip-path="url(#p8bd3752970)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 99.691875 128.52 
+L 99.691875 128.52 
+L 99.691875 138.6 
+L 99.691875 138.6 
+z
+" clip-path="url(#p8bd3752970)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 99.691875 146.52 
+L 99.691875 146.52 
+L 99.691875 156.6 
+L 99.691875 156.6 
+z
+" clip-path="url(#p8bd3752970)" style="fill: #257de0"/>
+   </g>
+   <g id="matplotlib.axis_1"/>
+   <g id="matplotlib.axis_2"/>
+   <g id="patch_8">
+    <path d="M 99.691875 160.56 
+L 99.691875 70.56 
+" style="fill: none; stroke: #c2c2c2; stroke-width: 0.75; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_1">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="610.024844" y="81.897891" transform="rotate(-0 610.024844 81.897891)">7</text>
+   </g>
+   <g id="text_2">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="103.691875" y="99.897891" transform="rotate(-0 103.691875 99.897891)">0</text>
+   </g>
+   <g id="text_3">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="103.691875" y="117.897891" transform="rotate(-0 103.691875 117.897891)">0</text>
+   </g>
+   <g id="text_4">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="103.691875" y="135.897891" transform="rotate(-0 103.691875 135.897891)">0</text>
+   </g>
+   <g id="text_5">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="103.691875" y="153.897891" transform="rotate(-0 103.691875 153.897891)">0</text>
+   </g>
+  </g>
+  <g id="text_6">
+   <text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="18" y="23.654258" transform="rotate(-0 18 23.654258)">Consulta 1. Candidatos a campaña por tamaño</text>
+  </g>
+  <g id="text_7">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="18" y="41.398242" transform="rotate(-0 18 41.398242)">Grupos de 3 o más dominios con señal que comparten certificado o llave, según cuántos dominios con señal tienen. Total de</text>
+  </g>
+  <g id="text_8">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="18" y="54.254883" transform="rotate(-0 18 54.254883)">candidatos a campaña: 7.</text>
+  </g>
+  <g id="text_9">
+   <text style="font-size: 8px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="18" y="178.638438" transform="rotate(-0 18 178.638438)">Un grupo no prueba que haya una sola persona detrás.</text>
+  </g>
+  <g id="text_10">
+   <text style="font-size: 8px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="18" y="189.998438" transform="rotate(-0 18 189.998438)">Fuente: agregados del proyecto, generados el 2026-12-18 (UTC).</text>
+  </g>
+  <g id="text_11">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="92.491875" y="81.898242" transform="rotate(-0 92.491875 81.898242)">3-4 dominios</text>
+  </g>
+  <g id="text_12">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="92.491875" y="99.898242" transform="rotate(-0 92.491875 99.898242)">5-9 dominios</text>
+  </g>
+  <g id="text_13">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="92.491875" y="117.898242" transform="rotate(-0 92.491875 117.898242)">10-49 dominios</text>
+  </g>
+  <g id="text_14">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="92.491875" y="135.898242" transform="rotate(-0 92.491875 135.898242)">50-199 dominios</text>
+  </g>
+  <g id="text_15">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="92.491875" y="153.898242" transform="rotate(-0 92.491875 153.898242)">200+ dominios</text>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p8bd3752970">
+   <rect x="99.691875" y="70.56" width="519.508125" height="90"/>
+  </clipPath>
+ </defs>
+</svg>

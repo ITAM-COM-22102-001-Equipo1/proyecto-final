@@ -1,0 +1,474 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="648pt" height="680.4pt" viewBox="0 0 648 680.4" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 680.4 
+L 648 680.4 
+L 648 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 327.465 597.6 
+L 619.2 597.6 
+L 619.2 57.6 
+L 327.465 57.6 
+L 327.465 597.6 
+z
+" style="fill: none"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 327.465 61.56 
+L 508.633594 61.56 
+L 508.633594 71.64 
+L 327.465 71.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 327.465 79.56 
+L 403.051897 79.56 
+L 403.051897 89.64 
+L 327.465 89.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 327.465 97.56 
+L 366.658206 97.56 
+L 366.658206 107.64 
+L 327.465 107.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 327.465 115.56 
+L 359.059523 115.56 
+L 359.059523 125.64 
+L 327.465 125.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 327.465 133.56 
+L 347.861464 133.56 
+L 347.861464 143.64 
+L 327.465 143.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_8">
+    <path d="M 327.465 151.56 
+L 345.861811 151.56 
+L 345.861811 161.64 
+L 327.465 161.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_9">
+    <path d="M 327.465 169.56 
+L 344.262088 169.56 
+L 344.262088 179.64 
+L 327.465 179.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_10">
+    <path d="M 327.465 187.56 
+L 342.662365 187.56 
+L 342.662365 197.64 
+L 327.465 197.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_11">
+    <path d="M 327.465 205.56 
+L 341.062643 205.56 
+L 341.062643 215.64 
+L 327.465 215.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_12">
+    <path d="M 327.465 223.56 
+L 339.862851 223.56 
+L 339.862851 233.64 
+L 327.465 233.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_13">
+    <path d="M 327.465 241.56 
+L 334.663752 241.56 
+L 334.663752 251.64 
+L 327.465 251.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_14">
+    <path d="M 327.465 259.56 
+L 334.263821 259.56 
+L 334.263821 269.64 
+L 327.465 269.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_15">
+    <path d="M 327.465 277.56 
+L 333.46396 277.56 
+L 333.46396 287.64 
+L 327.465 287.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_16">
+    <path d="M 327.465 295.56 
+L 332.264168 295.56 
+L 332.264168 305.64 
+L 327.465 305.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_17">
+    <path d="M 327.465 313.56 
+L 332.264168 313.56 
+L 332.264168 323.64 
+L 327.465 323.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_18">
+    <path d="M 327.465 331.56 
+L 331.864237 331.56 
+L 331.864237 341.64 
+L 327.465 341.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_19">
+    <path d="M 327.465 349.56 
+L 331.464307 349.56 
+L 331.464307 359.64 
+L 327.465 359.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_20">
+    <path d="M 327.465 367.56 
+L 331.064376 367.56 
+L 331.064376 377.64 
+L 327.465 377.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_21">
+    <path d="M 327.465 385.56 
+L 331.064376 385.56 
+L 331.064376 395.64 
+L 327.465 395.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_22">
+    <path d="M 327.465 403.56 
+L 330.264515 403.56 
+L 330.264515 413.64 
+L 327.465 413.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_23">
+    <path d="M 327.465 421.56 
+L 330.264515 421.56 
+L 330.264515 431.64 
+L 327.465 431.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_24">
+    <path d="M 327.465 439.56 
+L 330.264515 439.56 
+L 330.264515 449.64 
+L 327.465 449.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_25">
+    <path d="M 327.465 457.56 
+L 329.864584 457.56 
+L 329.864584 467.64 
+L 327.465 467.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_26">
+    <path d="M 327.465 475.56 
+L 329.464653 475.56 
+L 329.464653 485.64 
+L 327.465 485.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_27">
+    <path d="M 327.465 493.56 
+L 329.464653 493.56 
+L 329.464653 503.64 
+L 327.465 503.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_28">
+    <path d="M 327.465 511.56 
+L 329.464653 511.56 
+L 329.464653 521.64 
+L 327.465 521.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_29">
+    <path d="M 327.465 529.56 
+L 329.464653 529.56 
+L 329.464653 539.64 
+L 327.465 539.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_30">
+    <path d="M 327.465 547.56 
+L 329.464653 547.56 
+L 329.464653 557.64 
+L 327.465 557.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_31">
+    <path d="M 327.465 565.56 
+L 327.465 565.56 
+L 327.465 575.64 
+L 327.465 575.64 
+z
+" clip-path="url(#p39c05b6a6c)" style="fill: #257de0"/>
+   </g>
+   <g id="matplotlib.axis_1"/>
+   <g id="matplotlib.axis_2"/>
+   <g id="patch_32">
+    <path d="M 327.465 597.6 
+L 327.465 57.6 
+" style="fill: none; stroke: #c2c2c2; stroke-width: 0.75; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_1">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="512.633594" y="68.937891" transform="rotate(-0 512.633594 68.937891)">453</text>
+   </g>
+   <g id="text_2">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="407.051897" y="86.937891" transform="rotate(-0 407.051897 86.937891)">189</text>
+   </g>
+   <g id="text_3">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="370.658206" y="104.937891" transform="rotate(-0 370.658206 104.937891)">98</text>
+   </g>
+   <g id="text_4">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="363.059523" y="122.937891" transform="rotate(-0 363.059523 122.937891)">79</text>
+   </g>
+   <g id="text_5">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="351.861464" y="140.937891" transform="rotate(-0 351.861464 140.937891)">51</text>
+   </g>
+   <g id="text_6">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="349.861811" y="158.937891" transform="rotate(-0 349.861811 158.937891)">46</text>
+   </g>
+   <g id="text_7">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="348.262088" y="176.937891" transform="rotate(-0 348.262088 176.937891)">42</text>
+   </g>
+   <g id="text_8">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="346.662365" y="194.937891" transform="rotate(-0 346.662365 194.937891)">38</text>
+   </g>
+   <g id="text_9">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="345.062643" y="212.937891" transform="rotate(-0 345.062643 212.937891)">34</text>
+   </g>
+   <g id="text_10">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="343.862851" y="230.937891" transform="rotate(-0 343.862851 230.937891)">31</text>
+   </g>
+   <g id="text_11">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="338.663752" y="248.937891" transform="rotate(-0 338.663752 248.937891)">18</text>
+   </g>
+   <g id="text_12">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="338.263821" y="266.937891" transform="rotate(-0 338.263821 266.937891)">17</text>
+   </g>
+   <g id="text_13">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="337.46396" y="284.937891" transform="rotate(-0 337.46396 284.937891)">15</text>
+   </g>
+   <g id="text_14">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="336.264168" y="302.937891" transform="rotate(-0 336.264168 302.937891)">12</text>
+   </g>
+   <g id="text_15">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="336.264168" y="320.937891" transform="rotate(-0 336.264168 320.937891)">12</text>
+   </g>
+   <g id="text_16">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="335.864237" y="338.937891" transform="rotate(-0 335.864237 338.937891)">11</text>
+   </g>
+   <g id="text_17">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="335.464307" y="356.937891" transform="rotate(-0 335.464307 356.937891)">10</text>
+   </g>
+   <g id="text_18">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="335.064376" y="374.937891" transform="rotate(-0 335.064376 374.937891)">9</text>
+   </g>
+   <g id="text_19">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="335.064376" y="392.937891" transform="rotate(-0 335.064376 392.937891)">9</text>
+   </g>
+   <g id="text_20">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="334.264515" y="410.937891" transform="rotate(-0 334.264515 410.937891)">7</text>
+   </g>
+   <g id="text_21">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="334.264515" y="428.937891" transform="rotate(-0 334.264515 428.937891)">7</text>
+   </g>
+   <g id="text_22">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="334.264515" y="446.937891" transform="rotate(-0 334.264515 446.937891)">7</text>
+   </g>
+   <g id="text_23">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="333.864584" y="464.937891" transform="rotate(-0 333.864584 464.937891)">6</text>
+   </g>
+   <g id="text_24">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="333.464653" y="482.937891" transform="rotate(-0 333.464653 482.937891)">5</text>
+   </g>
+   <g id="text_25">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="333.464653" y="500.937891" transform="rotate(-0 333.464653 500.937891)">5</text>
+   </g>
+   <g id="text_26">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="333.464653" y="518.937891" transform="rotate(-0 333.464653 518.937891)">5</text>
+   </g>
+   <g id="text_27">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="333.464653" y="536.937891" transform="rotate(-0 333.464653 536.937891)">5</text>
+   </g>
+   <g id="text_28">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="333.464653" y="554.937891" transform="rotate(-0 333.464653 554.937891)">5</text>
+   </g>
+   <g id="text_29">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="331.465" y="572.937891" transform="rotate(-0 331.465 572.937891)">0</text>
+   </g>
+   <g id="text_30">
+    <text style="font-style: italic; font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="331.465" y="590.938242" transform="rotate(-0 331.465 590.938242)">suprimido en cada una</text>
+   </g>
+  </g>
+  <g id="text_31">
+   <text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #191919" x="18" y="23.537461" transform="rotate(-0 18 23.537461)">Consulta 4. Subdominios nuevos de gob.mx por dependencia</text>
+  </g>
+  <g id="text_32">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="18" y="41.218242" transform="rotate(-0 18 41.218242)">Subdominios con certificado nuevo, por dependencia de la APF con al menos un dominio revisado. Ventana: 21 nov a 18 dic (UTC).</text>
+  </g>
+  <g id="text_33">
+   <text style="font-size: 8px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="18" y="615.518438" transform="rotate(-0 18 615.518438)">Las dependencias sin dominio revisado no salen: su conteo es «no revisado», no 0.</text>
+  </g>
+  <g id="text_34">
+   <text style="font-size: 8px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="18" y="627.038438" transform="rotate(-0 18 627.038438)">Aparte, subdominios sin dependencia asignada (sobre todo de organismos municipales y estatales): 9,283.</text>
+  </g>
+  <g id="text_35">
+   <text style="font-size: 8px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="18" y="638.718438" transform="rotate(-0 18 638.718438)">Los renglones que dicen lo mismo van juntos; sus nombres están en el archivo de agregados.</text>
+  </g>
+  <g id="text_36">
+   <text style="font-size: 8px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="18" y="650.238438" transform="rotate(-0 18 650.238438)">«suprimido»: el número no se publica para que no se pueda identificar un caso. No es 0.</text>
+  </g>
+  <g id="text_37">
+   <text style="font-size: 8px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: start; fill: #666666" x="18" y="661.598438" transform="rotate(-0 18 661.598438)">Fuente: agregados del proyecto, generados el 2026-12-18 (UTC).</text>
+  </g>
+  <g id="text_38">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="69.691992" transform="rotate(-0 320.265 69.691992)">AGENCIA DE TRANSFORMACIÓN DIGITAL Y TELECOMUNIC… (ATDT)</text>
+  </g>
+  <g id="text_39">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="86.937891" transform="rotate(-0 320.265 86.937891)">INSTITUTO NACIONAL DE BELLAS ARTES Y LITERATURA (INBAL)</text>
+  </g>
+  <g id="text_40">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="104.937891" transform="rotate(-0 320.265 104.937891)">TRIBUNAL FEDERAL DE JUSTICIA ADMINISTRATIVA (TFJA)</text>
+  </g>
+  <g id="text_41">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="122.937891" transform="rotate(-0 320.265 122.937891)">INSTITUTO NACIONAL DE ANTROPOLOGIA E HISTORIA (INAH)</text>
+  </g>
+  <g id="text_42">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="141.691992" transform="rotate(-0 320.265 141.691992)">SECRETARÍA DE LAS MUJERES (MUJERES) (SEMUJERES)</text>
+  </g>
+  <g id="text_43">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="158.937891" transform="rotate(-0 320.265 158.937891)">SECRETARIA DE EDUCACION PUBLICA (SEP)</text>
+  </g>
+  <g id="text_44">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="176.937891" transform="rotate(-0 320.265 176.937891)">SECRETARIA DE HACIENDA Y CREDITO PUBLICO (SHCP)</text>
+  </g>
+  <g id="text_45">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="194.937891" transform="rotate(-0 320.265 194.937891)">SERVICIO DE ADMINISTRACION TRIBUTARIA (SAT)</text>
+  </g>
+  <g id="text_46">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="212.937891" transform="rotate(-0 320.265 212.937891)">SECRETARIA DE CULTURA (CULTURA)</text>
+  </g>
+  <g id="text_47">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="231.691992" transform="rotate(-0 320.265 231.691992)">COMPAÑÍA OPERADORA DEL CENTRO CULTURAL Y TURIS… (CECUT)</text>
+  </g>
+  <g id="text_48">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="248.937891" transform="rotate(-0 320.265 248.937891)">OFICINA DE LA PRESIDENCIA DE LA REPUBLICA (PR)</text>
+  </g>
+  <g id="text_49">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="266.937891" transform="rotate(-0 320.265 266.937891)">INSTITUTO NACIONAL DE INVESTIGACIONES FORESTALE… (INIFAP)</text>
+  </g>
+  <g id="text_50">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="285.691992" transform="rotate(-0 320.265 285.691992)">INSTITUTO NACIONAL DE PSIQUIATRÍA RAMÓN DE LA FU… (INPSIQ)</text>
+  </g>
+  <g id="text_51">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="302.937891" transform="rotate(-0 320.265 302.937891)">AGENCIA NACIONAL DE SEGURIDAD INDUSTRIAL Y DE PR… (ASEA)</text>
+  </g>
+  <g id="text_52">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="321.691992" transform="rotate(-0 320.265 321.691992)">CENTROS DE INTEGRACIÓN JUVENIL, A.C. (CIJ)</text>
+  </g>
+  <g id="text_53">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="338.937891" transform="rotate(-0 320.265 338.937891)">ARCHIVO GENERAL DE LA NACION (AGN)</text>
+  </g>
+  <g id="text_54">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="356.937891" transform="rotate(-0 320.265 356.937891)">IMPRESORA Y ENCUADERNADORA PROGRESO, S.A. DE C.V. (IEPSA)</text>
+  </g>
+  <g id="text_55">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="374.937891" transform="rotate(-0 320.265 374.937891)">INSTITUTO MEXICANO DE CINEMATOGRAFIA (IMCINE)</text>
+  </g>
+  <g id="text_56">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="393.691992" transform="rotate(-0 320.265 393.691992)">LABORATORIOS DE BIOLÓGICOS Y REACTIVOS DE MÉXI… (BIRMEX)</text>
+  </g>
+  <g id="text_57">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="411.691992" transform="rotate(-0 320.265 411.691992)">CENTRO NACIONAL DE CONTROL DE ENERGÍA (CENACE)</text>
+  </g>
+  <g id="text_58">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="428.937891" transform="rotate(-0 320.265 428.937891)">COMISION NACIONAL DEL AGUA (CONAGUA)</text>
+  </g>
+  <g id="text_59">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="446.937891" transform="rotate(-0 320.265 446.937891)">CONSEJERIA JURIDICA DEL EJECUTIVO FEDERAL (CJEF)</text>
+  </g>
+  <g id="text_60">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="464.937891" transform="rotate(-0 320.265 464.937891)">FONDO NACIONAL DE FOMENTO AL TURISMO (FONATUR)</text>
+  </g>
+  <g id="text_61">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="483.691992" transform="rotate(-0 320.265 483.691992)">HOSPITAL GENERAL DE MÉXICO "DR. EDUARDO LICEAGA" (HGM)</text>
+  </g>
+  <g id="text_62">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="500.937891" transform="rotate(-0 320.265 500.937891)">INSTITUTO NACIONAL DE LENGUAS INDIGENAS (INALI)</text>
+  </g>
+  <g id="text_63">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="518.937891" transform="rotate(-0 320.265 518.937891)">NACIONAL FINANCIERA, S.N.C. (NAFIN)</text>
+  </g>
+  <g id="text_64">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="536.937891" transform="rotate(-0 320.265 536.937891)">PROCURADURIA AGRARIA (PA)</text>
+  </g>
+  <g id="text_65">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="554.937891" transform="rotate(-0 320.265 554.937891)">REGISTRO AGRARIO NACIONAL (RAN)</text>
+  </g>
+  <g id="text_66">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="573.691992" transform="rotate(-0 320.265 573.691992)">AEROLÍNEA DEL ESTADO MEXICANO, S.A. DE C.V. (AEM)</text>
+  </g>
+  <g id="text_67">
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Arial', 'Helvetica', sans-serif; text-anchor: end; fill: #191919" x="320.265" y="590.938242" transform="rotate(-0 320.265 590.938242)">42 dependencias</text>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p39c05b6a6c">
+   <rect x="327.465" y="57.6" width="291.735" height="540"/>
+  </clipPath>
+ </defs>
+</svg>
